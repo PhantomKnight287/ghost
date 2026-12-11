@@ -9,7 +9,6 @@ import { toast } from "sonner";
 import { DiffHunk } from "@/components/diffs/diff-hunk";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { CommentItem, commentAnchor } from "@/components/issues/comments";
-import { Markdown } from "@/components/markdown";
 import { UserLink } from "@/components/users/user-link";
 import {
   applySuggestion,
@@ -124,9 +123,7 @@ export function ReviewItem({
                   left a review
                 </>
               }
-            >
-              <Markdown repository={{ username, repo }}>{review.body}</Markdown>
-            </CommentItem>
+            />
           )}
 
           {review.comments.map((thread) => (
@@ -189,7 +186,7 @@ export function ReviewThread({
   /** The thread is on the head as it stands and the viewer may push to it, so its suggestions can be applied. */
   canApply?: boolean;
 }) {
-  const { username, repo, viewer } = viewing;
+  const { viewer } = viewing;
   const canResolve = viewing.canResolve ?? viewing.canModerate;
 
   const comments = (
@@ -214,9 +211,7 @@ export function ReviewThread({
                 {pending && <Badge variant="outline">Pending</Badge>}
               </>
             }
-          >
-            <Markdown repository={{ username, repo }}>{comment.body}</Markdown>
-          </CommentItem>
+          />
           {canApply && viewer && /^```suggestion/m.test(comment.body) && (
             <ApplySuggestion {...viewing} commentId={comment.id} />
           )}
