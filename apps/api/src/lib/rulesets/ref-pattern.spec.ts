@@ -143,6 +143,16 @@ describe('refTargeted', () => {
     expect(refTargeted(tags(['v[0-9]*']), tag('vx'), 'main')).toBe(false);
   });
 
+  it('reads ranges, literal dashes and backwards ranges in a class without throwing', () => {
+    expect(targets(branches(['v[a-c]']), branch('vb'))).toBe(true);
+    expect(targets(branches(['v[a-c]']), branch('vd'))).toBe(false);
+    expect(targets(branches(['v[a-]']), branch('v-'))).toBe(true);
+    expect(targets(branches(['v[z-a]']), branch('vm'))).toBe(false);
+    expect(targets(branches(['v[!z-a]']), branch('vm'))).toBe(true);
+    expect(targets(branches(['v[\\^]']), branch('v^'))).toBe(true);
+    expect(targets(branches(['v[\\^]']), branch('v\\'))).toBe(true);
+  });
+
   it('takes regular-expression characters in a name literally', () => {
     expect(targets(branches(['a.b']), branch('a.b'))).toBe(true);
     expect(targets(branches(['a.b']), branch('axb'))).toBe(false);

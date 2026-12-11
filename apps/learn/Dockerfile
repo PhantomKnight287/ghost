@@ -46,6 +46,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app/apps/learn/.next/standalone ./
 COPY --from=build /app/apps/learn/.next/static ./apps/learn/.next/static
 EXPOSE 3003
+USER node
 ENV PORT=3003
 # The standalone server binds to $HOSTNAME, which container runtimes set to the
 # container id: that is a single interface, so a platform proxy arriving on any

@@ -78,13 +78,19 @@ function tokensOf(pattern: string) {
       const end = pattern.indexOf(']', at + 2);
       const body = pattern.slice(at + 1, end);
       const negated = body[0] === '!' || body[0] === '^';
-      // Within a class only `\`, `]` and `^` mean anything to a RegExp; it tests one character, so it cannot backtrack.
-      const members = (negated ? body.slice(1) : body).replace(
-        /[\\\]^]/g,
-        (special) => `\\${special}`,
+      const members = negated ? body.slice(1) : body;
+      const ranges: [string, string][] = [];
+      for (let i = 0; i < members.length; i++) {
+        const isRange = members[i + 1] === '-' && i + 2 < members.length;
+        ranges.push([members[i]!, isRange ? members[i + 2]! : members[i]!]);
+        if (isRange) i += 2;
+      }
+      // A range written backwards, such as `z-a`, matches nothing, as Ruby's fnmatch has it.
+      tokens.push(
+        (c) =>
+          c !== '/' &&
+          ranges.some(([low, high]) => low <= c && c <= high) !== negated,
       );
-      const member = new RegExp(`^[${negated ? '^' : ''}${members}]$`);
-      tokens.push((c) => c !== '/' && member.test(c));
       at = end;
     } else {
       tokens.push((c) => c === char);
