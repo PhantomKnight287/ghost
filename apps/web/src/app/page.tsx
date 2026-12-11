@@ -1,19 +1,28 @@
-import { ArrowRight, Ghost } from "lucide-react";
+import { Ghost, Info } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { BugInvasion } from "@/components/bug-invasion";
 import { ThemePicker } from "@/components/theme-picker";
 import { Button } from "@/components/ui/button";
-import { BugInvasion } from "@/components/bug-invasion";
-
 import { getServerSession } from "@/lib/api/server";
-import { DOCS_URL, SITE_URL } from "@/lib/env";
-import { ScreenCard } from "./screen-card";
-import { Plan } from "./plan";
+import { API_URL, DOCS_URL, SITE_URL } from "@/lib/env";
+import { ContentsDrawer, ContentsSidebar } from "./contents";
+import {
+  Prompt,
+  ReadmeBadge,
+  ReadmeCode,
+  ReadmeGrid,
+  ReadmeSection,
+  ReadmeText,
+} from "./readme";
+import { SyncDiagram } from "./sync-diagram";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+const SOURCE_URL = "https://github.com/PhantomKnight287/ghost";
 
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
@@ -39,40 +48,13 @@ const STRUCTURED_DATA = {
   ],
 };
 
-const FEATURES = [
-  {
-    title: "Your history survives a bad day.",
-    body: "Every push is backed up the moment it lands. If a server goes down, your code doesn’t go with it.",
-  },
-  {
-    title: "Stop asking where that code lives.",
-    body: "Search every repository you can read at once. New code shows up as soon as it’s pushed.",
-  },
-  {
-    title: "Give access without giving away the keys.",
-    body: "Organizations and teams, with the right access for each person. A contractor sees one repository. Everyone else sees nothing.",
-  },
-  {
-    title: "Know which commits are really yours.",
-    body: "Sign commits with your GPG key and Ghost marks them Verified, where everyone can see it.",
-  },
-];
-
-const ALSO = [
-  "Issues, labels and assignees",
-  "#123 cross references",
-  "Merge, squash or rebase",
-  "Tags and releases",
-  "Forks and stars",
-  "Highlighting for 300+ languages",
-  "Language breakdown",
-  "Contribution graph",
-  "Notifications",
-];
-
-export default async function LandingPage() {
+export default async function LandingPage({ searchParams }: PageProps<"/">) {
   const session = await getServerSession();
   if (session) redirect("/dashboard");
+  const kawaii = (await searchParams).mode === "kawaii";
+
+  const apiHost = new URL(API_URL).host;
+  const remote = `${API_URL}/you/app.git`;
 
   return (
     <div className="flex min-h-full flex-col overflow-x-clip">
@@ -83,282 +65,472 @@ export default async function LandingPage() {
           __html: JSON.stringify(STRUCTURED_DATA).replace(/</g, "\\u003c"),
         }}
       />
-      <nav
-        aria-label="Primary"
-        className="mx-auto flex w-full max-w-7xl items-center gap-1 px-5 py-4 md:px-10 md:py-6"
-      >
-        <span className="mr-auto flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-          <Ghost className="size-5" />
-          Ghost
-        </span>
-        <Button
-          asChild
-          variant="ghost"
-          size="sm"
-          className="hidden rounded-full text-muted-foreground md:inline-flex"
+      <header className="border-b">
+        <nav
+          aria-label="Primary"
+          className="mx-auto flex w-full max-w-7xl items-center gap-1 px-5 py-3 font-mono text-sm md:px-8"
         >
-          <a href={DOCS_URL}>Docs</a>
-        </Button>
-        <Button
-          asChild
-          variant="ghost"
-          size="sm"
-          className="hidden rounded-full text-muted-foreground md:inline-flex"
-        >
-          <a href={DOCS_URL}>Self-host</a>
-        </Button>
-        <ThemePicker />
-        <Button
-          asChild
-          variant="ghost"
-          size="sm"
-          className="rounded-full px-2.5 md:px-3"
-        >
-          <Link href="/auth/sign-in">Sign in</Link>
-        </Button>
-        <Button
-          asChild
-          size="sm"
-          className="rounded-full bg-foreground text-background hover:bg-foreground/90"
-        >
-          <Link href="/auth/sign-up">Create account</Link>
-        </Button>
-      </nav>
+          <span className="mr-auto flex items-center gap-2.5 text-muted-foreground">
+            <Ghost aria-hidden className="size-5 text-primary" />
+            ghost <span aria-hidden>/</span>
+            <span className="font-semibold text-foreground">README.md</span>
+          </span>
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="hidden text-muted-foreground md:inline-flex"
+          >
+            <a href={DOCS_URL}>docs</a>
+          </Button>
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="hidden text-muted-foreground md:inline-flex"
+          >
+            <Link href="/changelog">changelog</Link>
+          </Button>
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="hidden text-muted-foreground md:inline-flex"
+          >
+            <a href={SOURCE_URL}>source</a>
+          </Button>
+          <ThemePicker />
+          <Button asChild variant="outline" size="sm">
+            <Link href="/auth/sign-in">sign in</Link>
+          </Button>
+        </nav>
+      </header>
 
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-5 md:px-10">
-        <section className="flex flex-col gap-6 pt-12 md:gap-10 md:pt-24">
-          <p className="flex items-center gap-2.5 font-mono text-[11px] tracking-[0.06em] text-primary uppercase md:text-[13px] md:tracking-[0.08em]">
-            <span aria-hidden className="size-2 rounded-full bg-primary" />
-            Git hosting · Pull requests · Code review
-          </p>
-          <h1 className="max-w-[11ch] text-[46px] leading-none font-semibold tracking-[-0.05em] text-balance md:max-w-5xl md:text-8xl md:leading-[0.96]">
-            Keep shipping when GitHub is down.
-          </h1>
-          <div className="flex flex-col gap-7 md:flex-row md:items-end md:justify-between">
-            <p className="max-w-lg text-[17px] leading-relaxed text-pretty text-muted-foreground md:text-xl">
-              Pull requests, reviews, issues and search on a host that
-              isn&rsquo;t having an outage today. Use ours, or run it yourself.
-            </p>
-            <div className="flex flex-col gap-2.5 sm:flex-row">
-              <Button
-                asChild
-                size="lg"
-                className="h-13 rounded-full px-6 text-base"
-              >
-                <Link href="/auth/sign-up">
-                  Create an account
-                  <ArrowRight />
-                </Link>
-              </Button>
-              <Button
-                asChild
-                size="lg"
-                variant="outline"
-                className="h-13 rounded-full px-6 text-base"
-              >
-                <a href={DOCS_URL}>Self-host it</a>
-              </Button>
-            </div>
-          </div>
-        </section>
+      <div className="mx-auto flex w-full max-w-7xl flex-1 gap-12 px-5 md:px-8">
+        <aside className="hidden w-52 shrink-0 pt-14 md:block">
+          <ContentsSidebar />
+        </aside>
 
-        <section className="mt-24 hidden overflow-hidden rounded-[28px] bg-accent px-16 pt-16 md:block">
-          <Image
-            src="/landing/pull-request.png"
-            alt="A pull request in Ghost showing a split diff of a workflow file"
-            width={2296}
-            height={1640}
-            priority
-            className="rounded-t-xl border border-b-0 shadow-[0_30px_60px_-30px_oklch(0_0_0/0.25)]"
-          />
-        </section>
-
-        <section className="flex flex-col gap-9 pt-24 md:pt-40 lg:flex-row lg:justify-between lg:gap-16">
-          <div className="flex flex-col gap-4 md:max-w-md md:gap-5 lg:max-w-sm">
-            <h2 className="text-4xl font-semibold tracking-[-0.04em] text-balance md:text-[52px] md:leading-[1.04]">
-              Everything you use daily. Minus the outages.
-            </h2>
-            <p className="leading-relaxed text-pretty text-muted-foreground md:text-[17px]">
-              Same git, same pull requests, same reviews. Change the remote and
-              keep working.
-            </p>
-          </div>
-          <ol className="flex min-w-0 flex-col lg:flex-1 xl:w-[720px] xl:flex-none">
-            {FEATURES.map(({ title, body }, index) => (
-              <li
-                key={title}
-                className="flex border-b py-6 first:pt-1 md:py-8 md:first:pt-2.5"
-              >
-                <span className="w-10 shrink-0 font-mono text-[13px] leading-[25px] text-muted-foreground md:w-18 md:text-sm md:leading-7">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <div className="flex min-w-0 flex-col gap-2">
-                  <h3 className="text-xl leading-[25px] font-semibold tracking-[-0.02em] md:text-2xl md:leading-7">
-                    {title}
-                  </h3>
-                  <p className="text-[15px] leading-[23px] text-pretty text-muted-foreground md:text-base md:leading-[25px]">
-                    {body}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section className="hidden gap-6 pt-30 md:flex">
-          <ScreenCard
-            src="/landing/commits.png"
-            alt="Commit history with Verified and Unverified signature badges"
-            anchor="right"
-            title="Verified, or not"
-            body="See at a glance which commits are really signed."
-          />
-          <ScreenCard
-            src="/landing/repository.png"
-            alt="A repository page listing folders with their latest commits"
-            anchor="left"
-            title="Browse any branch"
-            body="Files, latest changes, releases and languages in one view."
-          />
-        </section>
-
-        <section className="-mx-2 pt-24 md:mx-0 md:pt-40">
-          <div className="relative flex flex-col gap-8 overflow-hidden rounded-3xl bg-foreground px-5 pt-10 pb-5 text-background md:gap-14 md:rounded-[28px] md:p-20">
-            <div
-              aria-hidden
-              className="absolute -top-44 -right-44 size-[420px] rounded-full bg-[radial-gradient(circle,color-mix(in_oklch,var(--primary)_35%,transparent)_0%,transparent_65%)] md:-top-56 md:-right-40 md:size-[720px]"
-            />
-            <div className="relative flex flex-col gap-4 px-2 md:px-0 lg:flex-row lg:items-end lg:justify-between lg:gap-12">
-              <div className="flex flex-col gap-4 md:shrink-0">
-                <p className="font-mono text-[13px] tracking-[0.08em] text-background/60 uppercase">
-                  Two ways to run it
-                </p>
-                <h2 className="text-[40px] leading-[1.05] font-semibold tracking-[-0.045em] md:text-[56px] md:leading-none xl:text-[64px]">
-                  Hosted by us. Or by you.
-                </h2>
+        <main className="flex min-w-0 flex-1 flex-col gap-16 pt-8 pb-24 md:pt-14">
+          <div className="flex flex-wrap items-start gap-10">
+            <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-5">
+              <div className="flex items-center gap-3">
+                <h1 className="min-w-0 flex-1 text-[44px] leading-none font-semibold tracking-[-0.045em] md:text-[64px]">
+                  {kawaii ? (
+                    <>
+                      <Image
+                        src="/kawaii/ghost-black.svg"
+                        alt="Ghost"
+                        width={515}
+                        height={387}
+                        priority
+                        className="-my-3 -ml-2.5 h-auto w-60 md:w-[340px] dark:hidden"
+                      />
+                      <Image
+                        src="/kawaii/ghost-white.svg"
+                        alt="Ghost"
+                        width={515}
+                        height={387}
+                        priority
+                        className="-my-3 -ml-2.5 hidden h-auto w-60 md:w-[340px] dark:block"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        aria-hidden
+                        className="font-mono font-normal text-muted-foreground"
+                      >
+                        #
+                      </span>{" "}
+                      Ghost
+                    </>
+                  )}
+                </h1>
+                <ContentsDrawer />
               </div>
-              <p className="leading-relaxed text-background/70 md:max-w-md md:text-lg lg:max-w-xs">
-                Same Ghost either way. Start on ours today, or run it on your
-                own server.
+              <div className="flex flex-wrap gap-2">
+                <ReadmeBadge label="status" value="up" tone="green" />
+                <ReadmeBadge
+                  label="api"
+                  value="GitHub REST + GraphQL"
+                  tone="violet"
+                />
+                <ReadmeBadge label="self-host" value="docker" tone="blue" />
+                <ReadmeBadge
+                  label="sync"
+                  value="GitHub, both ways"
+                  tone="violet"
+                />
+              </div>
+              <p className="text-xl leading-relaxed text-pretty">
+                Ghost is a git host you can run yourself. Most people keep it
+                alongside GitHub: push to both, and when GitHub is having a bad
+                day, your pull requests and issues are still here to work on.
               </p>
-            </div>
-            <div className="relative flex flex-col gap-3 md:flex-row md:gap-5">
-              <Plan
-                label="Ghost Cloud"
-                tag="Recommended"
-                title="We run it."
-                body="Sign up, add a remote, push. Nothing to install."
-                points={[
-                  "Ready in about a minute",
-                  "Updates handled for you",
-                  "Invite your team on day one",
-                ]}
-                featured
-              >
-                <Button
-                  asChild
-                  size="lg"
-                  className="h-12 rounded-full bg-background px-5 text-base text-foreground hover:bg-background/90"
-                >
-                  <Link href="/auth/sign-up">
-                    Create an account
-                    <ArrowRight />
-                  </Link>
+              <div className="flex flex-wrap gap-3">
+                <Button asChild size="lg" className="h-12 px-5 text-base">
+                  <Link href="/auth/sign-up">Create an account</Link>
                 </Button>
-              </Plan>
-              <Plan
-                label="Self-hosted"
-                tag="Your server"
-                title="You run it."
-                body="The same app on hardware you control."
-                points={[
-                  "Your network, your rules",
-                  "Every feature Cloud has",
-                  "Bring your repositories over with a git push",
-                ]}
-              >
                 <Button
                   asChild
                   size="lg"
                   variant="outline"
-                  className="h-12 rounded-full border-background/20 bg-transparent px-5 text-base text-background hover:bg-background/10 hover:text-background"
+                  className="h-12 px-5 text-base"
                 >
-                  <a href={DOCS_URL}>Read the self-hosting guide</a>
+                  <a href="#self-hosting">Run it yourself</a>
                 </Button>
-              </Plan>
+              </div>
             </div>
+            <ReadmeCode
+              label="Pushing a branch to Ghost"
+              className="min-w-0 flex-[1_1_380px] text-[13px] leading-6"
+            >
+              <Prompt>git push ghost fix/deploy</Prompt>
+              {"\n"}
+              <span className="text-muted-foreground">
+                {
+                  "Enumerating objects: 9, done.\nWriting objects: 100% (5/5), 612 bytes, done.\n"
+                }
+              </span>
+              {`remote:
+remote: Create a pull request for 'fix/deploy' on Ghost by visiting:
+remote:      ${SITE_URL}/you/app/pulls/new?base=main&head=fix%2Fdeploy
+remote:
+remote: Or with the GitHub CLI:
+remote:      gh pr create --repo ${apiHost}/you/app --base main --head fix/deploy
+`}
+              <span className="text-green-600 dark:text-green-400">
+                {`To ${remote}\n * [new branch]      fix/deploy -> fix/deploy`}
+              </span>
+            </ReadmeCode>
           </div>
-        </section>
 
-        <section className="flex flex-col gap-5 pt-24 md:gap-8 md:pt-40">
-          <h2 className="text-[26px] leading-tight font-semibold tracking-[-0.03em] md:text-[32px]">
-            Plus the things you reach for daily.
-          </h2>
-          <ul className="flex max-w-5xl flex-wrap gap-2 md:gap-2.5">
-            {ALSO.map((item) => (
-              <li
-                key={item}
-                className="rounded-full border px-3.5 py-2 text-sm md:px-4.5 md:py-2.5 md:text-base"
+          <ReadmeSection id="start">
+            <ReadmeText>
+              Make an account and a repository, then add Ghost as a second
+              remote. Your <code className="text-foreground">origin</code> stays
+              exactly where it is.
+            </ReadmeText>
+            <ReadmeCode>
+              <Prompt>{`git remote add ghost ${remote}`}</Prompt>
+              {"\n"}
+              <Prompt>git push ghost --all</Prompt>
+              {"\n"}
+              <Prompt>git remote -v</Prompt>
+              {`\norigin  git@github.com:you/app.git (push)\nghost   ${remote} (push)`}
+            </ReadmeCode>
+            <ReadmeText>
+              Prefer SSH? Add your key under Settings and use the SSH URL from
+              the repository page instead.
+            </ReadmeText>
+          </ReadmeSection>
+
+          <ReadmeSection id="github">
+            <ReadmeText>
+              If your team lives on GitHub, you don’t have to move anyone. Ghost
+              Sync pairs a Ghost repository with a GitHub one and keeps them in
+              step in both directions: code, pull requests, reviews, issues,
+              comments and labels. Actions and review bots keep running on
+              GitHub, and whatever they post shows up on the Ghost pull request
+              as well.
+            </ReadmeText>
+            <SyncDiagram />
+            <div className="flex gap-3 rounded-xl border bg-card px-5 py-4 text-[15px] leading-relaxed">
+              <Info
+                aria-hidden
+                className="mt-0.5 size-5 shrink-0 text-primary"
+              />
+              <p>
+                <strong className="font-semibold">
+                  Sync won’t destroy anything on its own.
+                </strong>{" "}
+                It never force-pushes or deletes a branch because it decided to.
+                It only copies a deletion someone made on the other side, and
+                only if nothing would be lost. When it can’t tell, it leaves
+                both sides alone.
+              </p>
+            </div>
+          </ReadmeSection>
+
+          <ReadmeSection id="tools">
+            <ReadmeText>
+              Ghost speaks GitHub’s REST and GraphQL APIs, so most things
+              written for GitHub work once you point them at a different host.
+            </ReadmeText>
+            <div className="overflow-x-auto rounded-xl border">
+              <table className="w-full border-collapse text-[15px]">
+                <thead>
+                  <tr className="bg-card text-left text-muted-foreground">
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Tool
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      What to do
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="[&_td]:px-4 [&_td]:py-3 [&_td:first-child]:whitespace-nowrap [&_td:last-child]:text-muted-foreground [&_tr]:border-t">
+                  <tr>
+                    <td>gh</td>
+                    <td>
+                      <code className="text-foreground">{`gh auth login --hostname ${apiHost}`}</code>
+                      , then issues, pull requests, releases and{" "}
+                      <code className="text-foreground">gh api</code>.{" "}
+                      <a
+                        href={`${DOCS_URL}/github-cli`}
+                        className="text-primary hover:underline"
+                      >
+                        Setup guide
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Octokit and REST clients</td>
+                    <td>
+                      Set the base URL to{" "}
+                      <code className="text-foreground">{`${API_URL}/api/v3`}</code>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>GraphQL</td>
+                    <td>Same queries, same tokens</td>
+                  </tr>
+                  <tr>
+                    <td>Probot</td>
+                    <td>
+                      Port a bot by changing its host.{" "}
+                      <a
+                        href={`${DOCS_URL}/apps/porting-probot`}
+                        className="text-primary hover:underline"
+                      >
+                        The docs walk through it
+                      </a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Anything rate-limited</td>
+                    <td>
+                      Responses carry GitHub’s{" "}
+                      <code className="text-foreground">X-RateLimit-*</code>{" "}
+                      headers, so tools that pace themselves keep doing it
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </ReadmeSection>
+
+          <ReadmeSection id="review">
+            <ReadmeGrid
+              items={[
+                [
+                  "Comments where you need them",
+                  "On a line, a range, or a single commit in the pull request",
+                ],
+                [
+                  "Suggestions",
+                  "Propose a change in a review comment, and anyone who can push applies it with one click",
+                ],
+                [
+                  "Review requests and CODEOWNERS",
+                  "The right people get asked automatically",
+                ],
+                [
+                  "Merge, squash or rebase",
+                  "Merge commits can be signed by the instance",
+                ],
+                [
+                  "Checks and statuses",
+                  "CI reports back through the Checks API, and you can require it before merging",
+                ],
+                [
+                  "Check it out locally",
+                  "Every pull request shows the commands to fetch it",
+                ],
+              ]}
+            />
+          </ReadmeSection>
+
+          <ReadmeSection id="issues">
+            <ReadmeGrid
+              items={[
+                [
+                  "Labels and assignees",
+                  "Plus task lists you can tick off without opening the editor",
+                ],
+                [
+                  "References that stay current",
+                  "#123 and owner/repo#123 link up and show whether they’re open",
+                ],
+                [
+                  "Forms and templates",
+                  "Ask reporters the questions you always end up asking anyway",
+                ],
+                [
+                  "Attachments",
+                  "Drop a screenshot or log into any comment or description",
+                ],
+                ["Notifications", "For the repositories and threads you watch"],
+                [
+                  "Link to anything",
+                  "A comment, a line, or several lines of a file",
+                ],
+              ]}
+            />
+          </ReadmeSection>
+
+          <ReadmeSection id="security">
+            <ReadmeGrid
+              items={[
+                [
+                  "Rulesets",
+                  "Protect branches and tags, block force pushes, require checks or linear history. Try a rule in evaluate mode first",
+                ],
+                [
+                  "Verified commits and tags",
+                  "Sign with GPG or SSH and get the Verified badge",
+                ],
+                [
+                  "Two-factor and passkeys",
+                  "Authenticator apps, backup codes, or skip the password entirely",
+                ],
+                [
+                  "Tokens with limits",
+                  "Personal access tokens, and app tokens scoped to what the app was granted",
+                ],
+              ]}
+            />
+          </ReadmeSection>
+
+          <ReadmeSection id="search">
+            <ReadmeText>
+              Search the code in every repository you can read, all at once. New
+              pushes are searchable right away, and it holds up on large
+              repositories. There’s a file finder and a tree browser for when
+              you already know roughly where something is.
+            </ReadmeText>
+          </ReadmeSection>
+
+          <ReadmeSection id="apps">
+            <ReadmeGrid
+              items={[
+                [
+                  "Ghost Apps",
+                  "Bots that install on repositories, like GitHub Apps, with their own permissions and webhooks",
+                ],
+                [
+                  "App marketplace",
+                  <span key="marketplace">
+                    List your app on the{" "}
+                    <Link href="/apps" className="text-primary hover:underline">
+                      marketplace
+                    </Link>{" "}
+                    with screenshots and categories so people can find it
+                  </span>,
+                ],
+                [
+                  "OAuth apps",
+                  "Let people sign in to your tool with Ghost, with expiring tokens",
+                ],
+                [
+                  "Webhooks",
+                  "Signed the way GitHub signs them, so you can verify deliveries with the code you already have",
+                ],
+              ]}
+            />
+          </ReadmeSection>
+
+          <ReadmeSection id="moving">
+            <ReadmeGrid
+              items={[
+                [
+                  "Import from GitHub",
+                  "Bring a repository over, large ones included",
+                ],
+                ["Git LFS", "Big files work the way you’d expect"],
+                [
+                  "Submodules",
+                  "They link to the commit they’re pinned to, on Ghost, GitHub, GitLab and other hosts",
+                ],
+                [
+                  "Organizations and teams",
+                  "Give a contractor one repository and nothing else",
+                ],
+              ]}
+            />
+          </ReadmeSection>
+
+          <ReadmeSection id="agents">
+            <ReadmeText>
+              Ask any public page for Markdown and you get Markdown back,
+              comments and README included.{" "}
+              <a
+                href="/llms.txt"
+                className="font-mono text-foreground hover:underline"
               >
-                {item}
-              </li>
-            ))}
-            <li className="rounded-full bg-accent px-3.5 py-2 text-sm text-accent-foreground md:px-4.5 md:py-2.5 md:text-base">
-              Light, dark and custom themes
-            </li>
-          </ul>
-        </section>
+                /llms.txt
+              </a>{" "}
+              tells agents what’s available and{" "}
+              <code className="text-foreground">/openapi.json</code> describes
+              the whole API.
+            </ReadmeText>
+            <ReadmeCode>
+              <Prompt>{`curl -H "Accept: text/markdown" ${SITE_URL}/you/app/issues/42`}</Prompt>
+            </ReadmeCode>
+          </ReadmeSection>
 
-        <section className="relative flex flex-col items-start gap-7 pt-30 pb-24 md:gap-9 md:pt-50 md:pb-40">
-          <Ghost
-            aria-hidden
-            strokeWidth={1.25}
-            className="absolute top-36 right-0 hidden size-90 rotate-8 fill-primary/10 text-primary lg:block"
-          />
-          <p className="max-w-[18ch] text-[40px] leading-[1.05] font-semibold tracking-[-0.05em] text-balance md:max-w-[14ch] md:text-[88px] md:leading-[0.98]">
-            Change the remote. Keep the workflow.
-          </p>
-          <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3.5">
-            <Button
-              asChild
-              size="lg"
-              className="h-13 rounded-full px-6 text-base"
-            >
-              <Link href="/auth/sign-up">
-                Create an account
-                <ArrowRight />
-              </Link>
-            </Button>
-            <Button
-              asChild
-              size="lg"
-              variant="link"
-              className="h-13 px-1 text-base text-foreground sm:px-5"
-            >
-              <a href={DOCS_URL}>Read the self-hosting guide</a>
-            </Button>
-          </div>
-        </section>
-      </main>
+          <ReadmeSection id="self-hosting">
+            <ReadmeText>
+              You need Docker with Compose v2 and about 4 GB of free memory for
+              the first build. The setup script asks a few questions, writes the
+              config and starts everything, including Ghost Sync if you want it.
+              With a domain, HTTPS certificates are sorted out for you.
+            </ReadmeText>
+            <ReadmeCode>
+              <Prompt>{`git clone ${SOURCE_URL}.git`}</Prompt>
+              {"\n"}
+              <Prompt>cd ghost && ./docker/setup.sh</Prompt>
+            </ReadmeCode>
+            <ReadmeText>
+              <a
+                href={`${DOCS_URL}/self-hosting`}
+                className="text-primary hover:underline"
+              >
+                Read the self-hosting guide
+              </a>{" "}
+              for the details.
+            </ReadmeText>
+          </ReadmeSection>
+
+          <ReadmeSection id="haunted">
+            <ReadmeText>
+              It’s called Ghost. Of course the API is haunted.
+            </ReadmeText>
+            <ReadmeCode>
+              <Prompt>{`curl -sI ${API_URL}/api/v3 | grep -i "^x-"`}</Prompt>
+              {`
+X-Powered-By: Ectoplasm
+X-Haunted-By: Somewhere, a rebase is still running.
+X-Spookiness: 7/10
+X-Clacks-Overhead: GNU Terry Pratchett`}
+            </ReadmeCode>
+          </ReadmeSection>
+        </main>
+      </div>
 
       <footer className="border-t">
-        <div className="mx-auto flex w-full max-w-7xl flex-col items-start gap-4 px-5 pt-7 pb-10 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between md:px-10 md:pt-8">
-          <span className="flex items-center gap-2">
-            <Ghost className="size-4 text-foreground" />
-            <span className="font-semibold text-foreground">Ghost</span>
-            <span>— git hosting for teams that ship</span>
-          </span>
-          <div className="flex gap-5 md:gap-7">
-            <a href={DOCS_URL} className="hover:text-foreground">
-              Docs
-            </a>
-            <a href={DOCS_URL} className="hover:text-foreground">
-              Self-hosting
-            </a>
-            <Link href="/changelog" className="hover:text-foreground">
-              Changelog
-            </Link>
-          </div>
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap gap-6 px-5 pt-7 pb-10 font-mono text-[13px] text-muted-foreground md:px-8">
+          <span className="mr-auto">ghost</span>
+          <a href={DOCS_URL} className="hover:text-foreground">
+            docs
+          </a>
+          <Link href="/changelog" className="hover:text-foreground">
+            changelog
+          </Link>
+          <a href={SOURCE_URL} className="hover:text-foreground">
+            source
+          </a>
         </div>
       </footer>
       <BugInvasion />
