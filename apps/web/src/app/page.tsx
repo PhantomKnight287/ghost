@@ -221,8 +221,14 @@ remote:      gh pr create --repo ${apiHost}/you/app --base main --head fix/deplo
               {`\norigin  git@github.com:you/app.git (push)\nghost   ${remote} (push)`}
             </ReadmeCode>
             <ReadmeText>
-              Prefer SSH? Add your key under Settings and use the SSH URL from
-              the repository page instead.
+              Prefer SSH?{" "}
+              <a
+                href={`${DOCS_URL}/ssh`}
+                className="text-primary hover:underline"
+              >
+                Add your key
+              </a>{" "}
+              and use the SSH URL from the repository page instead.
             </ReadmeText>
           </ReadmeSection>
 
@@ -335,6 +341,7 @@ remote:      gh pr create --repo ${apiHost}/you/app --base main --head fix/deplo
                 [
                   "Review requests and CODEOWNERS",
                   "The right people get asked automatically",
+                  "pull-requests/review-requests",
                 ],
                 [
                   "Merge, squash or rebase",
@@ -347,6 +354,7 @@ remote:      gh pr create --repo ${apiHost}/you/app --base main --head fix/deplo
                 [
                   "Check it out locally",
                   "Every pull request shows the commands to fetch it",
+                  "pull-requests/checking-out-locally",
                 ],
               ]}
             />
@@ -390,6 +398,7 @@ remote:      gh pr create --repo ${apiHost}/you/app --base main --head fix/deplo
                 [
                   "Verified commits and tags",
                   "Sign with GPG or SSH and get the Verified badge",
+                  "signing",
                 ],
                 [
                   "Two-factor and passkeys",
@@ -398,6 +407,7 @@ remote:      gh pr create --repo ${apiHost}/you/app --base main --head fix/deplo
                 [
                   "Tokens with limits",
                   "Personal access tokens, and app tokens scoped to what the app was granted",
+                  "apps/installation-tokens",
                 ],
               ]}
             />
@@ -418,24 +428,22 @@ remote:      gh pr create --repo ${apiHost}/you/app --base main --head fix/deplo
                 [
                   "Ghost Apps",
                   "Bots that install on repositories, like GitHub Apps, with their own permissions and webhooks",
+                  "apps",
                 ],
                 [
                   "App marketplace",
-                  <span key="marketplace">
-                    List your app on the{" "}
-                    <Link href="/apps" className="text-primary hover:underline">
-                      marketplace
-                    </Link>{" "}
-                    with screenshots and categories so people can find it
-                  </span>,
+                  "List your app at /apps with screenshots and categories so people can find it",
+                  "apps/listing",
                 ],
                 [
                   "OAuth apps",
                   "Let people sign in to your tool with Ghost, with expiring tokens",
+                  "oauth-apps",
                 ],
                 [
                   "Webhooks",
                   "Signed the way GitHub signs them, so you can verify deliveries with the code you already have",
+                  "webhooks",
                 ],
               ]}
             />
@@ -448,10 +456,11 @@ remote:      gh pr create --repo ${apiHost}/you/app --base main --head fix/deplo
                   "Import from GitHub",
                   "Bring a repository over, large ones included",
                 ],
-                ["Git LFS", "Big files work the way you’d expect"],
+                ["Git LFS", "Big files work the way you’d expect", "git-lfs"],
                 [
                   "Submodules",
                   "They link to the commit they’re pinned to, on Ghost, GitHub, GitLab and other hosts",
+                  "submodules",
                 ],
                 [
                   "Organizations and teams",

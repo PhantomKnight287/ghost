@@ -1,5 +1,7 @@
+import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { DOCS_URL } from "@/lib/env";
 import { cn } from "@/lib/utils";
 import { SECTIONS, type SectionId } from "./sections";
 
@@ -72,24 +74,49 @@ export function Prompt({ children }: { children: ReactNode }) {
   );
 }
 
+/** Feature cards; one with a docs path links to that page of the docs. */
 export function ReadmeGrid({
   items,
 }: {
-  items: [title: string, body: ReactNode][];
+  items: [title: string, body: string, docs?: string][];
 }) {
   return (
     <ul className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-3">
-      {items.map(([title, body]) => (
-        <li
-          key={title}
-          className="flex flex-col gap-1.5 rounded-xl border bg-card p-[18px] text-[15px] leading-normal text-muted-foreground"
-        >
-          <span className="text-base font-semibold text-card-foreground">
-            {title}
-          </span>
-          {body}
-        </li>
-      ))}
+      {items.map(([title, body, docs]) => {
+        const content = (
+          <>
+            <span className="flex items-center justify-between gap-2 text-base font-semibold text-card-foreground">
+              {title}
+              {docs && (
+                <ArrowUpRight
+                  aria-hidden
+                  className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+                />
+              )}
+            </span>
+            {body}
+          </>
+        );
+        const card =
+          "flex h-full flex-col gap-1.5 rounded-xl border bg-card p-[18px] text-[15px] leading-normal text-muted-foreground";
+        return (
+          <li key={title}>
+            {docs ? (
+              <a
+                href={`${DOCS_URL}/${docs}`}
+                className={cn(
+                  card,
+                  "group transition-colors hover:border-primary",
+                )}
+              >
+                {content}
+              </a>
+            ) : (
+              <div className={card}>{content}</div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
