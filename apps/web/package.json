@@ -92,13 +92,14 @@
     "@types/node": "^20.19.43",
     "@types/react": "19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.0",
     "openapi-typescript": "^7.13.0",
     "react-grab": "^0.2.0",
     "tailwindcss": "^4.3.4",
-    "typescript": "^7.0.0"
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "packageManager": "bun@1.4.5",
   "ignoreScripts": [

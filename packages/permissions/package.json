@@ -26,8 +26,9 @@
     "better-auth": "^1.7.16"
   },
   "devDependencies": {
+    "@typescript/native": "npm:typescript@^7.0.2",
     "better-auth": "^1.7.16",
-    "typescript": "^7.0.0"
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "dependencies": {
     "slugify": "^1.6.9"
