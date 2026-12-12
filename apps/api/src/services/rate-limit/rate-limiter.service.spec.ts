@@ -26,9 +26,11 @@ describe.skipIf(!REDIS_URL)('RateLimiterService', () => {
 
   it('counts down and reports the window', async () => {
     const caller = key();
-    const before = Math.floor(Date.now() / 1000);
+    const before = Date.now();
+    const first = await limiter.consume(budget, caller);
+    const after = Date.now();
     const decisions = [
-      await limiter.consume(budget, caller),
+      first,
       await limiter.consume(budget, caller),
       await limiter.consume(budget, caller),
     ];
@@ -36,8 +38,11 @@ describe.skipIf(!REDIS_URL)('RateLimiterService', () => {
     expect(decisions.map((decision) => decision.remaining)).toEqual([2, 1, 0]);
     expect(decisions.every((decision) => decision.allowed)).toBe(true);
     expect(decisions[0].budget).toBe(budget);
-    expect(decisions[0].resetAt).toBeGreaterThanOrEqual(before);
-    expect(decisions[0].resetAt).toBeLessThanOrEqual(before + 61);
+    // resetAt is rounded up from the moment the first call returned, so only a bound taken after that call holds when it lands in the next second.
+    expect(first.resetAt).toBeGreaterThanOrEqual(Math.floor(before / 1000));
+    expect(first.resetAt).toBeLessThanOrEqual(
+      Math.ceil((after + 60_000) / 1000),
+    );
   });
 
   it('refuses past the limit without counting', async () => {
