@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { withMarker } from "../src/format.ts";
+import { syncedToText, withMarker } from "../src/format.ts";
 import type { Repo } from "./fake-host.ts";
 import {
   BOTS,
@@ -370,7 +370,15 @@ describe.skipIf(!databaseUrl)("branches and pull requests", () => {
         githubRepo.comments
           .filter((comment) => comment.number === original.number)
           .map((comment) => comment.body),
-      ).toEqual(["Merged on Ghost"]);
+      ).toEqual([
+        syncedToText(
+          "ghost",
+          "acme/app",
+          copy.number,
+          `${world.ghost.origin}/acme/app/pull/${copy.number}`,
+        ),
+        "Merged on Ghost",
+      ]);
     });
 
     async function openOnGhost(author: string) {

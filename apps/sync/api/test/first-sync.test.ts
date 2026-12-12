@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { syncedFromText, withMarker } from "../src/format.ts";
+import { syncedFromText, syncedToText, withMarker } from "../src/format.ts";
 import { git } from "./fake-host.ts";
 import {
   BOTS,
@@ -104,7 +104,15 @@ describe.skipIf(!databaseUrl)("pairing and the first sync", () => {
       ghostRepo.comments
         .filter((comment) => comment.number === 1)
         .map((comment) => comment.body),
-    ).toEqual(["Same here"]);
+    ).toEqual([
+      "Same here",
+      syncedToText(
+        "github",
+        "acme-gh/app",
+        crash!.number,
+        `${world.github.origin}/acme-gh/app/issues/${crash!.number}`,
+      ),
+    ]);
     expect(githubItems.find((item) => item.title === "Old")?.state).toBe(
       "closed",
     );
@@ -167,8 +175,17 @@ describe.skipIf(!databaseUrl)("pairing and the first sync", () => {
       ),
     ]);
     expect(
-      githubRepo.comments.filter((comment) => comment.number === 1),
-    ).toEqual([]);
+      githubRepo.comments
+        .filter((comment) => comment.number === 1)
+        .map((comment) => comment.body),
+    ).toEqual([
+      syncedToText(
+        "ghost",
+        "acme/app",
+        fromGithub!.number,
+        `${world.ghost.origin}/acme/app/issues/${fromGithub!.number}`,
+      ),
+    ]);
 
     const sync = await world.store.getSync(id);
     expect(sync).toMatchObject({ status: "active", lastError: null });

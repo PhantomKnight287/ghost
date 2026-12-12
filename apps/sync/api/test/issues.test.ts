@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { syncedFromText, withMarker } from "../src/format.ts";
+import { syncedFromText, syncedToText, withMarker } from "../src/format.ts";
 import type { Repo } from "./fake-host.ts";
 import {
   BOTS,
@@ -141,10 +141,17 @@ describe.skipIf(!databaseUrl)(
       await world.settle();
       expect(copies().map((comment) => comment.body)).toEqual([note]);
       expect(
-        ghostRepo.comments.filter(
-          (comment) => comment.number === ghostIssue.number,
+        ghostRepo.comments
+          .filter((comment) => comment.number === ghostIssue.number)
+          .map((comment) => comment.body),
+      ).toEqual([
+        syncedToText(
+          "github",
+          "acme-gh/app",
+          githubIssue.number,
+          `${world.github.origin}/acme-gh/app/issues/${githubIssue.number}`,
         ),
-      ).toEqual([]);
+      ]);
     });
 
     test("a comment on GitHub lands on Ghost under the right issue", async () => {
@@ -167,6 +174,12 @@ describe.skipIf(!databaseUrl)(
           )
           .map((comment) => comment.body),
       ).toEqual([
+        syncedToText(
+          "github",
+          "acme-gh/app",
+          only(githubRepo, "Talk").number,
+          `${world.github.origin}/acme-gh/app/issues/${only(githubRepo, "Talk").number}`,
+        ),
         withMarker("Summary: looks fine", "github", "coderabbitai[bot]"),
       ]);
     });
