@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { fileHunks, listDiffFiles, mergeBase, parseHunks } from './diff.js';
+import {
+  diffBlobs,
+  fileHunks,
+  listDiffFiles,
+  mergeBase,
+  parseHunks,
+} from './diff.js';
 
 describe('listDiffFiles with submodules', () => {
   let root: string;
@@ -124,6 +130,24 @@ describe('listDiffFiles', () => {
   });
 
   afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('names each path by its blob on either side, so the same change reads the same', async () => {
+    const blob = (spec: string) =>
+      execFileSync('git', ['rev-parse', spec], {
+        cwd: root,
+        encoding: 'utf8',
+      }).trim();
+    const none = '0'.repeat(40);
+
+    const blobs = await diffBlobs({ gitDir, from, to });
+
+    expect(blobs.get('keep.txt')).toBe(
+      `${blob(`${from}:keep.txt`)}..${blob(`${to}:keep.txt`)}`,
+    );
+    expect(blobs.get('added.txt')).toBe(`${none}..${blob(`${to}:added.txt`)}`);
+    expect(blobs.get('gone.txt')).toBe(`${blob(`${from}:gone.txt`)}..${none}`);
+    expect(blobs.size).toBe(4);
+  });
 
   it('reports a status and line counts per path', async () => {
     const files = await listDiffFiles({ gitDir, from, to });

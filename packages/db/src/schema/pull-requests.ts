@@ -265,3 +265,25 @@ export const pullRequestRefWritePending = pgTable(
   },
   (t) => [index("pull_request_ref_write_pending_pull_idx").on(t.pullRequestId)],
 );
+
+/** A file a reviewer marked viewed on a pull request. `blobs` is the file's diff as it stood then, `<base blob>..<head blob>`, so a later push that changes the file reads as no longer viewed. */
+export const pullRequestViewedFile = pgTable(
+  "pull_request_viewed_file",
+  {
+    id: text()
+      .primaryKey()
+      .unique()
+      .notNull()
+      .$defaultFn(() => `prvf_${createId()}`),
+    pullRequestId: text()
+      .references(() => pullRequest.id, { onDelete: "cascade" })
+      .notNull(),
+    userId: text()
+      .references(() => user.id, { onDelete: "cascade" })
+      .notNull(),
+    path: text().notNull(),
+    blobs: text().notNull(),
+    viewedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex().on(t.pullRequestId, t.userId, t.path)],
+);

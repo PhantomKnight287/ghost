@@ -14,24 +14,57 @@ export interface ChangedPath {
 }
 
 /** Parses `--raw -z --no-renames --no-abbrev`: ":<srcmode> <dstmode> <srcoid> <dstoid> <status>" then the path, one field each. */
-export function parseRawChanges(raw: string): ChangedPath[] {
+function rawRecords(raw: string) {
   const fields = raw.split('\0');
-  const changes: ChangedPath[] = [];
-
+  const records = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const [srcMode, dstMode, srcOid, dstOid, status] = fields[i]
       .slice(1)
       .split(' ');
-    const from = srcMode === GITLINK_MODE ? srcOid : null;
-    const to = dstMode === GITLINK_MODE ? dstOid : null;
-    changes.push({
+    records.push({
+      srcMode,
+      dstMode,
+      srcOid,
+      dstOid,
       status,
       path: fields[i + 1],
-      submodule: from || to ? { from, to } : null,
     });
   }
+  return records;
+}
 
-  return changes;
+export function parseRawChanges(raw: string): ChangedPath[] {
+  return rawRecords(raw).map(
+    ({ srcMode, dstMode, srcOid, dstOid, status, path }) => {
+      const from = srcMode === GITLINK_MODE ? srcOid : null;
+      const to = dstMode === GITLINK_MODE ? dstOid : null;
+      return { status, path, submodule: from || to ? { from, to } : null };
+    },
+  );
+}
+
+/** Each changed path's `<base blob>..<head blob>`: equal for two ranges exactly when the path's diff is the same in both. */
+export async function diffBlobs({ gitDir, alternates, from, to }: DiffRange) {
+  const raw = await runGit({
+    args: [
+      'diff',
+      '--raw',
+      '--no-abbrev',
+      '--no-renames',
+      '-z',
+      '--end-of-options',
+      from,
+      to,
+    ],
+    gitDir,
+    env: alternatesEnv(alternates),
+  });
+  return new Map(
+    rawRecords(raw).map(({ srcOid, dstOid, path }) => [
+      path,
+      `${srcOid}..${dstOid}`,
+    ]),
+  );
 }
 
 export interface DiffFile extends ChangedPath {
