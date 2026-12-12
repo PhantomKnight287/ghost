@@ -10,7 +10,7 @@ services:
       - "${E2E_MAILPIT_PORT:-8025}:8025"
 
   hooks:
-    image: node:22-alpine
+    image: node:26-alpine
     command: ["node", "/hooks.mjs"]
     volumes:
       - ./test/hooks.mjs:/hooks.mjs:ro

@@ -134,18 +134,42 @@ describe.skipIf(!hasBackends)('GitHub GraphQL', () => {
     rmSync(repo, { recursive: true, force: true });
 
     const { body } = await graphql(
-      `query ($owner: String!) {
-        repository(owner: $owner, name: "templated") {
-          issueTemplates {
-            name about title body filename
-            labels(first: 10) { nodes { name } }
-            assignees(first: 10) { nodes { login } }
+      `
+        query ($owner: String!) {
+          repository(owner: $owner, name: "templated") {
+            issueTemplates {
+              name
+              about
+              title
+              body
+              filename
+              labels(first: 10) {
+                nodes {
+                  name
+                }
+              }
+              assignees(first: 10) {
+                nodes {
+                  login
+                }
+              }
+            }
+            pullRequestTemplates {
+              filename
+              body
+              repository {
+                name
+              }
+            }
+            contactLinks {
+              name
+              about
+              url
+            }
+            isBlankIssuesEnabled
           }
-          pullRequestTemplates { filename body repository { name } }
-          contactLinks { name about url }
-          isBlankIssuesEnabled
         }
-      }`,
+      `,
       { owner: username },
     ).expect(200);
     expect(body).toEqual({
@@ -546,6 +570,24 @@ describe.skipIf(!hasBackends)('GitHub GraphQL', () => {
       owner.key,
     ).expect(200);
     expect(comment.body.data.addComment.commentEdge.node.body).toBe('Thanks');
+
+    // GitHub lets the id lists be left out, for its `labels` and `assignees` alternatives; with neither, nothing is added.
+    const addedNothing = await graphql(
+      'mutation($labels: AddLabelsToLabelableInput!, $assignees: AddAssigneesToAssignableInput!) { addLabelsToLabelable(input: $labels) { labelable { ...on Issue { labels(first: 10) { totalCount } } } } addAssigneesToAssignable(input: $assignees) { assignable { ...on Issue { assignees(first: 10) { totalCount } } } } }',
+      {
+        labels: { labelableId: issue.id },
+        assignees: { assignableId: issue.id },
+      },
+      owner.key,
+    ).expect(200);
+    expect(addedNothing.body.errors).toBeUndefined();
+    expect(
+      addedNothing.body.data.addLabelsToLabelable.labelable.labels.totalCount,
+    ).toBe(1);
+    expect(
+      addedNothing.body.data.addAssigneesToAssignable.assignable.assignees
+        .totalCount,
+    ).toBe(1);
 
     const removed = await graphql(
       'mutation($input: RemoveLabelsFromLabelableInput!) { removeLabelsFromLabelable(input: $input) { labelable { ...on Issue { labels(first: 10) { totalCount } } } } }',
