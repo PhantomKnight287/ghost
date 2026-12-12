@@ -29,7 +29,7 @@
     "@biomejs/biome": "^2.6.5",
     "railway": "3.20.3",
     "turbo": "^2.11.10",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.0"
   },
   "engines": {
     "node": ">=20"

@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "better-auth": "^1.7.16",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.0"
   },
   "dependencies": {
     "slugify": "^1.6.9"
