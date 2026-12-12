@@ -37,7 +37,11 @@ describe("syncIssue", () => {
       },
       ghost: {
         "POST /repos/acme/app/labels": bug,
-        "POST /repos/acme/app/issues": { number: 12, node_id: "I_g12" },
+        "POST /repos/acme/app/issues": {
+          number: 12,
+          node_id: "I_g12",
+          html_url: "https://ghost.test/acme/app/issues/12",
+        },
         "POST /repos/acme/app/issues/12/comments": {},
       },
     });
@@ -58,6 +62,20 @@ describe("syncIssue", () => {
         path: "/repos/acme/app/issues/12/comments",
         body: {
           body: "<!-- ghost-sync:note -->\nSynced from [GitHub:acme-gh/app#5](https://github.test/acme-gh/app/issues/5)",
+        },
+      },
+    ]);
+    expect(writes(ctx.github)).toEqual([
+      {
+        method: "POST",
+        path: "/repos/acme-gh/app/issues/5/comments",
+        body: {
+          body: syncedToText(
+            "ghost",
+            "acme/app",
+            12,
+            "https://ghost.test/acme/app/issues/12",
+          ),
         },
       },
     ]);
