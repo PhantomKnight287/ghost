@@ -12,7 +12,14 @@ export type PullRequestTemplate =
 
 export type DiffViewProps = Pick<
   LazyFileDiffsProps,
-  "annotations" | "headers" | "onLineComment"
+  | "annotations"
+  | "headers"
+  | "onLineComment"
+  | "diffStyle"
+  | "collapsed"
+  | "headerActions"
+  | "ignoreWhitespace"
+  | "fileRef"
 > & {
   from: string;
   to: string;

@@ -31,6 +31,15 @@ export type LazyFileDiffsProps = {
   headers?: Record<string, ReactNode>;
   /** Shows a comment button in the gutter and receives the lines it picked. */
   onLineComment?: LineCommentHandler;
+  diffStyle?: "split" | "unified";
+  /** Files whose diff is folded to its header, keyed by path. */
+  collapsed?: Record<string, boolean>;
+  /** Shown after `headers` in each file's header, keyed by path. */
+  headerActions?: Record<string, ReactNode>;
+  /** Asks the patch endpoint to leave out whitespace-only changes. */
+  ignoreWhitespace?: boolean;
+  /** Receives each file's element, so the tree can scroll to and observe it. */
+  fileRef?: (path: string) => (element: HTMLElement | null) => void;
 };
 
 export type LazyFileDiffProps = {
@@ -39,4 +48,9 @@ export type LazyFileDiffProps = {
   annotations?: LineAnnotations;
   header?: ReactNode;
   onLineComment?: LineCommentHandler;
+  diffStyle?: "split" | "unified";
+  collapsed?: boolean;
+  headerActions?: ReactNode;
+  ignoreWhitespace?: boolean;
+  fileRef?: (element: HTMLElement | null) => void;
 };

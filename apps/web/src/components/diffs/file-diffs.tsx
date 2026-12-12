@@ -13,10 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import type { LazyFileDiffProps, LazyFileDiffsProps } from "@/types/diffs";
 
-const diffOptions = {
-  theme: { light: "pierre-light", dark: "pierre-dark" },
-  diffStyle: "split",
-} as const;
+const diffTheme = { light: "pierre-light", dark: "pierre-dark" } as const;
 
 export function FileDiffs({
   patchUrl,
@@ -24,6 +21,11 @@ export function FileDiffs({
   annotations,
   headers,
   onLineComment,
+  diffStyle,
+  collapsed,
+  headerActions,
+  ignoreWhitespace,
+  fileRef,
 }: LazyFileDiffsProps) {
   // The page itself is the scroll container, so the virtualizer is built here rather than with the library's own scroll-box component.
   const [virtualizer] = useState(() =>
@@ -47,6 +49,11 @@ export function FileDiffs({
               annotations={annotations?.[file.path]}
               header={headers?.[file.path]}
               onLineComment={onLineComment}
+              diffStyle={diffStyle}
+              collapsed={collapsed?.[file.path]}
+              headerActions={headerActions?.[file.path]}
+              ignoreWhitespace={ignoreWhitespace}
+              fileRef={fileRef?.(file.path)}
             />
           ))}
         </div>
@@ -62,21 +69,28 @@ function LazyFileDiff({
   annotations,
   header,
   onLineComment,
+  diffStyle = "split",
+  collapsed,
+  headerActions,
+  ignoreWhitespace,
+  fileRef,
 }: LazyFileDiffProps) {
-  const container = useRef<HTMLDivElement>(null);
+  const container = useRef<HTMLElement | null>(null);
   const [patch, setPatch] = useState<string>();
   const [failed, setFailed] = useState(false);
   const options = useMemo(
     () =>
-      onLineComment
-        ? {
-            ...diffOptions,
-            enableGutterUtility: true,
-            onGutterUtilityClick: (range: SelectedLineRange) =>
-              onLineComment(file.path, range),
-          }
-        : diffOptions,
-    [onLineComment, file.path],
+      ({
+        theme: diffTheme,
+        diffStyle,
+        collapsed,
+        ...(onLineComment && {
+          enableGutterUtility: true,
+          onGutterUtilityClick: (range: SelectedLineRange) =>
+            onLineComment(file.path, range),
+        }),
+      }) as const,
+    [diffStyle, collapsed, onLineComment, file.path],
   );
 
   // a submodule's patch is its "Subproject commit" line, which the placeholder states without a fetch
@@ -94,6 +108,7 @@ function LazyFileDiff({
 
         const url = new URL(patchUrl);
         url.searchParams.set("path", file.path);
+        if (ignoreWhitespace) url.searchParams.set("whitespace", "ignore");
 
         fetch(url, { credentials: "include", signal: controller.signal })
           .then((response) => {
@@ -113,17 +128,27 @@ function LazyFileDiff({
       observer.disconnect();
       controller.abort();
     };
-  }, [patchUrl, file.path, patchless]);
+  }, [patchUrl, file.path, patchless, ignoreWhitespace]);
 
   return (
-    <div ref={container}>
+    <div
+      ref={(node) => {
+        container.current = node;
+        fileRef?.(node);
+      }}
+    >
       {patch ? (
         <PatchDiff
           patch={patch}
           options={options}
           lineAnnotations={annotations}
           renderAnnotation={(annotation) => annotation.metadata}
-          renderHeaderMetadata={() => header}
+          renderHeaderMetadata={() => (
+            <>
+              {header}
+              {headerActions}
+            </>
+          )}
         />
       ) : (
         <div className="flex flex-col gap-2 rounded-lg border p-4">
@@ -132,12 +157,17 @@ function LazyFileDiff({
               {file.path}
             </span>
             {header}
+            {headerActions}
           </div>
           {file.submodule ? (
             <SubmoduleChange {...file.submodule} />
           ) : file.binary ? (
             <span className="text-xs text-muted-foreground">
               Binary file not shown
+            </span>
+          ) : patch === "" ? (
+            <span className="text-xs text-muted-foreground">
+              Whitespace-only change
             </span>
           ) : failed ? (
             <span className="text-xs text-muted-foreground">
