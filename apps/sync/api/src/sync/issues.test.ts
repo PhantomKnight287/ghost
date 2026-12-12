@@ -282,14 +282,46 @@ describe("syncIssue", () => {
       },
     });
     await syncIssue(ctx, "github", 5);
+    // Closed before the note, so a note that fails cannot leave the copy open.
     expect(writes(ctx.ghost).map((c) => `${c.method} ${c.path}`)).toEqual([
       "POST /repos/acme/app/issues",
-      "POST /repos/acme/app/issues/12/comments",
       "PATCH /repos/acme/app/issues/12",
+      "POST /repos/acme/app/issues/12/comments",
     ]);
-    expect(writes(ctx.ghost)[2]?.body).toEqual(
+    expect(writes(ctx.ghost)[1]?.body).toEqual(
       expect.objectContaining({ state: "closed" }),
     );
+  });
+
+  test("a note that fails is logged as skipped, and the copy is still made and closed", async () => {
+    const ctx = testContext({
+      github: {
+        "POST /repos/acme-gh/app/issues/5/comments": () => {
+          throw new RestError(502, { message: "Bad Gateway" });
+        },
+        "GET /repos/acme-gh/app/issues/5": githubIssue({
+          state: "closed",
+          labels: [],
+        }),
+      },
+      ghost: {
+        "POST /repos/acme/app/issues": { number: 12 },
+        "POST /repos/acme/app/issues/12/comments": {},
+        "PATCH /repos/acme/app/issues/12": {},
+      },
+    });
+    expect(await syncIssue(ctx, "github", 5)).toBe(12);
+    expect(writes(ctx.ghost).map((c) => `${c.method} ${c.path}`)).toEqual([
+      "POST /repos/acme/app/issues",
+      "PATCH /repos/acme/app/issues/12",
+      "POST /repos/acme/app/issues/12/comments",
+    ]);
+    expect(ctx.store.activity.at(-1)).toMatchObject({
+      direction: "github",
+      kind: "comment",
+      summary: "Could not note the link on GitHub #5",
+    });
+    expect(ctx.store.activity.at(-1)?.error).toBeTruthy();
   });
 
   test("Ghost to GitHub works the same way, and each side's note points at the other", async () => {

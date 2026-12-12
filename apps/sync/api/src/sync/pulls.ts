@@ -411,7 +411,6 @@ async function createPull(
     "pull",
     `Copied ${SIDE_NAME[from]} pull request #${source.number} as #${created.number}${openedBy}`,
   );
-  await noteLink(ctx, from, source, created);
   if (source.labels?.length)
     await setLabels(ctx, to, created.number, source.labels);
   if (source.state === "closed") {
@@ -425,6 +424,7 @@ async function createPull(
       `Closed ${SIDE_NAME[to]} pull request #${created.number}`,
     );
   }
+  await noteLink(ctx, from, source, created);
 }
 
 /** Sets the copy's labels to exactly the source's, creating missing label definitions first. */

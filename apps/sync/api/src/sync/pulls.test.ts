@@ -266,7 +266,7 @@ describe("syncPull, unlinked", () => {
     });
     await ctx.store.setBase(ctx.sync.id, main, "m1");
     await syncPull(ctx, "ghost", 3);
-    expect(writes(ctx.github)[2]).toEqual({
+    expect(writes(ctx.github)[1]).toEqual({
       method: "PATCH",
       path: "/repos/acme-gh/app/issues/8",
       body: { labels: ["bug"] },
@@ -333,11 +333,15 @@ describe("syncPull, unlinked", () => {
     });
     await ctx.store.setBase(ctx.sync.id, main, "m1");
     await syncPull(ctx, "ghost", 3);
-    expect(writes(ctx.github).at(-1)).toEqual({
+    // Labels and closing come before the note, so a note that fails cannot leave the copy half made.
+    expect(writes(ctx.github).at(-2)).toEqual({
       method: "PATCH",
       path: "/repos/acme-gh/app/pulls/8",
       body: expect.objectContaining({ state: "closed" }),
     });
+    expect(writes(ctx.github).at(-1)?.path).toBe(
+      "/repos/acme-gh/app/issues/8/comments",
+    );
   });
 
   test("written by our bot: left alone", async () => {
