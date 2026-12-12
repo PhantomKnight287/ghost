@@ -36,34 +36,35 @@ export function refTargeted(
 
 type Token = '**/' | '*' | ((char: string) => boolean);
 
-// GitHub's fnmatch, which is Ruby's `File.fnmatch` with `FNM_PATHNAME`: `*`, `?` and `[...]` never cross `/`, only `**/` does, a trailing `**` is a plain `*`, and braces are literal. Walks the set of ref positions each token can reach rather than backtracking, so any pattern costs at most tokens × ref length.
+// GitHub's fnmatch, which is Ruby's `File.fnmatch` with `FNM_PATHNAME`: `*`, `?` and `[...]` never cross `/`, only `**/` does, a trailing `**` is a plain `*`, and braces are literal. Walks the set of ref positions each token can reach rather than backtracking, so any pattern costs at most tokens × ref length. Both strings are walked by code point, as Ruby walks UTF-8 characters.
 function fnmatch(pattern: string, ref: string) {
-  let reached = Array.from({ length: ref.length + 1 }, (_, at) => at === 0);
-  for (const token of tokensOf(pattern)) {
+  const chars = Array.from(ref);
+  let reached = Array.from({ length: chars.length + 1 }, (_, at) => at === 0);
+  for (const token of tokensOf(Array.from(pattern))) {
     const next = reached.map(() => false);
     let open = false;
-    for (let at = 0; at <= ref.length; at++) {
+    for (let at = 0; at <= chars.length; at++) {
       if (token === '**/') {
         // Nothing, or anything up to and including a `/`.
-        next[at] = reached[at] || (open && ref[at - 1] === '/');
+        next[at] = reached[at] || (open && chars[at - 1] === '/');
         open ||= reached[at];
       } else if (token === '*') {
-        open = reached[at] || (open && ref[at - 1] !== '/');
+        open = reached[at] || (open && chars[at - 1] !== '/');
         next[at] = open;
-      } else if (reached[at] && at < ref.length && token(ref[at])) {
+      } else if (reached[at] && at < chars.length && token(chars[at]!)) {
         next[at + 1] = true;
       }
     }
     reached = next;
   }
-  return reached[ref.length];
+  return reached[chars.length];
 }
 
-function tokensOf(pattern: string) {
+function tokensOf(pattern: string[]) {
   const tokens: Token[] = [];
   for (let at = 0; at < pattern.length; at++) {
     const char = pattern[at];
-    if (pattern.startsWith('**/', at)) {
+    if (char === '*' && pattern[at + 1] === '*' && pattern[at + 2] === '/') {
       tokens.push('**/');
       at += 2;
     } else if (char === '*') {
@@ -71,29 +72,16 @@ function tokensOf(pattern: string) {
       while (pattern[at + 1] === '*') at++;
     } else if (char === '?') {
       tokens.push((c) => c !== '/');
-    } else if (char === '\\' && at + 1 < pattern.length) {
+    } else if (char === '\\') {
+      // A trailing `\` escapes nothing and matches nothing, as in Ruby.
       const escaped = pattern[++at];
-      tokens.push((c) => c === escaped);
-    } else if (char === '[' && classEnd(pattern, at) < pattern.length) {
-      const end = classEnd(pattern, at);
-      const body = pattern.slice(at + 1, end);
-      const negated = body[0] === '!' || body[0] === '^';
-      const members = negated ? body.slice(1) : body;
-      // `a-c` is a range, anything else (a lone or trailing `-` included) one character; `\` takes the next character literally.
-      const ranges = Array.from(
-        members.matchAll(/(\\.|[^\\])-(\\.|[^\\])|(\\.|[^\\])/gs),
-        ([, low, high, single]) =>
-          [(low ?? single!).at(-1)!, (high ?? single!).at(-1)!] as const,
-      );
-      // A backwards range such as `z-a` matches only its two ends, as Ruby's fnmatch has it.
-      tokens.push(
-        (c) =>
-          c !== '/' &&
-          ranges.some(
-            ([low, high]) => c === low || c === high || (low <= c && c <= high),
-          ) !== negated,
-      );
-      at = end;
+      if (escaped !== undefined) tokens.push((c) => c === escaped);
+    } else if (char === '[') {
+      const bracket = bracketAt(pattern, at);
+      // A class that never closes fails wherever it is tried, so the pattern matches nothing.
+      if (!bracket) return [() => false];
+      tokens.push(bracket.matches);
+      at = bracket.end;
     } else {
       tokens.push((c) => c === char);
     }
@@ -101,10 +89,40 @@ function tokensOf(pattern: string) {
   return tokens;
 }
 
-/** Index of the `]` closing the class opened at `open`, or the pattern's length when it never closes. The first member is never the closing `]`, and an escaped `]` is a member. */
-function classEnd(pattern: string, open: number) {
+/** Ruby's `bracket` in dir.c: the class opened at `open` and the index of its closing `]`, or undefined when it never closes. A `]` straight after `[` or `[!` closes an empty class; `\` takes the next character literally; `-` before `]` is a member. */
+function bracketAt(pattern: string[], open: number) {
   let at = open + 1;
-  do at += pattern[at] === '\\' ? 2 : 1;
-  while (at < pattern.length && pattern[at] !== ']');
-  return Math.min(at, pattern.length);
+  const negated = pattern[at] === '!' || pattern[at] === '^';
+  if (negated) at++;
+  const member = () => {
+    if (pattern[at] === '\\') at++;
+    return pattern[at++]?.codePointAt(0);
+  };
+  const ranges: [number, number][] = [];
+  while (pattern[at] !== ']') {
+    const low = member();
+    if (low === undefined) return undefined;
+    let high = low;
+    if (pattern[at] === '-' && pattern[at + 1] !== ']') {
+      at++;
+      const end = member();
+      if (end === undefined) return undefined;
+      high = end;
+    }
+    ranges.push([low, high]);
+  }
+  return {
+    end: at,
+    // A backwards range such as `z-a` matches only its two ends, as Ruby's fnmatch has it.
+    matches: (c: string) => {
+      const point = c.codePointAt(0)!;
+      return (
+        c !== '/' &&
+        ranges.some(
+          ([low, high]) =>
+            point === low || point === high || (low <= point && point <= high),
+        ) !== negated
+      );
+    },
+  };
 }
