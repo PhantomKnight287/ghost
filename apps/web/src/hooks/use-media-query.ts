@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/** Whether the query matches; false on the server, and until hydrated. */
+/** Whether the query matches; false on the server and until hydrated, so ask for the narrow case and desktop is what renders first. */
 export function useMediaQuery(query: string) {
   return useSyncExternalStore(
     (notify) => {

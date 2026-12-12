@@ -6,6 +6,7 @@ import { useAction } from "next-safe-action/hooks";
 import {
   type ComponentProps,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useRef,
@@ -96,8 +97,9 @@ export function ReviewDiff({
   const [target, setTarget] = useState<LineTarget | null>(null);
   const { viewed, toggleViewed } = useViewed(viewing, files);
   const { diffStyle, setDiffStyle } = useDiffStyle();
-  const { current, fileRef, select } = useCurrentFile(files);
-  const phone = !useMediaQuery("(min-width: 768px)");
+  const root = useRef<HTMLDivElement>(null);
+  const { current, fileRef, select } = useCurrentFile(files, root);
+  const phone = useMediaQuery("(max-width: 767px)");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const signedIn = viewing.viewer !== null;
   const onToggleViewed = signedIn ? toggleViewed : undefined;
@@ -189,7 +191,18 @@ export function ReviewDiff({
   const pendingCount = pending?.comments.length ?? 0;
 
   return (
-    <div data-full-width className="flex flex-col gap-4">
+    <div
+      ref={root}
+      data-full-width
+      // the app header is 3.5rem plus its border; the bar sits below it and everything pinned or scrolled to reads these
+      style={
+        {
+          "--header-height": "57px",
+          "--bar-height": "48px",
+        } as React.CSSProperties
+      }
+      className="flex flex-col gap-4"
+    >
       <ReviewBar
         viewedCount={
           signedIn
@@ -214,7 +227,7 @@ export function ReviewDiff({
       />
 
       <div className="flex items-start gap-4">
-        <aside className="sticky top-14 hidden max-h-[calc(100dvh-4rem)] w-72 shrink-0 overflow-y-auto md:block">
+        <aside className="sticky top-[calc(var(--header-height)+var(--bar-height)+8px)] hidden max-h-[calc(100dvh-var(--header-height)-var(--bar-height)-16px)] w-72 shrink-0 overflow-y-auto md:block">
           {tree(select)}
         </aside>
         <SideDrawer
@@ -256,6 +269,8 @@ function useViewed(
   { username, repo, number }: Viewing,
   files: PullRequestFile[],
 ) {
+  // Only the latest toggle of a file may put its state back.
+  const latest = useRef<Record<string, number>>({});
   const [viewed, setViewed] = useState<Record<string, FileViewedState>>(() =>
     Object.fromEntries(
       files.map((file) => [file.path, file.viewerViewedState]),
@@ -270,16 +285,23 @@ function useViewed(
       [path]: marking ? "VIEWED" : "UNVIEWED",
     }));
     const target = { username, repo, number, path };
-    const result = marking
-      ? await markFileViewed({
-          ...target,
-          blobs: files.find((file) => file.path === path)!.blobs,
-        })
-      : await unmarkFileViewed(target);
-    if (result?.serverError !== undefined || result?.validationErrors) {
+    const mine = (latest.current[path] = (latest.current[path] ?? 0) + 1);
+    const failed = await (
+      marking
+        ? markFileViewed({
+            ...target,
+            blobs: files.find((file) => file.path === path)!.blobs,
+          })
+        : unmarkFileViewed(target)
+    ).then(
+      (result) =>
+        result?.serverError !== undefined || Boolean(result?.validationErrors),
+      () => true,
+    );
+    if (!failed) return;
+    if (latest.current[path] === mine)
       setViewed((state) => ({ ...state, [path]: before }));
-      toast.error("Could not update viewed state.");
-    }
+    toast.error("Could not update viewed state.");
   }
 
   return { viewed, toggleViewed };
@@ -307,11 +329,18 @@ function useDiffStyle() {
 }
 
 /** The file under the review bar, which the tree marks, and the way to scroll another into view. */
-function useCurrentFile(files: PullRequestFile[]) {
+function useCurrentFile(
+  files: PullRequestFile[],
+  root: RefObject<HTMLElement | null>,
+) {
   const elements = useRef(new Map<string, HTMLElement>());
   const [current, setCurrent] = useState<string | null>(null);
 
   useEffect(() => {
+    const style = getComputedStyle(root.current!);
+    const pinned =
+      parseFloat(style.getPropertyValue("--header-height")) +
+      parseFloat(style.getPropertyValue("--bar-height"));
     // The band just under the sticky bar: a file counts while any of it is there.
     const observer = new IntersectionObserver(
       (entries) => {
@@ -325,16 +354,17 @@ function useCurrentFile(files: PullRequestFile[]) {
             null,
         );
       },
-      { rootMargin: "-56px 0px -70% 0px" },
+      { rootMargin: `-${pinned}px 0px -70% 0px` },
     );
     for (const element of elements.current.values()) observer.observe(element);
     return () => observer.disconnect();
-  }, [files]);
+  }, [files, root]);
 
   const fileRef = useCallback(
     (path: string) => (element: HTMLElement | null) => {
       if (element) {
-        element.style.scrollMarginTop = "4rem";
+        element.style.scrollMarginTop =
+          "calc(var(--header-height) + var(--bar-height) + 8px)";
         elements.current.set(path, element);
       } else elements.current.delete(path);
     },

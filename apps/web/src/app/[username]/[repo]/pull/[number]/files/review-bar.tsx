@@ -37,7 +37,7 @@ export function ReviewBar({
   return (
     <div
       data-slot="review-bar"
-      className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/90 py-2 backdrop-blur"
+      className="sticky top-(--header-height) z-10 flex h-(--bar-height) items-center gap-x-4 border-b bg-background/90 backdrop-blur"
     >
       {viewedCount !== null && total > 0 && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -96,7 +96,12 @@ export function ReviewBar({
                 Review changes{pendingCount > 0 && ` (${pendingCount})`}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-[min(32rem,90vw)] p-0">
+            <PopoverContent
+              forceMount
+              align="end"
+              // kept mounted so a half-written review survives closing the popover
+              className="w-[min(32rem,90vw)] p-0 data-[state=closed]:hidden"
+            >
               {review}
             </PopoverContent>
           </Popover>
