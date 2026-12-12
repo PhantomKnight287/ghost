@@ -20,7 +20,7 @@ COPY packages/templates/package.json packages/templates/package.json
 COPY packages/webhooks/package.json packages/webhooks/package.json
 RUN bun install --frozen-lockfile
 
-FROM node:22-slim AS build
+FROM node:26-slim AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/apps/landing/node_modules apps/landing/node_modules
