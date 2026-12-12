@@ -74,15 +74,16 @@ function tokensOf(pattern: string) {
     } else if (char === '\\' && at + 1 < pattern.length) {
       const escaped = pattern[++at];
       tokens.push((c) => c === escaped);
-    } else if (char === '[' && pattern.indexOf(']', at + 2) > 0) {
-      const end = pattern.indexOf(']', at + 2);
+    } else if (char === '[' && classEnd(pattern, at) < pattern.length) {
+      const end = classEnd(pattern, at);
       const body = pattern.slice(at + 1, end);
       const negated = body[0] === '!' || body[0] === '^';
       const members = negated ? body.slice(1) : body;
-      // `a-c` is a range, anything else (a lone or trailing `-` included) one character.
+      // `a-c` is a range, anything else (a lone or trailing `-` included) one character; `\` takes the next character literally.
       const ranges = Array.from(
-        members.matchAll(/(.)-(.)|(.)/gs),
-        ([, low, high, single]) => [low ?? single!, high ?? single!] as const,
+        members.matchAll(/(\\.|[^\\])-(\\.|[^\\])|(\\.|[^\\])/gs),
+        ([, low, high, single]) =>
+          [(low ?? single!).at(-1)!, (high ?? single!).at(-1)!] as const,
       );
       // A backwards range such as `z-a` matches only its two ends, as Ruby's fnmatch has it.
       tokens.push(
@@ -98,4 +99,12 @@ function tokensOf(pattern: string) {
     }
   }
   return tokens;
+}
+
+/** Index of the `]` closing the class opened at `open`, or the pattern's length when it never closes. The first member is never the closing `]`, and an escaped `]` is a member. */
+function classEnd(pattern: string, open: number) {
+  let at = open + 1;
+  do at += pattern[at] === '\\' ? 2 : 1;
+  while (at < pattern.length && pattern[at] !== ']');
+  return Math.min(at, pattern.length);
 }

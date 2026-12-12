@@ -154,7 +154,23 @@ describe('refTargeted', () => {
     expect(targets(branches(['v[!z-a]']), branch('va'))).toBe(false);
     expect(targets(branches(['v[!z-a]']), branch('vz'))).toBe(false);
     expect(targets(branches(['v[\\^]']), branch('v^'))).toBe(true);
-    expect(targets(branches(['v[\\^]']), branch('v\\'))).toBe(true);
+  });
+
+  it('reads `\\` in a class as an escape, as Ruby fnmatch does', () => {
+    expect(targets(branches(['feature[\\-_]*']), branch('feature-x'))).toBe(
+      true,
+    );
+    expect(targets(branches(['feature[\\-_]*']), branch('feature^x'))).toBe(
+      false,
+    );
+    expect(targets(branches(['v[a\\-z]']), branch('v-'))).toBe(true);
+    expect(targets(branches(['v[a\\-z]']), branch('vm'))).toBe(false);
+    expect(targets(branches(['x[\\]]']), branch('x]'))).toBe(true);
+    expect(targets(branches(['x[!\\]]']), branch('xy'))).toBe(true);
+    expect(targets(branches(['x[!\\]]']), branch('x]'))).toBe(false);
+    expect(targets(branches(['v[a-\\c]']), branch('vb'))).toBe(true);
+    expect(targets(branches(['v[x-\\]]']), branch('v]'))).toBe(true);
+    expect(targets(branches(['v[x-\\]]']), branch('vm'))).toBe(false);
   });
 
   it('takes regular-expression characters in a name literally', () => {
