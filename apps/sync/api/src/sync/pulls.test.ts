@@ -77,7 +77,10 @@ describe("syncPull, unlinked", () => {
   test("refs first, then the pull request, attributed, and linked", async () => {
     const ctx = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull() },
+      ghost: {
+        "POST /repos/acme/app/issues/3/comments": {},
+        "GET /repos/acme/app/pulls/3": ghostPull(),
+      },
       github: {
         "POST /repos/acme-gh/app/pulls": { number: 8 },
         "POST /repos/acme-gh/app/issues/8/comments": {},
@@ -104,7 +107,7 @@ describe("syncPull, unlinked", () => {
         method: "POST",
         path: "/repos/acme-gh/app/issues/8/comments",
         body: {
-          body: "Synced from [Ghost:acme/app#3](https://ghost.test/acme/app/pull/3)",
+          body: "<!-- ghost-sync:note -->\nSynced from [Ghost:acme/app#3](https://ghost.test/acme/app/pull/3)",
         },
       },
     ]);
@@ -123,7 +126,9 @@ describe("syncPull, unlinked", () => {
     });
     const ctx = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull() },
+      ghost: {
+        "GET /repos/acme/app/pulls/3": ghostPull(),
+      },
       github: {
         "GET /repos/acme-gh/app/pulls?state=all&head=acme-gh:feat": [
           githubPull({
@@ -151,7 +156,9 @@ describe("syncPull, unlinked", () => {
     const twin = githubPull({ user: { login: "alice" }, body: "stale" });
     const ctx = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull() },
+      ghost: {
+        "GET /repos/acme/app/pulls/3": ghostPull(),
+      },
       github: {
         "GET /repos/acme-gh/app/pulls?state=all&head=acme-gh:feat": [twin],
         "GET /repos/acme-gh/app/pulls/8": { ...twin, body: "current" },
@@ -166,7 +173,10 @@ describe("syncPull, unlinked", () => {
 
     const moved = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull() },
+      ghost: {
+        "POST /repos/acme/app/issues/3/comments": {},
+        "GET /repos/acme/app/pulls/3": ghostPull(),
+      },
       github: {
         "GET /repos/acme-gh/app/pulls?state=all&head=acme-gh:feat": [twin],
         "GET /repos/acme-gh/app/pulls/8": {
@@ -193,7 +203,9 @@ describe("syncPull, unlinked", () => {
     });
     const ctx = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull() },
+      ghost: {
+        "GET /repos/acme/app/pulls/3": ghostPull(),
+      },
       github: {
         "GET /repos/acme-gh/app/pulls?state=all&head=acme-gh:feat": [merged],
         "GET /repos/acme-gh/app/pulls/8": merged,
@@ -215,6 +227,7 @@ describe("syncPull, unlinked", () => {
         ghost: { [main]: "m1" },
       }),
       github: {
+        "POST /repos/acme-gh/app/issues/8/comments": {},
         "GET /repos/acme-gh/app/pulls/8": {
           ...ghostPull({ number: 8, user: { login: "alice" } }),
         },
@@ -240,7 +253,10 @@ describe("syncPull, unlinked", () => {
     const bug = { name: "bug", color: "d73a4a", description: null };
     const ctx = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull({ labels: [bug] }) },
+      ghost: {
+        "POST /repos/acme/app/issues/3/comments": {},
+        "GET /repos/acme/app/pulls/3": ghostPull({ labels: [bug] }),
+      },
       github: {
         "POST /repos/acme-gh/app/pulls": { number: 8 },
         "POST /repos/acme-gh/app/issues/8/comments": {},
@@ -250,7 +266,7 @@ describe("syncPull, unlinked", () => {
     });
     await ctx.store.setBase(ctx.sync.id, main, "m1");
     await syncPull(ctx, "ghost", 3);
-    expect(writes(ctx.github)[2]).toEqual({
+    expect(writes(ctx.github)[1]).toEqual({
       method: "PATCH",
       path: "/repos/acme-gh/app/issues/8",
       body: { labels: ["bug"] },
@@ -304,7 +320,10 @@ describe("syncPull, unlinked", () => {
   test("a closed pull request is created then closed", async () => {
     const ctx = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull({ state: "closed" }) },
+      ghost: {
+        "POST /repos/acme/app/issues/3/comments": {},
+        "GET /repos/acme/app/pulls/3": ghostPull({ state: "closed" }),
+      },
       github: {
         "POST /repos/acme-gh/app/pulls": { number: 8 },
         "POST /repos/acme-gh/app/issues/8/comments": {},
@@ -314,11 +333,15 @@ describe("syncPull, unlinked", () => {
     });
     await ctx.store.setBase(ctx.sync.id, main, "m1");
     await syncPull(ctx, "ghost", 3);
-    expect(writes(ctx.github).at(-1)).toEqual({
+    // Labels and closing come before the note, so a note that fails cannot leave the copy half made.
+    expect(writes(ctx.github).at(-2)).toEqual({
       method: "PATCH",
       path: "/repos/acme-gh/app/pulls/8",
       body: expect.objectContaining({ state: "closed" }),
     });
+    expect(writes(ctx.github).at(-1)?.path).toBe(
+      "/repos/acme-gh/app/issues/8/comments",
+    );
   });
 
   test("written by our bot: left alone", async () => {
@@ -343,6 +366,7 @@ describe("forks", () => {
     const ctx = testContext({
       git,
       ghost: {
+        "POST /repos/acme/app/issues/3/comments": {},
         "GET /repos/acme/app/pulls/3": ghostPull({
           head: { ref: "feat", sha: "fh", repo: { id: 99 } },
         }),
@@ -478,6 +502,7 @@ describe("syncPull, opened as its author", () => {
     testContext({
       git: repos(),
       ghost: {
+        "POST /repos/acme/app/issues/3/comments": {},
         "GET /repos/acme/app/pulls/3": ghostPull({
           user: { login: "bob", id: 5 },
         }),
@@ -516,7 +541,7 @@ describe("syncPull, opened as its author", () => {
         method: "POST",
         path: "/repos/acme-gh/app/issues/8/comments",
         body: {
-          body: "Synced from [Ghost:acme/app#3](https://ghost.test/acme/app/pull/3)",
+          body: "<!-- ghost-sync:note -->\nSynced from [Ghost:acme/app#3](https://ghost.test/acme/app/pull/3)",
         },
       },
     ]);
@@ -562,6 +587,7 @@ describe("syncPull, opened as its author", () => {
     const ctx = testContext({
       git: repos(),
       ghost: {
+        "POST /repos/acme/app/issues/3/comments": {},
         "GET /repos/acme/app/pulls/3": ghostPull({
           user: { login: "bob", id: 5 },
         }),
@@ -581,7 +607,7 @@ describe("syncPull, opened as its author", () => {
         method: "POST",
         path: "/repos/acme-gh/app/issues/8/comments",
         body: {
-          body: "Synced from [Ghost:acme/app#3](https://ghost.test/acme/app/pull/3)",
+          body: "<!-- ghost-sync:note -->\nSynced from [Ghost:acme/app#3](https://ghost.test/acme/app/pull/3)",
         },
       },
     ]);
@@ -612,7 +638,9 @@ describe("syncPull, linked", () => {
   test("title, body and state follow", async () => {
     const ctx = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull({ title: "Renamed" }) },
+      ghost: {
+        "GET /repos/acme/app/pulls/3": ghostPull({ title: "Renamed" }),
+      },
       github: {
         "GET /repos/acme-gh/app/pulls/8": githubPull(),
         "PATCH /repos/acme-gh/app/pulls/8": {},
@@ -664,7 +692,9 @@ describe("syncPull, linked", () => {
   test("a change made only on the copy is left for the copy's own pass", async () => {
     const ctx = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull() },
+      ghost: {
+        "GET /repos/acme/app/pulls/3": ghostPull(),
+      },
       github: {
         "GET /repos/acme-gh/app/pulls/8": githubPull({ state: "closed" }),
       },
@@ -692,7 +722,9 @@ describe("syncPull, linked", () => {
 
     const draft = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull({ draft: true }) },
+      ghost: {
+        "GET /repos/acme/app/pulls/3": ghostPull({ draft: true }),
+      },
       github: {
         "GET /repos/acme-gh/app/pulls/8": githubPull(),
         "PATCH /repos/acme-gh/app/pulls/8": {},
@@ -785,7 +817,9 @@ describe("syncPull, linked", () => {
           merged: true,
         }),
       },
-      github: { "GET /repos/acme-gh/app/pulls/8": githubPull() },
+      github: {
+        "GET /repos/acme-gh/app/pulls/8": githubPull(),
+      },
     });
     await linked(ctx);
     await syncPull(ctx, "ghost", 3);
@@ -806,7 +840,10 @@ describe("syncPull edge cases", () => {
     };
     const ctx = testContext({
       git: repos(),
-      ghost: { "GET /repos/acme/app/pulls/3": ghostPull() },
+      ghost: {
+        "POST /repos/acme/app/issues/3/comments": {},
+        "GET /repos/acme/app/pulls/3": ghostPull(),
+      },
       github: {
         "POST /repos/acme-gh/app/pulls": () => {
           throw new RestError(504, { message: "Gateway Timeout" });

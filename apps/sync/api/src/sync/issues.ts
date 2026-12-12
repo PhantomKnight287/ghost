@@ -1,4 +1,9 @@
-import { readMarker, syncedFromText, withMarker } from "../format.ts";
+import {
+  readMarker,
+  syncedFromText,
+  syncedToText,
+  withMarker,
+} from "../format.ts";
 import { RestError } from "../rest.ts";
 import { other, SIDE_NAME, type Side } from "../side.ts";
 import { repoPath, type SyncContext } from "./context.ts";
@@ -56,24 +61,42 @@ export function copiedBody(
   return author === ctx.bot[from] ? text : withMarker(text, from, author);
 }
 
-/** Comments on a new copy where its original lives. The app writes it, so it is never copied back. */
-export async function noteOriginal(
+/** Notes on each side where the other lives: on the new copy, the original it came from; on the original, its copy. Written last and best-effort: a note that fails is logged as skipped, never left to undo a copy that is otherwise complete. */
+export async function noteLink(
   ctx: SyncContext,
   from: Side,
   original: { number: number; html_url: string },
-  copy: number,
+  copy: { number: number; html_url: string },
 ) {
   const to = other(from);
-  const body = syncedFromText(
-    from,
-    `${ctx.repo[from].owner}/${ctx.repo[from].name}`,
-    original.number,
-    original.html_url,
+  const fullName = (side: Side) =>
+    `${ctx.repo[side].owner}/${ctx.repo[side].name}`;
+  const note = async (side: Side, number: number, body: string) => {
+    try {
+      await ctx.rest[side].request(
+        "POST",
+        path(ctx, side, `/issues/${number}/comments`),
+        { body },
+      );
+    } catch (error) {
+      await skipped(
+        ctx,
+        side,
+        "comment",
+        `Could not note the link on ${SIDE_NAME[side]} #${number}`,
+        error,
+      );
+    }
+  };
+  await note(
+    to,
+    copy.number,
+    syncedFromText(from, fullName(from), original.number, original.html_url),
   );
-  await ctx.rest[to].request(
-    "POST",
-    path(ctx, to, `/issues/${copy}/comments`),
-    { body },
+  await note(
+    from,
+    original.number,
+    syncedToText(to, fullName(to), copy.number, copy.html_url),
   );
 }
 
@@ -260,7 +283,7 @@ export async function syncIssue(
     return counterpart;
   }
 
-  const created = await createOnce<{ number: number }>(
+  const created = await createOnce<{ number: number; html_url: string }>(
     ctx,
     to,
     path(ctx, to, "/issues"),
@@ -299,7 +322,6 @@ export async function syncIssue(
     "issue",
     `Copied ${SIDE_NAME[from]} issue #${number} as #${created.number}`,
   );
-  await noteOriginal(ctx, from, source, created.number);
   if (source.state === "closed") {
     await ctx.rest[to].request(
       "PATCH",
@@ -313,6 +335,7 @@ export async function syncIssue(
       `Closed ${SIDE_NAME[to]} issue #${created.number}`,
     );
   }
+  await noteLink(ctx, from, source, created);
   return created.number;
 }
 

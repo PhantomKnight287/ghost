@@ -6,6 +6,9 @@ const VERDICT_STATE_MAPPING = {
   COMMENTED: "Commented",
 } as const;
 
+/** Starts every note Ghost Sync leaves about a link, so comment sync knows one by its body whatever login wrote it. */
+const NOTE = "<!-- ghost-sync:note -->";
+
 /** The note on a new copy that points readers at its original. */
 export function syncedFromText(
   from: Side,
@@ -13,7 +16,22 @@ export function syncedFromText(
   number: number,
   url: string,
 ) {
-  return `Synced from [${SIDE_NAME[from]}:${fullName}#${number}](${url})`;
+  return `${NOTE}\nSynced from [${SIDE_NAME[from]}:${fullName}#${number}](${url})`;
+}
+
+/** The note on an original that points readers at its new copy. */
+export function syncedToText(
+  to: Side,
+  fullName: string,
+  number: number,
+  url: string,
+) {
+  return `${NOTE}\nSynced to [${SIDE_NAME[to]}:${fullName}#${number}](${url})`;
+}
+
+/** Whether a comment is one of Ghost Sync's notes about a link, which stay on the side they were left on. */
+export function isNote(body: string | null) {
+  return body?.startsWith(NOTE) ?? false;
 }
 
 export function mergedText(side: Side) {

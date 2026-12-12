@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import {
+  isNote,
   mergedText,
   readMarker,
   syncedFromText,
+  syncedToText,
   verdictText,
   withMarker,
 } from "./format.ts";
@@ -94,7 +96,7 @@ test("synced from", () => {
       "https://github.com/acme/app/issues/5",
     ),
   ).toBe(
-    "Synced from [GitHub:acme/app#5](https://github.com/acme/app/issues/5)",
+    "<!-- ghost-sync:note -->\nSynced from [GitHub:acme/app#5](https://github.com/acme/app/issues/5)",
   );
   expect(
     syncedFromText(
@@ -104,6 +106,27 @@ test("synced from", () => {
       "https://web.ghost.example/acme/app/pull/3",
     ),
   ).toBe(
-    "Synced from [Ghost:acme/app#3](https://web.ghost.example/acme/app/pull/3)",
+    "<!-- ghost-sync:note -->\nSynced from [Ghost:acme/app#3](https://web.ghost.example/acme/app/pull/3)",
   );
+});
+
+test("synced to", () => {
+  expect(
+    syncedToText(
+      "github",
+      "acme/app",
+      5,
+      "https://github.com/acme/app/issues/5",
+    ),
+  ).toBe(
+    "<!-- ghost-sync:note -->\nSynced to [GitHub:acme/app#5](https://github.com/acme/app/issues/5)",
+  );
+});
+
+test("a note is known by its body, a copied comment or a plain one is not", () => {
+  expect(isNote(syncedFromText("ghost", "acme/app", 3, "u"))).toBe(true);
+  expect(isNote(syncedToText("github", "acme/app", 5, "u"))).toBe(true);
+  expect(isNote(withMarker("hi", "github", "alice"))).toBe(false);
+  expect(isNote("Synced from [GitHub:acme/app#5](u)")).toBe(false);
+  expect(isNote(null)).toBe(false);
 });
