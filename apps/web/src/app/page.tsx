@@ -16,6 +16,7 @@ import {
   ReadmeCode,
   ReadmeGrid,
   ReadmeSection,
+  ReadmeSession,
   ReadmeText,
 } from "./readme";
 import { SyncDiagram } from "./sync-diagram";
@@ -182,28 +183,30 @@ export default async function LandingPage({ searchParams }: PageProps<"/">) {
                 </Button>
               </div>
             </div>
-            <ReadmeCode
+            <ReadmeSession
               label="Pushing a branch to Ghost"
               className="min-w-0 flex-[1_1_380px] text-[13px] leading-6"
-            >
-              <Prompt>git push ghost fix/deploy</Prompt>
-              {"\n"}
-              <span className="text-muted-foreground">
+              command="git push ghost fix/deploy"
+              output={[
                 {
-                  "Enumerating objects: 9, done.\nWriting objects: 100% (5/5), 612 bytes, done.\n"
-                }
-              </span>
-              {`remote:
+                  text: "Enumerating objects: 9, done.\nWriting objects: 100% (5/5), 612 bytes, done.",
+                  className: "text-muted-foreground",
+                },
+                {
+                  text: `remote:
 remote: Create a pull request for 'fix/deploy' on Ghost by visiting:
 remote:      ${SITE_URL}/you/app/pulls/new?base=main&head=fix%2Fdeploy
 remote:
 remote: Or with the GitHub CLI:
 remote:      gh pr create --repo ${apiHost}/you/app --base main --head fix/deploy
-`}
-              <span className="text-green-600 dark:text-green-400">
-                {`To ${remote}\n * [new branch]      fix/deploy -> fix/deploy`}
-              </span>
-            </ReadmeCode>
+remote:`,
+                },
+                {
+                  text: `To ${remote}\n * [new branch]      fix/deploy -> fix/deploy`,
+                  className: "text-green-600 dark:text-green-400",
+                },
+              ]}
+            />
           </div>
 
           <ReadmeSection id="start">
