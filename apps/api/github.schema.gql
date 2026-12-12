@@ -280,6 +280,12 @@ enum DiffSide {
   RIGHT
 }
 
+enum FileViewedState {
+  DISMISSED
+  UNVIEWED
+  VIEWED
+}
+
 type GitActor {
   email: String
   name: String
@@ -518,6 +524,17 @@ interface Labelable {
   labels: LabelConnection
 }
 
+input MarkFileAsViewedInput {
+  clientMutationId: String
+  path: String!
+  pullRequestId: ID!
+}
+
+type MarkFileAsViewedPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
+}
+
 input MarkPullRequestReadyForReviewInput {
   clientMutationId: String
   pullRequestId: ID!
@@ -579,6 +596,7 @@ type Mutation {
   createPullRequest(input: CreatePullRequestInput!): CreatePullRequestPayload
   createRepository(input: CreateRepositoryInput!): CreateRepositoryPayload
   deleteIssue(input: DeleteIssueInput!): DeleteIssuePayload
+  markFileAsViewed(input: MarkFileAsViewedInput!): MarkFileAsViewedPayload
   markPullRequestReadyForReview(input: MarkPullRequestReadyForReviewInput!): MarkPullRequestReadyForReviewPayload
   mergePullRequest(input: MergePullRequestInput!): MergePullRequestPayload
   removeAssigneesFromAssignable(input: RemoveAssigneesFromAssignableInput!): RemoveAssigneesFromAssignablePayload
@@ -587,6 +605,7 @@ type Mutation {
   reopenPullRequest(input: ReopenPullRequestInput!): ReopenPullRequestPayload
   requestReviews(input: RequestReviewsInput!): RequestReviewsPayload
   resolveReviewThread(input: ResolveReviewThreadInput!): ResolveReviewThreadPayload
+  unmarkFileAsViewed(input: UnmarkFileAsViewedInput!): UnmarkFileAsViewedPayload
   unresolveReviewThread(input: UnresolveReviewThreadInput!): UnresolveReviewThreadPayload
   updateIssue(input: UpdateIssueInput!): UpdateIssuePayload
   updatePullRequest(input: UpdatePullRequestInput!): UpdatePullRequestPayload
@@ -725,6 +744,7 @@ type PullRequestChangedFile {
   changeType: PatchStatus!
   deletions: Int!
   path: String!
+  viewerViewedState: FileViewedState!
 }
 
 type PullRequestChangedFileConnection {
@@ -1308,6 +1328,17 @@ scalar URI
 interface UniformResourceLocatable {
   resourcePath: URI!
   url: URI!
+}
+
+input UnmarkFileAsViewedInput {
+  clientMutationId: String
+  path: String!
+  pullRequestId: ID!
+}
+
+type UnmarkFileAsViewedPayload {
+  clientMutationId: String
+  pullRequest: PullRequest
 }
 
 input UnresolveReviewThreadInput {

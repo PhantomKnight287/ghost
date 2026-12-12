@@ -504,6 +504,20 @@ abstract class PullRequestIdInput {
   clientMutationId?: string | null;
 }
 
+@InputType('MarkFileAsViewedInput')
+export class MarkFileAsViewedInput extends PullRequestIdInput {
+  @Allow()
+  @Field()
+  path: string;
+}
+
+@InputType('UnmarkFileAsViewedInput')
+export class UnmarkFileAsViewedInput extends PullRequestIdInput {
+  @Allow()
+  @Field()
+  path: string;
+}
+
 @InputType('ClosePullRequestInput')
 export class ClosePullRequestInput extends PullRequestIdInput {}
 
@@ -571,6 +585,12 @@ export class CreatePullRequestPayload extends PullRequestPayload {}
 
 @ObjectType('UpdatePullRequestPayload')
 export class UpdatePullRequestPayload extends PullRequestPayload {}
+
+@ObjectType('MarkFileAsViewedPayload')
+export class MarkFileAsViewedPayload extends PullRequestPayload {}
+
+@ObjectType('UnmarkFileAsViewedPayload')
+export class UnmarkFileAsViewedPayload extends PullRequestPayload {}
 
 @ObjectType('ClosePullRequestPayload')
 export class ClosePullRequestPayload extends PullRequestPayload {}

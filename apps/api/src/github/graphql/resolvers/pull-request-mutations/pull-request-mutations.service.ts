@@ -287,6 +287,44 @@ export class PullRequestMutationsService {
   }
 
   /** A mutation that names one pull request, runs `run` on it, and answers with it as it then stands. */
+  markFileAsViewed(
+    input: M.MarkFileAsViewedInput,
+    viewer: GithubViewer | null,
+  ) {
+    return this.viewing('MarkFileAsViewed', input, viewer, (ref) =>
+      this.pulls.markFileViewed(ref, input.path),
+    );
+  }
+
+  unmarkFileAsViewed(
+    input: M.UnmarkFileAsViewedInput,
+    viewer: GithubViewer | null,
+  ) {
+    return this.viewing('UnmarkFileAsViewed', input, viewer, (ref) =>
+      this.pulls.unmarkFileViewed(ref, input.path),
+    );
+  }
+
+  // Viewing is the viewer's own bookmark, so it needs read access, not change()'s write scope.
+  private async viewing(
+    mutation: string,
+    input: { pullRequestId: string; clientMutationId?: string | null },
+    viewer: GithubViewer | null,
+    run: (ref: IssueRef & { requesterId: string }) => Promise<unknown>,
+  ) {
+    const signedIn = this.mutations.require(viewer, mutation);
+    const { repository, ref } = await this.mutations.issueRef(
+      input.pullRequestId,
+      signedIn,
+      ['PullRequest'],
+    );
+    await run({ ...ref, requesterId: signedIn.userId });
+    return {
+      clientMutationId: input.clientMutationId,
+      pullRequest: await this.node(repository, ref.number, signedIn),
+    };
+  }
+
   private async change(
     mutation: string,
     input: { pullRequestId: string; clientMutationId?: string | null },
