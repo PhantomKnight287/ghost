@@ -6,9 +6,7 @@ import { cn } from "cn";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { buildFileTree } from "@/lib/pull-requests/file-tree";
-import type { PullRequestFile } from "@/types/pull-request";
-
-export type FileViewedState = PullRequestFile["viewerViewedState"];
+import type { FileViewedState, PullRequestFile } from "@/types/pull-request";
 
 export function FileTree({
   files,
