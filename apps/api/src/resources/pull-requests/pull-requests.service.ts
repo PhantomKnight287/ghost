@@ -1392,20 +1392,41 @@ export class PullRequestsService {
     if (pullRequest.mergeCommitSha) {
       return this.openMerged(pullRequest, base, pullRequest.mergeCommitSha);
     }
-    if (!pullRequest.headRepositoryId) {
-      return {
+    if (!pullRequest.headRepositoryId)
+      return this.openDeleted(pullRequest, base);
+    try {
+      return await this.openLive(
         pullRequest,
         base,
-        baseDirectory: await this.materializer.open(base),
-        alternates: [],
-        env: undefined,
-        baseSha: pullRequest.headSha,
-        headSha: pullRequest.headSha,
-        mergeBase: null,
-        headDeleted: true,
-      };
+        pullRequest.headRepositoryId,
+      );
+    } catch (error) {
+      // A head branch deleted under an open request reads as a deleted head repository does, rather than hiding the request behind a 404.
+      if (
+        error instanceof BranchNotFoundError &&
+        error.branch === pullRequest.headRef
+      )
+        return this.openDeleted(pullRequest, base);
+      throw error;
     }
-    return this.openLive(pullRequest, base, pullRequest.headRepositoryId);
+  }
+
+  /** A request whose head is gone: its last known tip, with nothing left to diff or merge. */
+  private async openDeleted(
+    pullRequest: PullRequest,
+    base: AuthorizedRepository,
+  ) {
+    return {
+      pullRequest,
+      base,
+      baseDirectory: await this.materializer.open(base),
+      alternates: [],
+      env: undefined,
+      baseSha: pullRequest.headSha,
+      headSha: pullRequest.headSha,
+      mergeBase: null,
+      headDeleted: true,
+    };
   }
 
   private async openMerged(

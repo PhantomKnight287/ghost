@@ -82,7 +82,7 @@ export class InvalidRepositoryPathError extends DomainError {
 export class BranchNotFoundError extends DomainError {
   status: number = HttpStatus.NOT_FOUND;
 
-  constructor(branch: string) {
+  constructor(readonly branch: string) {
     super(`Branch not found: ${branch}`);
   }
 }
