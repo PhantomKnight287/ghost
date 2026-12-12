@@ -43,9 +43,11 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 # `standalone` ships its own pruned node_modules; static assets are not in it.
-COPY --from=build /app/apps/docs/.next/standalone ./
-COPY --from=build /app/apps/docs/.next/static ./apps/docs/.next/static
+# Owned by node so Next can write its image and prerender caches under .next.
+COPY --from=build --chown=node:node /app/apps/docs/.next/standalone ./
+COPY --from=build --chown=node:node /app/apps/docs/.next/static ./apps/docs/.next/static
 EXPOSE 3003
+USER node
 ENV PORT=3003
 # The standalone server binds to $HOSTNAME, which container runtimes set to the
 # container id: that is a single interface, so a platform proxy arriving on any
