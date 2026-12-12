@@ -143,6 +143,64 @@ describe('refTargeted', () => {
     expect(refTargeted(tags(['v[0-9]*']), tag('vx'), 'main')).toBe(false);
   });
 
+  it('reads ranges, literal dashes and backwards ranges in a class without throwing', () => {
+    expect(targets(branches(['v[a-c]']), branch('vb'))).toBe(true);
+    expect(targets(branches(['v[a-c]']), branch('vd'))).toBe(false);
+    expect(targets(branches(['v[a-]']), branch('v-'))).toBe(true);
+    expect(targets(branches(['v[z-a]']), branch('vm'))).toBe(false);
+    expect(targets(branches(['v[!z-a]']), branch('vm'))).toBe(true);
+    expect(targets(branches(['v[z-a]']), branch('va'))).toBe(true);
+    expect(targets(branches(['v[z-a]']), branch('vz'))).toBe(true);
+    expect(targets(branches(['v[!z-a]']), branch('va'))).toBe(false);
+    expect(targets(branches(['v[!z-a]']), branch('vz'))).toBe(false);
+    expect(targets(branches(['v[\\^]']), branch('v^'))).toBe(true);
+  });
+
+  it('reads `\\` in a class as an escape, as Ruby fnmatch does', () => {
+    expect(targets(branches(['feature[\\-_]*']), branch('feature-x'))).toBe(
+      true,
+    );
+    expect(targets(branches(['feature[\\-_]*']), branch('feature^x'))).toBe(
+      false,
+    );
+    expect(targets(branches(['v[a\\-z]']), branch('v-'))).toBe(true);
+    expect(targets(branches(['v[a\\-z]']), branch('vm'))).toBe(false);
+    expect(targets(branches(['x[\\]]']), branch('x]'))).toBe(true);
+    expect(targets(branches(['x[!\\]]']), branch('xy'))).toBe(true);
+    expect(targets(branches(['x[!\\]]']), branch('x]'))).toBe(false);
+    expect(targets(branches(['v[a-\\c]']), branch('vb'))).toBe(true);
+    expect(targets(branches(['v[x-\\]]']), branch('v]'))).toBe(true);
+    expect(targets(branches(['v[x-\\]]']), branch('vm'))).toBe(false);
+  });
+
+  it('closes a class at a `]` straight after `[` or `[!`, as Ruby fnmatch does', () => {
+    expect(targets(branches(['x[]a]']), branch('x]'))).toBe(false);
+    expect(targets(branches(['x[]a]']), branch('xa'))).toBe(false);
+    expect(targets(branches(['x[!]a]']), branch('xya]'))).toBe(true);
+    expect(targets(branches(['x[!]']), branch('x/'))).toBe(false);
+  });
+
+  it('matches nothing when a class never closes', () => {
+    expect(targets(branches(['x[a']), branch('x[a'))).toBe(false);
+    expect(targets(branches(['x[a-']), branch('x[a-'))).toBe(false);
+    expect(targets(branches(['*[']), branch('a['))).toBe(false);
+  });
+
+  it('reads `\\` outside a class as an escape, and lets a trailing one match nothing', () => {
+    expect(targets(branches(['a\\?']), branch('a?'))).toBe(true);
+    expect(targets(branches(['a\\?']), branch('ab'))).toBe(false);
+    expect(targets(branches(['a\\']), branch('a'))).toBe(true);
+  });
+
+  it('reads names and classes by code point, not UTF-16 unit', () => {
+    expect(targets(branches(['?']), branch('😀'))).toBe(true);
+    expect(targets(branches(['??']), branch('😀'))).toBe(false);
+    expect(targets(branches(['[😀]']), branch('😀'))).toBe(true);
+    expect(targets(branches(['[!a]']), branch('😀'))).toBe(true);
+    expect(targets(branches(['[ｚ-😀]']), branch('🀀'))).toBe(true);
+    expect(targets(branches(['[ｚ-😀]']), branch('＠'))).toBe(false);
+  });
+
   it('takes regular-expression characters in a name literally', () => {
     expect(targets(branches(['a.b']), branch('a.b'))).toBe(true);
     expect(targets(branches(['a.b']), branch('axb'))).toBe(false);
