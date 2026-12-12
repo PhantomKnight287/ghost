@@ -56,7 +56,7 @@ RUN bun install --frozen-lockfile --production \
       --filter '@ghost/api' --filter '@ghost/db' --filter '@ghost/languages' \
       --filter '@ghost/permissions' --filter '@ghost/references' --filter '@ghost/templates' --filter '@ghost/webhooks'
 
-FROM node:22-slim AS runtime
+FROM node:26-slim AS runtime
 # Every pack operation shells out to the real git binary.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates git \

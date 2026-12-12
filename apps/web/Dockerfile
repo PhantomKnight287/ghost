@@ -32,7 +32,7 @@ RUN bun run --filter @ghost/languages build \
 
 # Bun installs the workspace, but `next build` runs on Node: the Bun runtime
 # segfaults on this build.
-FROM node:22-slim AS build
+FROM node:26-slim AS build
 WORKDIR /app
 COPY --from=deps /app ./
 COPY . .
@@ -60,7 +60,7 @@ RUN cd packages/permissions && tsc -p tsconfig.json
 RUN cd packages/webhooks && tsc -p tsconfig.json
 RUN cd apps/web && next build
 
-FROM node:22-slim AS runtime
+FROM node:26-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

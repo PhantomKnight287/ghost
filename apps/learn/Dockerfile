@@ -22,7 +22,7 @@ RUN bun install --frozen-lockfile
 
 # Bun installs the workspace, but `next build` runs on Node: the Bun runtime
 # segfaults on this build.
-FROM node:22-slim AS build
+FROM node:26-slim AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/apps/learn/node_modules apps/learn/node_modules
@@ -38,7 +38,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PATH=/app/node_modules/.bin:/app/apps/learn/node_modules/.bin:$PATH
 RUN cd apps/learn && next build
 
-FROM node:22-slim AS runtime
+FROM node:26-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
