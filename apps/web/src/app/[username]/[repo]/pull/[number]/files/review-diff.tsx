@@ -44,6 +44,13 @@ import type {
 
 import { FileTree } from "./file-tree";
 import { type DiffStyle, ReviewBar } from "./review-bar";
+import {
+  createToggleTickets,
+  nextViewedState,
+  readDiffStyle,
+  topmostFile,
+  viewedToggleFailed,
+} from "./review-state";
 
 type Verdict = NonNullable<PullRequestReview["state"]>;
 type LineTarget = Omit<ReviewComment, "body">;
@@ -70,12 +77,9 @@ export function ReviewDiff({
   headers,
   checkAnnotations,
   ignoreWhitespace,
-  whitespaceHref,
   ...viewing
 }: Viewing & {
   ignoreWhitespace: boolean;
-  /** This page with whitespace hiding toggled. */
-  whitespaceHref: string;
   /** Check run annotations on the head, placed under their last line on the new side when the diff shows it. */
   checkAnnotations: ComponentProps<typeof CheckAnnotation>[];
   from: string;
@@ -95,6 +99,9 @@ export function ReviewDiff({
   isAuthor: boolean;
 }) {
   const [target, setTarget] = useState<LineTarget | null>(null);
+  // held here, not in the popover, so a draft survives closing it
+  const [summary, setSummary] = useState("");
+  const [verdict, setVerdict] = useState<Verdict>("commented");
   const { viewed, toggleViewed } = useViewed(viewing, files);
   const { diffStyle, setDiffStyle } = useDiffStyle();
   const root = useRef<HTMLDivElement>(null);
@@ -213,13 +220,16 @@ export function ReviewDiff({
         diffStyle={diffStyle}
         onDiffStyle={setDiffStyle}
         ignoreWhitespace={ignoreWhitespace}
-        whitespaceHref={whitespaceHref}
         review={
           canReview ? (
             <SubmitReviewForm
               {...viewing}
               pendingCount={pendingCount}
               isAuthor={isAuthor}
+              summary={summary}
+              onSummary={setSummary}
+              verdict={verdict}
+              onVerdict={setVerdict}
             />
           ) : null
         }
@@ -269,8 +279,7 @@ function useViewed(
   { username, repo, number }: Viewing,
   files: PullRequestFile[],
 ) {
-  // Only the latest toggle of a file may put its state back.
-  const latest = useRef<Record<string, number>>({});
+  const tickets = useRef(createToggleTickets());
   const [viewed, setViewed] = useState<Record<string, FileViewedState>>(() =>
     Object.fromEntries(
       files.map((file) => [file.path, file.viewerViewedState]),
@@ -279,27 +288,20 @@ function useViewed(
 
   async function toggleViewed(path: string) {
     const before = viewed[path];
-    const marking = before !== "VIEWED";
-    setViewed((state) => ({
-      ...state,
-      [path]: marking ? "VIEWED" : "UNVIEWED",
-    }));
+    const after = nextViewedState(before);
+    setViewed((state) => ({ ...state, [path]: after }));
     const target = { username, repo, number, path };
-    const mine = (latest.current[path] = (latest.current[path] ?? 0) + 1);
-    const failed = await (
-      marking
+    const mine = tickets.current.start(path);
+    const failed = await viewedToggleFailed(
+      after === "VIEWED"
         ? markFileViewed({
             ...target,
             blobs: files.find((file) => file.path === path)!.blobs,
           })
-        : unmarkFileViewed(target)
-    ).then(
-      (result) =>
-        result?.serverError !== undefined || Boolean(result?.validationErrors),
-      () => true,
+        : unmarkFileViewed(target),
     );
     if (!failed) return;
-    if (latest.current[path] === mine)
+    if (tickets.current.isLatest(path, mine))
       setViewed((state) => ({ ...state, [path]: before }));
     toast.error("Could not update viewed state.");
   }
@@ -316,8 +318,7 @@ function useDiffStyle() {
       window.addEventListener("storage", notify);
       return () => window.removeEventListener("storage", notify);
     },
-    (): DiffStyle =>
-      localStorage.getItem(DIFF_STYLE_KEY) === "unified" ? "unified" : "split",
+    () => readDiffStyle(localStorage.getItem(DIFF_STYLE_KEY)),
     (): DiffStyle => "split",
   );
   const setDiffStyle = (style: DiffStyle) => {
@@ -344,15 +345,8 @@ function useCurrentFile(
     // The band just under the sticky bar: a file counts while any of it is there.
     const observer = new IntersectionObserver(
       (entries) => {
-        const seen = entries.filter((entry) => entry.isIntersecting);
-        if (seen.length === 0) return;
-        const top = seen.reduce((a, b) =>
-          a.boundingClientRect.top <= b.boundingClientRect.top ? a : b,
-        );
-        setCurrent(
-          [...elements.current].find(([, el]) => el === top.target)?.[0] ??
-            null,
-        );
+        const path = topmostFile(entries, elements.current);
+        if (path !== undefined) setCurrent(path);
       },
       { rootMargin: `-${pinned}px 0px -70% 0px` },
     );
@@ -523,15 +517,24 @@ function SubmitReviewForm({
   number,
   pendingCount,
   isAuthor,
-}: Viewing & { pendingCount: number; isAuthor: boolean }) {
+  summary,
+  onSummary,
+  verdict,
+  onVerdict,
+}: Viewing & {
+  pendingCount: number;
+  isAuthor: boolean;
+  summary: string;
+  onSummary: (summary: string) => void;
+  verdict: Verdict;
+  onVerdict: (verdict: Verdict) => void;
+}) {
   const router = useRouter();
-  const [summary, setSummary] = useState("");
-  const [verdict, setVerdict] = useState<Verdict>("commented");
 
   const submit = useAction(submitReview, {
     onSuccess: () => {
-      setSummary("");
-      setVerdict("commented");
+      onSummary("");
+      onVerdict("commented");
       toast.success("Review submitted.");
       router.refresh();
     },
@@ -561,7 +564,7 @@ function SubmitReviewForm({
     >
       <MarkdownEditor
         value={summary}
-        onChange={setSummary}
+        onChange={onSummary}
         repository={{ username, repo }}
         rows={3}
         placeholder="Summarize your review"
@@ -569,7 +572,7 @@ function SubmitReviewForm({
       />
       <RadioGroup
         value={verdict}
-        onValueChange={(value) => setVerdict(value as Verdict)}
+        onValueChange={(value) => onVerdict(value as Verdict)}
         className="flex flex-wrap gap-4"
       >
         {(

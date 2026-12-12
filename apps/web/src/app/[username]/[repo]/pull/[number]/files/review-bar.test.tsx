@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ReviewBar } from "./review-bar";
+import { ReviewBar, whitespaceHref } from "./review-bar";
 
 const render = (props: Partial<React.ComponentProps<typeof ReviewBar>> = {}) =>
   renderToStaticMarkup(
@@ -11,7 +11,6 @@ const render = (props: Partial<React.ComponentProps<typeof ReviewBar>> = {}) =>
       diffStyle="split"
       onDiffStyle={() => {}}
       ignoreWhitespace={false}
-      whitespaceHref="?w=1"
       review={<form />}
       pendingCount={0}
       {...props}
@@ -37,13 +36,45 @@ describe("ReviewBar", () => {
     expect(render({ review: null })).not.toContain("Review changes");
   });
 
-  test("links the whitespace toggle to whitespaceHref", () => {
-    expect(render()).toMatch(/<a[^>]*href="\?w=1"[^>]*>[^]*Hide whitespace/);
+  test("links the whitespace toggle to this page with w=1", () => {
+    expect(render()).toMatch(
+      /<a[^>]*href="[^"]*\?w=1"[^>]*>[^]*Hide whitespace/,
+    );
   });
 
   test("marks the whitespace toggle and diff style that are on", () => {
     const html = render({ ignoreWhitespace: true, diffStyle: "unified" });
     expect(html).toMatch(/aria-current="true"[^>]*>[^]*Hide whitespace/);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Unified/);
+  });
+});
+
+describe("whitespaceHref", () => {
+  const files = "/u/r/pull/1/files";
+
+  test("turns hiding on, keeping the other parameters", () => {
+    expect(whitespaceHref(files, new URLSearchParams("a=1&a=2"), false)).toBe(
+      `${files}?a=1&a=2&w=1`,
+    );
+  });
+
+  test("replaces a stale w rather than repeating it", () => {
+    expect(whitespaceHref(files, new URLSearchParams("w=0"), false)).toBe(
+      `${files}?w=1`,
+    );
+  });
+
+  test("turns hiding off, keeping the other parameters", () => {
+    expect(whitespaceHref(files, new URLSearchParams("a=1&w=1"), true)).toBe(
+      `${files}?a=1`,
+    );
+  });
+
+  test("is just the path once nothing is left", () => {
+    expect(whitespaceHref(files, new URLSearchParams("w=1"), true)).toBe(files);
+  });
+
+  test("falls back to a bare query without a path", () => {
+    expect(whitespaceHref("", new URLSearchParams("w=1"), true)).toBe("?");
   });
 });

@@ -3,10 +3,18 @@
 import { Virtualizer } from "@pierre/diffs";
 import {
   PatchDiff,
+  type PatchDiffProps,
   type SelectedLineRange,
   VirtualizerContext,
 } from "@pierre/diffs/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { DiffsProvider } from "@/components/diffs/diffs-provider";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,6 +22,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { LazyFileDiffProps, LazyFileDiffsProps } from "@/types/diffs";
 
 const diffTheme = { light: "pierre-light", dark: "pierre-dark" } as const;
+
+export function patchRequestUrl(
+  patchUrl: string,
+  path: string,
+  ignoreWhitespace?: boolean,
+) {
+  const url = new URL(patchUrl);
+  url.searchParams.set("path", path);
+  if (ignoreWhitespace) url.searchParams.set("whitespace", "ignore");
+  return url;
+}
 
 export function FileDiffs({
   patchUrl,
@@ -53,7 +72,7 @@ export function FileDiffs({
               collapsed={collapsed?.[file.path]}
               headerActions={headerActions?.[file.path]}
               ignoreWhitespace={ignoreWhitespace}
-              fileRef={fileRef?.(file.path)}
+              fileRef={fileRef}
             />
           ))}
         </div>
@@ -106,11 +125,10 @@ function LazyFileDiff({
         if (!entry.isIntersecting) return;
         observer.disconnect();
 
-        const url = new URL(patchUrl);
-        url.searchParams.set("path", file.path);
-        if (ignoreWhitespace) url.searchParams.set("whitespace", "ignore");
-
-        fetch(url, { credentials: "include", signal: controller.signal })
+        fetch(patchRequestUrl(patchUrl, file.path, ignoreWhitespace), {
+          credentials: "include",
+          signal: controller.signal,
+        })
           .then((response) => {
             if (!response.ok) throw new Error(String(response.status));
             return response.text();
@@ -130,53 +148,87 @@ function LazyFileDiff({
     };
   }, [patchUrl, file.path, patchless, ignoreWhitespace]);
 
+  // stable, so a render of the parent does not detach and reattach every file
+  const ref = useCallback(
+    (node: HTMLDivElement | null) => {
+      container.current = node;
+      fileRef?.(file.path)(node);
+    },
+    [fileRef, file.path],
+  );
+
   return (
-    <div
-      ref={(node) => {
-        container.current = node;
-        fileRef?.(node);
-      }}
-    >
-      {patch ? (
-        <PatchDiff
-          patch={patch}
-          options={options}
-          lineAnnotations={annotations}
-          renderAnnotation={(annotation) => annotation.metadata}
-          renderHeaderMetadata={() => (
-            <>
-              {header}
-              {headerActions}
-            </>
-          )}
-        />
+    <div ref={ref}>
+      <FileDiff
+        file={file}
+        patch={patch}
+        failed={failed}
+        options={options}
+        annotations={annotations}
+        header={header}
+        headerActions={headerActions}
+        ignoreWhitespace={ignoreWhitespace}
+      />
+    </div>
+  );
+}
+
+/** One file's diff once its patch has loaded, or the placeholder that stands in until then. */
+export function FileDiff({
+  file,
+  patch,
+  failed,
+  options,
+  annotations,
+  header,
+  headerActions,
+  ignoreWhitespace,
+}: Pick<
+  LazyFileDiffProps,
+  "file" | "annotations" | "header" | "headerActions" | "ignoreWhitespace"
+> & {
+  patch?: string;
+  failed: boolean;
+  options: PatchDiffProps<ReactNode, undefined>["options"];
+}) {
+  return patch ? (
+    <PatchDiff
+      patch={patch}
+      options={options}
+      lineAnnotations={annotations}
+      renderAnnotation={(annotation) => annotation.metadata}
+      renderHeaderMetadata={() => (
+        <>
+          {header}
+          {headerActions}
+        </>
+      )}
+    />
+  ) : (
+    <div className="flex flex-col gap-2 rounded-lg border p-4">
+      <div className="flex items-center gap-2">
+        <span className="font-mono text-xs text-muted-foreground">
+          {file.path}
+        </span>
+        {header}
+        {headerActions}
+      </div>
+      {file.submodule ? (
+        <SubmoduleChange {...file.submodule} />
+      ) : file.binary ? (
+        <span className="text-xs text-muted-foreground">
+          Binary file not shown
+        </span>
+      ) : patch === "" ? (
+        <span className="text-xs text-muted-foreground">
+          {ignoreWhitespace ? "Whitespace-only change" : "No changes to show"}
+        </span>
+      ) : failed ? (
+        <span className="text-xs text-muted-foreground">
+          Could not load this diff.
+        </span>
       ) : (
-        <div className="flex flex-col gap-2 rounded-lg border p-4">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs text-muted-foreground">
-              {file.path}
-            </span>
-            {header}
-            {headerActions}
-          </div>
-          {file.submodule ? (
-            <SubmoduleChange {...file.submodule} />
-          ) : file.binary ? (
-            <span className="text-xs text-muted-foreground">
-              Binary file not shown
-            </span>
-          ) : patch === "" ? (
-            <span className="text-xs text-muted-foreground">
-              Whitespace-only change
-            </span>
-          ) : failed ? (
-            <span className="text-xs text-muted-foreground">
-              Could not load this diff.
-            </span>
-          ) : (
-            <Skeleton className="h-24 w-full" />
-          )}
-        </div>
+        <Skeleton className="h-24 w-full" />
       )}
     </div>
   );

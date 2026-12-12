@@ -6653,13 +6653,6 @@ export interface components {
             deletions: number;
             /** @description Line counts are meaningless when true. */
             binary: boolean;
-            /** @description Blob ids of the file at the merge base and at the head, `<from>..<to>`; a mark made against other blobs reads as dismissed. */
-            blobs: string;
-            /**
-             * @description The signed-in viewer's mark: `DISMISSED` when the file changed since they marked it. Always `UNVIEWED` signed out.
-             * @enum {string}
-             */
-            viewerViewedState: "VIEWED" | "DISMISSED" | "UNVIEWED";
         };
         CompareResponseDTO: {
             /** @description Merge base of the two branches. */
@@ -6739,12 +6732,30 @@ export interface components {
             /** @description The commit listed just after it, newer; null for the head. */
             nextSha: string | null;
         };
+        PullRequestChangedFileDTO: {
+            /** @description `A` added, `M` modified, `D` deleted, `T` changed type, such as a directory replaced by a submodule. */
+            status: string;
+            path: string;
+            /** @description The pinned commits when either side is a submodule, whose diff is the `Subproject commit` line and nothing else. `null` for any other path. */
+            submodule: components["schemas"]["SubmoduleChangeDTO"] | null;
+            additions: number;
+            deletions: number;
+            /** @description Line counts are meaningless when true. */
+            binary: boolean;
+            /** @description Blob ids of the file at the merge base and at the head, `<from>..<to>`; a mark made against other blobs reads as dismissed. */
+            blobs: string;
+            /**
+             * @description The signed-in viewer's mark: `DISMISSED` when the file changed since they marked it. Always `UNVIEWED` signed out.
+             * @enum {string}
+             */
+            viewerViewedState: "VIEWED" | "DISMISSED" | "UNVIEWED";
+        };
         GetPullRequestFilesResponseDTO: {
             /** @description Commit the diff is taken from, the merge base of the two branches. */
             from: string;
             /** @description Head tip the diff is taken to. */
             to: string;
-            files: components["schemas"]["PullRequestFileDTO"][];
+            files: components["schemas"]["PullRequestChangedFileDTO"][];
         };
         MarkFileViewedRequestDTO: {
             /** @description Path of the file in the diff. */

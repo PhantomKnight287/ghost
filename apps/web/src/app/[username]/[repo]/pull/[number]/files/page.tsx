@@ -19,14 +19,6 @@ export default async function PullRequestFilesPage({
   const { username, repo, number } = await params;
   const query = await searchParams;
   const ignoreWhitespace = query.w === "1";
-  const toggled = new URLSearchParams(
-    Object.entries(query).flatMap(([key, value]) =>
-      key === "w" || value === undefined
-        ? []
-        : [value].flat().map((each) => [key, each]),
-    ),
-  );
-  if (!ignoreWhitespace) toggled.set("w", "1");
 
   const [session, client, role] = await Promise.all([
     getServerSession(),
@@ -104,6 +96,8 @@ export default async function PullRequestFilesPage({
 
   return (
     <ReviewDiff
+      // a new head or base remounts, so the viewed marks, patches and blobs all come from one render
+      key={`${summary.data.from}..${summary.data.to}`}
       username={username}
       repo={repo}
       number={Number(number)}
@@ -113,7 +107,6 @@ export default async function PullRequestFilesPage({
       to={summary.data.to}
       files={summary.data.files}
       ignoreWhitespace={ignoreWhitespace}
-      whitespaceHref={`?${toggled}`}
       headers={Object.fromEntries(
         Object.entries(owners).map(([file, logins]) => [
           file,

@@ -29185,19 +29185,6 @@
           "binary": {
             "type": "boolean",
             "description": "Line counts are meaningless when true."
-          },
-          "blobs": {
-            "type": "string",
-            "description": "Blob ids of the file at the merge base and at the head, `<from>..<to>`; a mark made against other blobs reads as dismissed."
-          },
-          "viewerViewedState": {
-            "type": "string",
-            "enum": [
-              "VIEWED",
-              "DISMISSED",
-              "UNVIEWED"
-            ],
-            "description": "The signed-in viewer's mark: `DISMISSED` when the file changed since they marked it. Always `UNVIEWED` signed out."
           }
         },
         "required": [
@@ -29206,9 +29193,7 @@
           "submodule",
           "additions",
           "deletions",
-          "binary",
-          "blobs",
-          "viewerViewedState"
+          "binary"
         ]
       },
       "CompareResponseDTO": {
@@ -29480,6 +29465,61 @@
           "nextSha"
         ]
       },
+      "PullRequestChangedFileDTO": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "`A` added, `M` modified, `D` deleted, `T` changed type, such as a directory replaced by a submodule."
+          },
+          "path": {
+            "type": "string"
+          },
+          "submodule": {
+            "nullable": true,
+            "description": "The pinned commits when either side is a submodule, whose diff is the `Subproject commit` line and nothing else. `null` for any other path.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmoduleChangeDTO"
+              }
+            ]
+          },
+          "additions": {
+            "type": "number"
+          },
+          "deletions": {
+            "type": "number"
+          },
+          "binary": {
+            "type": "boolean",
+            "description": "Line counts are meaningless when true."
+          },
+          "blobs": {
+            "type": "string",
+            "description": "Blob ids of the file at the merge base and at the head, `<from>..<to>`; a mark made against other blobs reads as dismissed."
+          },
+          "viewerViewedState": {
+            "type": "string",
+            "enum": [
+              "VIEWED",
+              "DISMISSED",
+              "UNVIEWED"
+            ],
+            "description": "The signed-in viewer's mark: `DISMISSED` when the file changed since they marked it. Always `UNVIEWED` signed out."
+          }
+        },
+        "required": [
+          "status",
+          "path",
+          "submodule",
+          "additions",
+          "deletions",
+          "binary",
+          "blobs",
+          "viewerViewedState"
+        ]
+      },
       "GetPullRequestFilesResponseDTO": {
         "type": "object",
         "properties": {
@@ -29494,7 +29534,7 @@
           "files": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PullRequestFileDTO"
+              "$ref": "#/components/schemas/PullRequestChangedFileDTO"
             }
           }
         },

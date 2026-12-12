@@ -52,5 +52,5 @@ export type LazyFileDiffProps = {
   collapsed?: boolean;
   headerActions?: ReactNode;
   ignoreWhitespace?: boolean;
-  fileRef?: (element: HTMLElement | null) => void;
+  fileRef?: (path: string) => (element: HTMLElement | null) => void;
 };

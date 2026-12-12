@@ -1,30 +1,19 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
-import { createRequire } from "node:module";
+import { describe, expect, mock, test } from "bun:test";
 import type React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-// Server rendering never runs effects or keeps state, so a test swaps these in to do both by hand.
-// react is CommonJS, so its exports can be wrapped before the component under test is imported.
-const react = createRequire(import.meta.url)("react") as typeof React;
-const real = { ...react };
-let hooks: Record<string, ((...args: unknown[]) => unknown) | undefined> = {};
-for (const name of ["useState", "useRef", "useEffect"] as const) {
-  (react as Record<string, unknown>)[name] = (...args: unknown[]) =>
-    (hooks[name] ?? (real[name] as (...a: unknown[]) => unknown))(...args);
-}
-
 // bun's module mocks are process-wide, so keep every other export the real one.
 const pierre = await import("@pierre/diffs/react");
-const diffProps: { options: Record<string, unknown> }[] = [];
+const diffProps: Record<string, unknown>[] = [];
 mock.module("@pierre/diffs/react", () => ({
   ...pierre,
-  PatchDiff: (props: { options: Record<string, unknown> }) => {
+  PatchDiff: (props: Record<string, unknown>) => {
     diffProps.push(props);
     return <div data-patch-diff />;
   },
 }));
 
-const { FileDiffs } = await import("./file-diffs");
+const { FileDiff, FileDiffs, patchRequestUrl } = await import("./file-diffs");
 
 const before = "a".repeat(40);
 const after = "b".repeat(40);
@@ -57,146 +46,104 @@ describe("FileDiffs", () => {
   });
 });
 
-async function renderLoaded(
-  element: React.ReactElement,
-  patch: string,
-  requested: URL[],
-) {
-  const slots: unknown[] = [];
-  let next = 0;
-  hooks = {
-    useState: ((initial: unknown) => {
-      const slot = next++;
-      if (!(slot in slots))
-        slots[slot] = typeof initial === "function" ? initial() : initial;
-      return [
-        slots[slot],
-        (value: unknown) => {
-          slots[slot] = value;
-        },
-      ];
-    }) as never,
-    useRef: (() => ({ current: {} })) as never,
-    useEffect: ((effect: () => void) => {
-      effect();
-    }) as never,
-  };
-  globalThis.IntersectionObserver = class {
-    constructor(private callback: (entries: unknown[]) => void) {}
-    observe() {
-      this.callback([{ isIntersecting: true }]);
-    }
-    disconnect() {}
-  } as never;
-  globalThis.fetch = mock(async (url: URL) => {
-    requested.push(url);
-    return new Response(patch);
-  }) as never;
-
-  renderToStaticMarkup(element);
-  await new Promise((resolve) => setTimeout(resolve));
-  next = 0;
-  return renderToStaticMarkup(element);
-}
-
-describe("FileDiffs options", () => {
+describe("patchRequestUrl", () => {
   const patchUrl = "https://api.ghost.test/patch";
-  const files = [{ status: "M", path: "src/a.ts" }];
 
-  afterEach(() => {
-    hooks = {};
+  test("asks for one path and leaves whitespace alone by default", () => {
+    const url = patchRequestUrl(patchUrl, "src/a.ts");
+
+    expect(url.searchParams.get("path")).toBe("src/a.ts");
+    expect(url.searchParams.has("whitespace")).toBe(false);
+  });
+
+  test("adds whitespace=ignore when ignoring whitespace", () => {
+    const url = patchRequestUrl(patchUrl, "src/a.ts", true);
+
+    expect(url.searchParams.get("whitespace")).toBe("ignore");
+    expect(url.searchParams.get("path")).toBe("src/a.ts");
+  });
+});
+
+describe("FileDiff", () => {
+  const file = { status: "M", path: "src/a.ts" };
+  const options = { diffStyle: "split" } as const;
+  const show = (props: Partial<React.ComponentProps<typeof FileDiff>> = {}) => {
     diffProps.length = 0;
+    return renderToStaticMarkup(
+      <FileDiff file={file} failed={false} options={options} {...props} />,
+    );
+  };
+
+  test("renders the patch with the options it is given", () => {
+    const html = show({
+      patch: "diff --git a/a b/a",
+      options: { diffStyle: "unified", collapsed: true },
+    });
+
+    expect(html).toContain("data-patch-diff");
+    expect(diffProps.at(-1)).toMatchObject({
+      patch: "diff --git a/a b/a",
+      options: { diffStyle: "unified", collapsed: true },
+    });
   });
 
-  test("without the new props, renders as the compare page does today", async () => {
-    const requested: URL[] = [];
-    await renderLoaded(
-      <FileDiffs patchUrl={patchUrl} files={files} />,
-      "diff --git a/a b/a",
-      requested,
-    );
+  test("passes header and actions to the diff header", () => {
+    show({
+      patch: "diff --git a/a b/a",
+      header: <i>head</i>,
+      headerActions: <b>act</b>,
+    });
 
-    expect(diffProps.at(-1)?.options).toMatchObject({ diffStyle: "split" });
-    expect(diffProps.at(-1)?.options.collapsed).toBeUndefined();
-    expect(requested[0].searchParams.has("whitespace")).toBe(false);
+    const renderHeader = diffProps.at(-1)
+      ?.renderHeaderMetadata as () => React.ReactNode;
+    expect(renderToStaticMarkup(<>{renderHeader()}</>)).toBe(
+      "<i>head</i><b>act</b>",
+    );
   });
 
-  test("renders unified when asked", async () => {
-    await renderLoaded(
-      <FileDiffs patchUrl={patchUrl} files={files} diffStyle="unified" />,
-      "diff --git a/a b/a",
-      [],
-    );
+  test("passes annotations to the diff and renders their metadata", () => {
+    show({
+      patch: "diff --git a/a b/a",
+      annotations: [{ side: "additions", lineNumber: 1, metadata: "note" }],
+    });
 
-    expect(diffProps.at(-1)?.options).toMatchObject({ diffStyle: "unified" });
+    const props = diffProps.at(-1) as {
+      lineAnnotations: unknown[];
+      renderAnnotation: (annotation: { metadata: string }) => string;
+    };
+    expect(props.lineAnnotations).toHaveLength(1);
+    expect(props.renderAnnotation({ metadata: "note" })).toBe("note");
   });
 
-  test("collapses the files it is told to", async () => {
-    await renderLoaded(
-      <FileDiffs
-        patchUrl={patchUrl}
-        files={files}
-        collapsed={{ "src/a.ts": true }}
-      />,
-      "diff --git a/a b/a",
-      [],
-    );
+  test("shows a skeleton until the patch arrives", () => {
+    const html = show({ header: <i>head</i> });
 
-    expect(diffProps.at(-1)?.options).toMatchObject({ collapsed: true });
-  });
-
-  test("adds whitespace=ignore to the patch URL", async () => {
-    const requested: URL[] = [];
-    await renderLoaded(
-      <FileDiffs patchUrl={patchUrl} files={files} ignoreWhitespace />,
-      "diff --git a/a b/a",
-      requested,
-    );
-
-    expect(requested[0].searchParams.get("whitespace")).toBe("ignore");
-    expect(requested[0].searchParams.get("path")).toBe("src/a.ts");
-  });
-
-  test('shows "Whitespace-only change" for an empty patch', async () => {
-    const html = await renderLoaded(
-      <FileDiffs
-        patchUrl={patchUrl}
-        files={files}
-        headers={{ "src/a.ts": <i>head</i> }}
-        headerActions={{ "src/a.ts": <b>act</b> }}
-      />,
-      "",
-      [],
-    );
-
-    expect(html).toContain("Whitespace-only change");
     expect(html).toContain("src/a.ts");
     expect(html).toContain("<i>head</i>");
-    expect(html).toContain("<b>act</b>");
+    expect(html).toContain('data-slot="skeleton"');
     expect(diffProps).toHaveLength(0);
   });
 
-  test("passes header and actions to the diff header", async () => {
-    await renderLoaded(
-      <FileDiffs
-        patchUrl={patchUrl}
-        files={files}
-        headers={{ "src/a.ts": <i>head</i> }}
-        headerActions={{ "src/a.ts": <b>act</b> }}
-      />,
-      "diff --git a/a b/a",
-      [],
-    );
+  test("says when the diff could not be loaded", () => {
+    expect(show({ failed: true })).toContain("Could not load this diff.");
+  });
 
-    const rendered = renderToStaticMarkup(
-      <>
-        {(
-          diffProps.at(-1) as unknown as {
-            renderHeaderMetadata: () => React.ReactNode;
-          }
-        ).renderHeaderMetadata()}
-      </>,
+  test("calls an empty patch a whitespace-only change when ignoring whitespace", () => {
+    expect(show({ patch: "", ignoreWhitespace: true })).toContain(
+      "Whitespace-only change",
     );
-    expect(rendered).toBe("<i>head</i><b>act</b>");
+  });
+
+  test("otherwise shows an empty patch as having nothing to show", () => {
+    const html = show({ patch: "" });
+
+    expect(html).toContain("No changes to show");
+    expect(html).not.toContain("Whitespace-only change");
+  });
+
+  test("states a binary file without a diff", () => {
+    expect(show({ file: { ...file, binary: true } })).toContain(
+      "Binary file not shown",
+    );
   });
 });

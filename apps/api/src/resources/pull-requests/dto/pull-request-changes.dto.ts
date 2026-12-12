@@ -102,7 +102,9 @@ export class PullRequestFileDTO extends CommitFileDTO {
   @ApiProperty({ description: 'Line counts are meaningless when true.' })
   @IsBoolean()
   binary: boolean;
+}
 
+export class PullRequestChangedFileDTO extends PullRequestFileDTO {
   @ApiProperty({
     description:
       'Blob ids of the file at the merge base and at the head, `<from>..<to>`; a mark made against other blobs reads as dismissed.',
@@ -131,10 +133,10 @@ export class GetPullRequestFilesResponseDTO {
   @IsString()
   to: string;
 
-  @ApiProperty({ type: [PullRequestFileDTO] })
+  @ApiProperty({ type: [PullRequestChangedFileDTO] })
   @ValidateNested({ each: true })
-  @Type(() => PullRequestFileDTO)
-  files: PullRequestFileDTO[];
+  @Type(() => PullRequestChangedFileDTO)
+  files: PullRequestChangedFileDTO[];
 }
 
 export class MarkFileViewedRequestDTO {

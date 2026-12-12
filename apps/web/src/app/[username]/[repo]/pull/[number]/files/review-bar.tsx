@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -13,13 +14,24 @@ import {
 export type DiffStyle = "split" | "unified";
 
 /** The strip pinned above the diff: viewed progress, how the diff is laid out, and the review form. */
+/** This page with whitespace hiding toggled, every other parameter kept. */
+export function whitespaceHref(
+  pathname: string,
+  search: URLSearchParams,
+  ignoreWhitespace: boolean,
+) {
+  const params = new URLSearchParams(search);
+  if (ignoreWhitespace) params.delete("w");
+  else params.set("w", "1");
+  return params.size > 0 ? `${pathname}?${params}` : pathname || "?";
+}
+
 export function ReviewBar({
   viewedCount,
   total,
   diffStyle,
   onDiffStyle,
   ignoreWhitespace,
-  whitespaceHref,
   review,
   pendingCount,
 }: {
@@ -29,11 +41,14 @@ export function ReviewBar({
   diffStyle: DiffStyle;
   onDiffStyle: (style: DiffStyle) => void;
   ignoreWhitespace: boolean;
-  whitespaceHref: string;
   /** The form that submits a review; null when the viewer cannot review. */
   review: ReactNode | null;
   pendingCount: number;
 }) {
+  // both are null outside the app router, as when rendered on its own
+  const pathname = usePathname() ?? "";
+  const search = useSearchParams() ?? new URLSearchParams();
+
   return (
     <div
       data-slot="review-bar"
@@ -55,7 +70,7 @@ export function ReviewBar({
 
       <div className="ml-auto flex items-center gap-3">
         <Link
-          href={whitespaceHref}
+          href={whitespaceHref(pathname, search, ignoreWhitespace)}
           replace
           scroll={false}
           aria-current={ignoreWhitespace}
@@ -96,12 +111,7 @@ export function ReviewBar({
                 Review changes{pendingCount > 0 && ` (${pendingCount})`}
               </Button>
             </PopoverTrigger>
-            <PopoverContent
-              forceMount
-              align="end"
-              // kept mounted so a half-written review survives closing the popover
-              className="w-[min(32rem,90vw)] p-0 data-[state=closed]:hidden"
-            >
+            <PopoverContent align="end" className="w-[min(32rem,90vw)] p-0">
               {review}
             </PopoverContent>
           </Popover>
