@@ -19,6 +19,12 @@ Repository working copies are a **cache** under the API's `TMPDIR`, rebuilt from
 the S3 log on demand, so no volume is required. Attaching one to `/tmp` only
 saves re-materialisation after a restart.
 
+The API image runs as the non-root `node` user, but Railway mounts volumes owned
+by root, so `.railway/railway.ts` sets `RAILWAY_RUN_UID=0` on the `api` service.
+Drop it if you remove the volume. On another host, a `/tmp` volume written by an
+older image that ran as root needs `chown -R 1000:1000` (or emptying, since it
+is only a cache) before the API can write to it.
+
 ## 1. Declare the infrastructure
 
 Everything lives in `.railway/railway.ts` — Railway's Infrastructure as Code.

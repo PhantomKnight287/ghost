@@ -149,6 +149,10 @@ describe('refTargeted', () => {
     expect(targets(branches(['v[a-]']), branch('v-'))).toBe(true);
     expect(targets(branches(['v[z-a]']), branch('vm'))).toBe(false);
     expect(targets(branches(['v[!z-a]']), branch('vm'))).toBe(true);
+    expect(targets(branches(['v[z-a]']), branch('va'))).toBe(true);
+    expect(targets(branches(['v[z-a]']), branch('vz'))).toBe(true);
+    expect(targets(branches(['v[!z-a]']), branch('va'))).toBe(false);
+    expect(targets(branches(['v[!z-a]']), branch('vz'))).toBe(false);
     expect(targets(branches(['v[\\^]']), branch('v^'))).toBe(true);
     expect(targets(branches(['v[\\^]']), branch('v\\'))).toBe(true);
   });

@@ -185,6 +185,8 @@ export default defineRailway(() => {
     networking: { tcpProxies: { "3110": {} } },
     volumeMounts: { "/tmp": apiVolume },
     env: {
+      // Railway mounts volumes owned by root, which the image's `node` user cannot write to.
+      RAILWAY_RUN_UID: "0",
       ASSET_STORAGE_QUOTA_BYTES: preserve(),
       AUTH_COOKIE_DOMAIN: preserve(),
       AUTH_TRUSTED_ORIGINS: preserve(),

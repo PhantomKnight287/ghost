@@ -79,17 +79,18 @@ function tokensOf(pattern: string) {
       const body = pattern.slice(at + 1, end);
       const negated = body[0] === '!' || body[0] === '^';
       const members = negated ? body.slice(1) : body;
-      const ranges: [string, string][] = [];
-      for (let i = 0; i < members.length; i++) {
-        const isRange = members[i + 1] === '-' && i + 2 < members.length;
-        ranges.push([members[i]!, isRange ? members[i + 2]! : members[i]!]);
-        if (isRange) i += 2;
-      }
-      // A range written backwards, such as `z-a`, matches nothing, as Ruby's fnmatch has it.
+      // `a-c` is a range, anything else (a lone or trailing `-` included) one character.
+      const ranges = Array.from(
+        members.matchAll(/(.)-(.)|(.)/gs),
+        ([, low, high, single]) => [low ?? single!, high ?? single!] as const,
+      );
+      // A backwards range such as `z-a` matches only its two ends, as Ruby's fnmatch has it.
       tokens.push(
         (c) =>
           c !== '/' &&
-          ranges.some(([low, high]) => low <= c && c <= high) !== negated,
+          ranges.some(
+            ([low, high]) => c === low || c === high || (low <= c && c <= high),
+          ) !== negated,
       );
       at = end;
     } else {
