@@ -72,11 +72,12 @@ export function FileTree({
                 {file.name}
               </button>
               {viewed[file.path] === "DISMISSED" && (
+                // A dot rather than the phrase, so a narrow tree keeps room for the file name; the header carries the words.
                 <span
-                  className="text-[11px] text-muted-foreground"
                   title="Changed since last view"
+                  className="size-1.5 shrink-0 rounded-full bg-amber-500"
                 >
-                  Changed since last view
+                  <span className="sr-only">Changed since last view</span>
                 </span>
               )}
               <span className="font-mono text-xs">
