@@ -74,7 +74,9 @@ COPY --from=build /app/packages/templates/dist ./packages/templates/dist
 COPY packages/db/drizzle ./packages/db/drizzle
 # Statically linked, so the Alpine build runs on this Debian base.
 COPY --from=zoekt /usr/local/bin/zoekt-git-index /usr/local/bin/zoekt-git-index
+COPY --chmod=755 apps/api/docker-entrypoint.sh /usr/local/bin/ghost-entrypoint
 EXPOSE 3001 1031
 USER node
+ENTRYPOINT ["ghost-entrypoint"]
 # Unkey has no pre-deploy step, so each start migrates before serving; migrate.js takes a lock, so instances starting together apply each migration once.
 CMD ["sh", "-c", "node packages/db/dist/migrate.js && exec node apps/api/dist/main.js"]
