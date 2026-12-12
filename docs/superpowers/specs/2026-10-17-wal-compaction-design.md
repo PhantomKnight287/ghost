@@ -10,7 +10,7 @@ Warm requests are unaffected. They read the index, find the cache current, and a
 
 ### Interim fix
 
-A Railway volume mounted at `/tmp/ghost` keeps caches across sleeps and deploys. The API image runs as root without `TMPDIR`, so `os.tmpdir()/ghost` is that path and no code changes. This works against Ghost's premise that a node owns no state, and it costs money, so it is a stopgap until compaction lands.
+A Railway volume mounted at `/tmp/ghost` keeps caches across sleeps and deploys. The API image sets no `TMPDIR`, so `os.tmpdir()/ghost` is that path and no code changes; its entrypoint hands the root-owned volume to the `node` user it runs as. This works against Ghost's premise that a node owns no state, and it costs money, so it is a stopgap until compaction lands.
 
 ## Findings
 
