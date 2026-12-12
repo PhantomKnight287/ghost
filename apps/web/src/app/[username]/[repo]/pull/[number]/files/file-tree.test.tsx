@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import type { PullRequestFile } from "@/types/pull-request";
 
-import { FileTree } from "./file-tree";
+import { buildFileTree } from "@/lib/pull-requests/file-tree";
+
+import { FileTree, FileTreeNodes } from "./file-tree";
 
 const file = (
   path: string,
@@ -49,16 +51,68 @@ describe("FileTree", () => {
     expect(render({ current: "src/a.ts" })).toContain("bg-accent");
   });
 
-  test("renders a root file without a folder heading", () => {
+  test("renders a root file without a folder row", () => {
     const html = render({
       files: [file("README.md", "UNVIEWED")],
       viewed: {},
     });
     expect(html).toContain("README.md");
-    expect(html).not.toContain("text-[11px]");
+    expect(html).not.toContain("aria-expanded");
+  });
+
+  test("starts every folder open, with its files inside", () => {
+    const html = render({
+      files: [
+        file("src/sync/issues.ts", "UNVIEWED"),
+        file("src/a.ts", "UNVIEWED"),
+      ],
+      viewed: {},
+    });
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(2);
+    expect(html).toContain("issues.ts");
+    expect(html.indexOf(">sync<")).toBeLessThan(html.indexOf("issues.ts"));
   });
 
   test("says so when no files changed", () => {
     expect(render({ files: [] })).toContain("No changed files match.");
+  });
+});
+
+describe("FileTreeNodes", () => {
+  const nodes = buildFileTree(
+    [
+      { path: "src/sync/issues.ts", additions: 1, deletions: 0 },
+      { path: "src/a.ts", additions: 2, deletions: 1 },
+    ],
+    "",
+  );
+  const render = (closed: string[]) =>
+    renderToStaticMarkup(
+      <ul>
+        <FileTreeNodes
+          nodes={nodes}
+          depth={0}
+          closed={new Set(closed)}
+          onToggleFolder={() => {}}
+          viewed={{}}
+          current={null}
+          onSelect={() => {}}
+        />
+      </ul>,
+    );
+
+  test("a closed folder keeps its row and hides what is inside", () => {
+    const html = render(["src/sync"]);
+    expect(html).toContain(">sync<");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("issues.ts");
+    expect(html).toContain("a.ts");
+  });
+
+  test("indents each level further", () => {
+    const html = render([]);
+    expect(html).toContain("padding-left:8px");
+    expect(html).toContain("padding-left:20px");
+    expect(html).toContain("padding-left:32px");
   });
 });
