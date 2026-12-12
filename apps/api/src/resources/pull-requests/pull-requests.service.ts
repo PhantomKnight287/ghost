@@ -27,6 +27,7 @@ import {
 import { CommitSigningService } from '../../services/gpg/commit-signing.service.js';
 import { CommitVerificationService } from '../../services/gpg/commit-verification.service.js';
 import {
+  diffBlobs,
   listDiffFiles,
   mergeBase,
   streamDiffPatch,
@@ -50,6 +51,9 @@ import {
 } from '../../lib/issues/close-issue.js';
 import { IssueReferencesService } from '../../services/issues/issue-references.service.js';
 import { IssuesService } from '../issues/issues.service.js';
+import { FileNotInPullRequestError } from '../../lib/pull-requests/pull-requests.errors.js';
+import { viewedState } from '../../lib/pull-requests/viewed-state.js';
+import { ViewedFilesService } from './viewed-files.service.js';
 import { fileBody } from '../../lib/git/protocol/git-request-body.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import {
@@ -173,6 +177,7 @@ export class PullRequestsService {
     private readonly verification: CommitVerificationService,
     private readonly signing: CommitSigningService,
     private readonly issues: IssuesService,
+    private readonly viewedFiles: ViewedFilesService,
     private readonly references: IssueReferencesService,
     private readonly pullRefs: PullRefsService,
     private readonly pullRequestPushes: PullRequestPushesService,
@@ -613,16 +618,73 @@ export class PullRequestsService {
       return { from: git.baseSha, to: git.headSha, files: [] };
     }
 
+    const range = {
+      gitDir: git.baseDirectory,
+      alternates: git.alternates,
+      from: git.mergeBase,
+      to: git.headSha,
+    };
+    const [files, blobs, marks] = await Promise.all([
+      listDiffFiles(range),
+      diffBlobs(range),
+      params.requesterId
+        ? this.viewedFiles.marks(git.pullRequest.id, params.requesterId)
+        : new Map<string, string>(),
+    ]);
+
     return {
       from: git.mergeBase,
       to: git.headSha,
-      files: await listDiffFiles({
-        gitDir: git.baseDirectory,
-        alternates: git.alternates,
-        from: git.mergeBase,
-        to: git.headSha,
+      files: files.map((file) => {
+        const current = blobs.get(file.path) ?? '';
+        return {
+          ...file,
+          blobs: current,
+          viewerViewedState: viewedState(marks.get(file.path), current),
+        };
       }),
     };
+  }
+
+  async markFileViewed(
+    ref: PullRequestRef & { requesterId: string },
+    filePath: string,
+    blobs?: string,
+  ) {
+    const { pullRequestId, current } = await this.currentBlobs(ref, filePath);
+    await this.viewedFiles.mark({
+      pullRequestId,
+      userId: ref.requesterId,
+      path: filePath,
+      blobs: blobs ?? current,
+    });
+  }
+
+  async unmarkFileViewed(
+    ref: PullRequestRef & { requesterId: string },
+    filePath: string,
+  ) {
+    const { pullRequestId } = await this.currentBlobs(ref, filePath);
+    await this.viewedFiles.unmark({
+      pullRequestId,
+      userId: ref.requesterId,
+      path: filePath,
+    });
+  }
+
+  private async currentBlobs(ref: PullRequestRef, filePath: string) {
+    const git = await this.open(ref);
+    const blobs = git.mergeBase
+      ? await diffBlobs({
+          gitDir: git.baseDirectory,
+          alternates: git.alternates,
+          from: git.mergeBase,
+          to: git.headSha,
+        })
+      : new Map<string, string>();
+    const current = blobs.get(filePath);
+    if (current === undefined) throw new FileNotInPullRequestError(filePath);
+    return { pullRequestId: git.pullRequest.id, current };
   }
 
   /** The diff, or with `mailbox` one patch per commit as `git am` reads it; `path` narrows the diff only. */
