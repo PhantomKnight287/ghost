@@ -704,3 +704,44 @@
     --alert: #f85149;
   }
 }
+
+/* ReadmeSession's replay. Without motion the finished session shows as it is, and the typing caret is not drawn. */
+.terminal-caret-typing {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .terminal-typed {
+    display: inline-block;
+    overflow: hidden;
+    vertical-align: bottom;
+    white-space: nowrap;
+    width: calc(var(--chars) * 1ch);
+    animation: terminal-type var(--duration) steps(var(--chars), end)
+      var(--start) both;
+  }
+  .terminal-caret-typing {
+    display: inline-block;
+    animation: terminal-vanish 1ms var(--until) forwards;
+  }
+  .terminal-line {
+    animation: terminal-appear 1ms var(--at) both;
+  }
+  .terminal-caret-idle {
+    animation: caret-blink 1.25s ease-out infinite;
+  }
+}
+@keyframes terminal-type {
+  from {
+    width: 0;
+  }
+}
+@keyframes terminal-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes terminal-vanish {
+  to {
+    visibility: hidden;
+  }
+}

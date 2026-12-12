@@ -1,8 +1,9 @@
 import { ArrowUpRight } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { DOCS_URL } from "@/lib/env";
 import { cn } from "@/lib/utils";
+import { ReplayButton } from "./replay-button";
 import { SECTIONS, type SectionId } from "./sections";
 
 /** A `##` section of the home page, titled by its entry in the contents. */
@@ -71,6 +72,102 @@ export function Prompt({ children }: { children: ReactNode }) {
       </span>
       {children}
     </>
+  );
+}
+
+const TYPE_START_MS = 400;
+const TYPE_CHAR_MS = 55;
+const OUTPUT_PAUSE_MS = 350;
+const OUTPUT_LINE_MS = 90;
+const OUTPUT_CHUNK_MS = 300;
+
+/** A `ReadmeCode` that replays a command as a live session: it types itself out, then each chunk of output arrives a line at a time. Every line is in the markup from the first paint and only its visibility is animated, so the block never changes size, and with reduced motion it is simply the finished session. */
+export function ReadmeSession({
+  label,
+  className,
+  command,
+  output,
+}: {
+  label?: string;
+  className?: string;
+  command: string;
+  /** What came back, in the chunks a client would print them, each with an optional colour. */
+  output: { text: string; className?: string }[];
+}) {
+  const typed = TYPE_START_MS + command.length * TYPE_CHAR_MS;
+  const lines = output
+    .flatMap(({ text, className }, chunk) =>
+      text.split("\n").map((line) => ({ line, className, chunk })),
+    )
+    .map(({ line, className, chunk }, index) => ({
+      line,
+      className,
+      at:
+        typed +
+        OUTPUT_PAUSE_MS +
+        index * OUTPUT_LINE_MS +
+        chunk * (OUTPUT_CHUNK_MS - OUTPUT_LINE_MS),
+    }));
+  const done = (lines.at(-1)?.at ?? typed) + OUTPUT_CHUNK_MS;
+  return (
+    <ReadmeCode label={label} className={cn("relative", className)}>
+      <ReplayButton className="absolute top-2.5 right-2.5 text-muted-foreground motion-reduce:hidden" />
+      <Prompt>
+        <span
+          className="terminal-typed"
+          style={
+            {
+              "--chars": command.length,
+              "--start": `${TYPE_START_MS}ms`,
+              "--duration": `${command.length * TYPE_CHAR_MS}ms`,
+            } as CSSProperties
+          }
+        >
+          {command}
+        </span>
+      </Prompt>
+      <TerminalCaret
+        className="terminal-caret-typing"
+        style={{ "--until": `${typed + OUTPUT_PAUSE_MS}ms` } as CSSProperties}
+      />
+      {lines.map(({ line, className, at }, index) => (
+        <span
+          key={index}
+          className={cn("terminal-line", className)}
+          style={{ "--at": `${at}ms` } as CSSProperties}
+        >
+          {`\n${line}`}
+        </span>
+      ))}
+      <span
+        aria-hidden
+        className="terminal-line"
+        style={{ "--at": `${done}ms` } as CSSProperties}
+      >
+        {"\n"}
+        <span className="text-primary">$ </span>
+        <TerminalCaret className="terminal-caret-idle" />
+      </span>
+    </ReadmeCode>
+  );
+}
+
+function TerminalCaret({
+  className,
+  style,
+}: {
+  className: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-block h-[1.1em] w-[1ch] translate-y-[0.2em] bg-foreground/70",
+        className,
+      )}
+      style={style}
+    />
   );
 }
 
