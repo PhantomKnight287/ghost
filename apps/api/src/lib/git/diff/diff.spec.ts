@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { text } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -10,6 +11,7 @@ import {
   listDiffFiles,
   mergeBase,
   parseHunks,
+  streamDiffPatch,
 } from './diff.js';
 
 describe('listDiffFiles with submodules', () => {
@@ -208,6 +210,21 @@ describe('listDiffFiles', () => {
       ],
     });
     expect(await fileHunks({ gitDir, from, to, path: 'logo.bin' })).toEqual([]);
+  });
+
+  it('ignoring whitespace drops a whitespace-only change from the patch', async () => {
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+    writeFileSync(path.join(root, 'keep.txt'), '  one\n  two\n  three\n');
+    git('add', '-A');
+    git('commit', '-m', 'reindent');
+    const reindented = git('rev-parse', 'HEAD');
+    const range = { gitDir, from: to, to: reindented, path: 'keep.txt' };
+
+    expect(await text(streamDiffPatch(range))).toContain('+  one');
+    expect(
+      await text(streamDiffPatch({ ...range, ignoreWhitespace: true })),
+    ).toBe('');
   });
 });
 

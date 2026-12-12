@@ -172,9 +172,15 @@ export async function listDiffFiles({
 }
 
 /** `git diff` of `from..to` as a patch, limited to one literal path when given. */
-function patchArgs(from: string, to: string, path?: string) {
+function patchArgs(
+  from: string,
+  to: string,
+  path?: string,
+  ignoreWhitespace?: boolean,
+) {
   return [
     'diff',
+    ...(ignoreWhitespace ? ['-w'] : []),
     '--no-renames',
     '--end-of-options',
     from,
@@ -210,9 +216,13 @@ export function streamDiffPatch({
   from,
   to,
   path: only,
-}: DiffRange & { path?: string }): Readable {
+  ignoreWhitespace,
+}: DiffRange & {
+  path?: string;
+  ignoreWhitespace?: boolean;
+}): Readable {
   return runGitReadable({
-    args: patchArgs(from, to, only),
+    args: patchArgs(from, to, only, ignoreWhitespace),
     gitDir,
     env: alternatesEnv(alternates),
   });

@@ -689,7 +689,11 @@ export class PullRequestsService {
 
   /** The diff, or with `mailbox` one patch per commit as `git am` reads it; `path` narrows the diff only. */
   async streamPatch(
-    params: PullRequestRef & { path?: string; mailbox?: boolean },
+    params: PullRequestRef & {
+      path?: string;
+      mailbox?: boolean;
+      ignoreWhitespace?: boolean;
+    },
   ) {
     const git = await this.open(params);
     if (git.headDeleted) throw new PullRequestHeadDeletedError();
@@ -706,6 +710,7 @@ export class PullRequestsService {
       from: git.mergeBase ?? git.baseSha,
       to: git.headSha,
       path: params.path,
+      ignoreWhitespace: params.ignoreWhitespace,
     });
   }
 

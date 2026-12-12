@@ -286,6 +286,7 @@ export class PullRequestsController {
         number,
         requesterId: session?.user?.id,
         path: query.path,
+        ignoreWhitespace: query.whitespace === 'ignore',
       }),
       { type: 'text/plain; charset=utf-8' },
     );

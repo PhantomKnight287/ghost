@@ -76,6 +76,7 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
     git('init', '-q', '-b', 'main');
     write('keep.txt', 'one\n');
     write('gone.txt', 'bye\n');
+    write('indent.txt', 'a\nb\n');
     write('logo.bin', Buffer.from([0, 1, 2, 3]));
     git('add', '.');
     git('commit', '-q', '-m', 'first');
@@ -83,6 +84,7 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
     write('keep.txt', 'one\ntwo\n');
     write(spaced, 'export {};\n');
     git('rm', '-q', 'gone.txt');
+    write('indent.txt', '  a\n  b\n');
     write('logo.bin', Buffer.from([0, 9, 2, 3]));
     git('add', '.');
     git('commit', '-q', '-m', 'feature');
@@ -104,7 +106,7 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
   it("starts every file UNVIEWED, and reports each file's blobs", async () => {
     const rows = await files();
     expect(rows.map((file) => file.path).sort()).toEqual(
-      ['dir/a b é.ts', 'gone.txt', 'keep.txt', 'logo.bin'].sort(),
+      ['dir/a b é.ts', 'gone.txt', 'indent.txt', 'keep.txt', 'logo.bin'].sort(),
     );
     for (const file of rows) {
       expect(file.viewerViewedState).toBe('UNVIEWED');
@@ -121,6 +123,7 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
       'keep.txt': 'VIEWED',
       [spaced]: 'UNVIEWED',
       'gone.txt': 'UNVIEWED',
+      'indent.txt': 'UNVIEWED',
       'logo.bin': 'UNVIEWED',
     });
   });
@@ -154,6 +157,7 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
       'UNVIEWED',
       'UNVIEWED',
       'UNVIEWED',
+      'UNVIEWED',
     ]);
   });
 
@@ -168,7 +172,7 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
   it('signed out, every file reads UNVIEWED', async () => {
     const rows = (await api().get(`${pulls()}/${number}/files`).expect(200))
       .body.files as FileRow[];
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(5);
     expect(rows.every((file) => file.viewerViewedState === 'UNVIEWED')).toBe(
       true,
     );
@@ -201,6 +205,22 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
     await push('feature');
     await mark({ path: 'keep.txt', blobs: shown }).expect(204);
     expect((await states())['keep.txt']).toBe('DISMISSED');
+  });
+
+  it('whitespace=ignore leaves a whitespace-only file out of the patch', async () => {
+    const patch = (query: string) =>
+      api()
+        .get(`${pulls()}/${number}/patch?path=indent.txt${query}`)
+        .set('cookie', user.cookie);
+    expect((await patch('').expect(200)).text).toContain('+  a');
+    expect((await patch('&whitespace=ignore').expect(200)).text).toBe('');
+  });
+
+  it('rejects another whitespace value with 400', async () => {
+    await api()
+      .get(`${pulls()}/${number}/patch?whitespace=all`)
+      .set('cookie', user.cookie)
+      .expect(400);
   });
 
   it('refuses a mark once the head branch is deleted with 422', async () => {

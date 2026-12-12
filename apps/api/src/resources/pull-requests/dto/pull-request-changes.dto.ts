@@ -166,6 +166,15 @@ export class GetPullRequestPatchQueryDTO {
   @IsOptional()
   @MaxLength(4096)
   path?: string;
+
+  @ApiPropertyOptional({
+    enum: ['ignore'],
+    description:
+      'ignore leaves out changes that only touch whitespace, as git diff -w does.',
+  })
+  @IsIn(['ignore'])
+  @IsOptional()
+  whitespace?: 'ignore';
 }
 
 export const MERGE_METHODS = ['merge', 'squash', 'rebase'] as const;
