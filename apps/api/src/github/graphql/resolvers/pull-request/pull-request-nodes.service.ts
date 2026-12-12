@@ -471,6 +471,7 @@ export class PullRequestNodesService {
         additions: file.additions,
         deletions: file.deletions,
         changeType: CHANGE_TYPES[file.status] ?? PatchStatus.MODIFIED,
+        viewerViewedState: file.viewerViewedState,
       })),
       { first, after },
     );

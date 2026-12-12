@@ -14,8 +14,11 @@ import { ReviewDiff } from "./review-diff";
 
 export default async function PullRequestFilesPage({
   params,
+  searchParams,
 }: PageProps<"/[username]/[repo]/pull/[number]/files">) {
   const { username, repo, number } = await params;
+  const query = await searchParams;
+  const ignoreWhitespace = query.w === "1";
 
   const [session, client, role] = await Promise.all([
     getServerSession(),
@@ -93,6 +96,8 @@ export default async function PullRequestFilesPage({
 
   return (
     <ReviewDiff
+      // a new head or base remounts, so the viewed marks, patches and blobs all come from one render
+      key={`${summary.data.from}..${summary.data.to}`}
       username={username}
       repo={repo}
       number={Number(number)}
@@ -101,6 +106,7 @@ export default async function PullRequestFilesPage({
       from={summary.data.from}
       to={summary.data.to}
       files={summary.data.files}
+      ignoreWhitespace={ignoreWhitespace}
       headers={Object.fromEntries(
         Object.entries(owners).map(([file, logins]) => [
           file,

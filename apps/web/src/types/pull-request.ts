@@ -1,7 +1,10 @@
 import type { components } from "@/lib/api/v1";
 import type { LazyFileDiffsProps } from "@/types/diffs";
 
-export type PullRequestFile = components["schemas"]["PullRequestFileDTO"];
+export type PullRequestFile =
+  components["schemas"]["PullRequestChangedFileDTO"];
+type ComparedFile = components["schemas"]["PullRequestFileDTO"];
+export type FileViewedState = PullRequestFile["viewerViewedState"];
 export type PullRequestReview = components["schemas"]["PullRequestReviewDTO"];
 export type ReviewThread = components["schemas"]["ReviewThreadDTO"];
 export type RepositoryBlob =
@@ -12,11 +15,18 @@ export type PullRequestTemplate =
 
 export type DiffViewProps = Pick<
   LazyFileDiffsProps,
-  "annotations" | "headers" | "onLineComment"
+  | "annotations"
+  | "headers"
+  | "onLineComment"
+  | "diffStyle"
+  | "collapsed"
+  | "headerActions"
+  | "ignoreWhitespace"
+  | "fileRef"
 > & {
   from: string;
   to: string;
-  files: PullRequestFile[];
+  files: ComparedFile[];
   /** Patch endpoint the diffs are fetched from, one path at a time. */
   patchUrl: string;
 };

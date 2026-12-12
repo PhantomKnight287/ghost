@@ -10,6 +10,11 @@ export function DiffView({
   annotations,
   headers,
   onLineComment,
+  diffStyle,
+  collapsed,
+  headerActions,
+  ignoreWhitespace,
+  fileRef,
 }: DiffViewProps) {
   const additions = files.reduce((total, file) => total + file.additions, 0);
   const deletions = files.reduce((total, file) => total + file.deletions, 0);
@@ -40,6 +45,11 @@ export function DiffView({
           annotations={annotations}
           headers={headers}
           onLineComment={onLineComment}
+          diffStyle={diffStyle}
+          collapsed={collapsed}
+          headerActions={headerActions}
+          ignoreWhitespace={ignoreWhitespace}
+          fileRef={fileRef}
         />
       )}
     </div>

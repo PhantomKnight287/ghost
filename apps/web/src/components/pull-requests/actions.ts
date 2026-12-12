@@ -184,6 +184,34 @@ export const discardPendingReview = actionClient
     revalidatePath(`/${username}/${repo}/pull/${number}/files`);
   });
 
+// No revalidatePath: the tab keeps its own viewed state, and a refresh would refetch every file's diff.
+export const markFileViewed = actionClient
+  .inputSchema(target.extend({ path: z.string(), blobs: z.string() }))
+  .action(async ({ parsedInput: { username, repo, number, path, blobs } }) => {
+    await callApi((client) =>
+      client.PUT(
+        "/api/repositories/{username}/{repo}/pulls/{number}/viewed-files",
+        {
+          params: { path: { username, repo, number } },
+          body: { path, blobs },
+        },
+      ),
+    );
+  });
+
+export const unmarkFileViewed = actionClient
+  .inputSchema(target.extend({ path: z.string() }))
+  .action(async ({ parsedInput: { username, repo, number, path } }) => {
+    await callApi((client) =>
+      client.DELETE(
+        "/api/repositories/{username}/{repo}/pulls/{number}/viewed-files",
+        {
+          params: { path: { username, repo, number }, query: { path } },
+        },
+      ),
+    );
+  });
+
 export const dismissReview = actionClient
   .inputSchema(
     target.extend({

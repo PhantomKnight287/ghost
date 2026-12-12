@@ -1,7 +1,19 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
+import type React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { FileDiffs } from "./file-diffs";
+// bun's module mocks are process-wide, so keep every other export the real one.
+const pierre = await import("@pierre/diffs/react");
+const diffProps: Record<string, unknown>[] = [];
+mock.module("@pierre/diffs/react", () => ({
+  ...pierre,
+  PatchDiff: (props: Record<string, unknown>) => {
+    diffProps.push(props);
+    return <div data-patch-diff />;
+  },
+}));
+
+const { FileDiff, FileDiffs, patchRequestUrl } = await import("./file-diffs");
 
 const before = "a".repeat(40);
 const after = "b".repeat(40);
@@ -30,6 +42,108 @@ describe("FileDiffs", () => {
   test("states a removed submodule by its old commit", () => {
     expect(render({ from: before, to: null })).toContain(
       "Subproject commit aaaaaaa removed",
+    );
+  });
+});
+
+describe("patchRequestUrl", () => {
+  const patchUrl = "https://api.ghost.test/patch";
+
+  test("asks for one path and leaves whitespace alone by default", () => {
+    const url = patchRequestUrl(patchUrl, "src/a.ts");
+
+    expect(url.searchParams.get("path")).toBe("src/a.ts");
+    expect(url.searchParams.has("whitespace")).toBe(false);
+  });
+
+  test("adds whitespace=ignore when ignoring whitespace", () => {
+    const url = patchRequestUrl(patchUrl, "src/a.ts", true);
+
+    expect(url.searchParams.get("whitespace")).toBe("ignore");
+    expect(url.searchParams.get("path")).toBe("src/a.ts");
+  });
+});
+
+describe("FileDiff", () => {
+  const file = { status: "M", path: "src/a.ts" };
+  const options = { diffStyle: "split" } as const;
+  const show = (props: Partial<React.ComponentProps<typeof FileDiff>> = {}) => {
+    diffProps.length = 0;
+    return renderToStaticMarkup(
+      <FileDiff file={file} failed={false} options={options} {...props} />,
+    );
+  };
+
+  test("renders the patch with the options it is given", () => {
+    const html = show({
+      patch: "diff --git a/a b/a",
+      options: { diffStyle: "unified", collapsed: true },
+    });
+
+    expect(html).toContain("data-patch-diff");
+    expect(diffProps.at(-1)).toMatchObject({
+      patch: "diff --git a/a b/a",
+      options: { diffStyle: "unified", collapsed: true },
+    });
+  });
+
+  test("passes header and actions to the diff header", () => {
+    show({
+      patch: "diff --git a/a b/a",
+      header: <i>head</i>,
+      headerActions: <b>act</b>,
+    });
+
+    const renderHeader = diffProps.at(-1)
+      ?.renderHeaderMetadata as () => React.ReactNode;
+    expect(renderToStaticMarkup(<>{renderHeader()}</>)).toBe(
+      "<i>head</i><b>act</b>",
+    );
+  });
+
+  test("passes annotations to the diff and renders their metadata", () => {
+    show({
+      patch: "diff --git a/a b/a",
+      annotations: [{ side: "additions", lineNumber: 1, metadata: "note" }],
+    });
+
+    const props = diffProps.at(-1) as {
+      lineAnnotations: unknown[];
+      renderAnnotation: (annotation: { metadata: string }) => string;
+    };
+    expect(props.lineAnnotations).toHaveLength(1);
+    expect(props.renderAnnotation({ metadata: "note" })).toBe("note");
+  });
+
+  test("shows a skeleton until the patch arrives", () => {
+    const html = show({ header: <i>head</i> });
+
+    expect(html).toContain("src/a.ts");
+    expect(html).toContain("<i>head</i>");
+    expect(html).toContain('data-slot="skeleton"');
+    expect(diffProps).toHaveLength(0);
+  });
+
+  test("says when the diff could not be loaded", () => {
+    expect(show({ failed: true })).toContain("Could not load this diff.");
+  });
+
+  test("calls an empty patch a whitespace-only change when ignoring whitespace", () => {
+    expect(show({ patch: "", ignoreWhitespace: true })).toContain(
+      "Whitespace-only change",
+    );
+  });
+
+  test("otherwise shows an empty patch as having nothing to show", () => {
+    const html = show({ patch: "" });
+
+    expect(html).toContain("No changes to show");
+    expect(html).not.toContain("Whitespace-only change");
+  });
+
+  test("states a binary file without a diff", () => {
+    expect(show({ file: { ...file, binary: true } })).toContain(
+      "Binary file not shown",
     );
   });
 });

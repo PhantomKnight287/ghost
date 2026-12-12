@@ -173,6 +173,13 @@ export enum PatchStatus {
 }
 registerEnumType(PatchStatus, { name: 'PatchStatus' });
 
+export enum FileViewedState {
+  DISMISSED = 'DISMISSED',
+  UNVIEWED = 'UNVIEWED',
+  VIEWED = 'VIEWED',
+}
+registerEnumType(FileViewedState, { name: 'FileViewedState' });
+
 export enum PullRequestMergeMethod {
   MERGE = 'MERGE',
   REBASE = 'REBASE',

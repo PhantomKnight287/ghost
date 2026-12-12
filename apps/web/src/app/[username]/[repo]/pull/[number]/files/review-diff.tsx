@@ -1,35 +1,56 @@
 "use client";
 
+import { ListTreeIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
 import {
   type ComponentProps,
   type ReactNode,
+  type RefObject,
   useCallback,
+  useEffect,
+  useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { toast } from "sonner";
 
 import {
   addPendingComment,
   discardPendingReview,
+  markFileViewed,
   submitReview,
+  unmarkFileViewed,
 } from "@/components/pull-requests/actions";
 import { CheckAnnotation } from "@/components/pull-requests/check-annotation";
 import { DiffView } from "@/components/pull-requests/diff-view";
 import { ReviewThread } from "@/components/pull-requests/review";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { MarkdownEditor } from "@/components/markdown-editor/markdown-editor";
+import { SideDrawer } from "@/components/side-drawer";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { LineAnnotations, LineCommentHandler } from "@/types/diffs";
 import type {
+  FileViewedState,
   PullRequestFile,
   RepositoryBlob,
   PullRequestReview,
   ReviewComment,
 } from "@/types/pull-request";
+
+import { FileTree } from "./file-tree";
+import { type DiffStyle, ReviewBar } from "./review-bar";
+import {
+  createToggleTickets,
+  nextViewedState,
+  readDiffStyle,
+  topmostFile,
+  viewedToggleFailed,
+} from "./review-state";
 
 type Verdict = NonNullable<PullRequestReview["state"]>;
 type LineTarget = Omit<ReviewComment, "body">;
@@ -55,8 +76,10 @@ export function ReviewDiff({
   blobUrl,
   headers,
   checkAnnotations,
+  ignoreWhitespace,
   ...viewing
 }: Viewing & {
+  ignoreWhitespace: boolean;
   /** Check run annotations on the head, placed under their last line on the new side when the diff shows it. */
   checkAnnotations: ComponentProps<typeof CheckAnnotation>[];
   from: string;
@@ -76,6 +99,17 @@ export function ReviewDiff({
   isAuthor: boolean;
 }) {
   const [target, setTarget] = useState<LineTarget | null>(null);
+  // held here, not in the popover, so a draft survives closing it
+  const [summary, setSummary] = useState("");
+  const [verdict, setVerdict] = useState<Verdict>("commented");
+  const { viewed, toggleViewed } = useViewed(viewing, files);
+  const { diffStyle, setDiffStyle } = useDiffStyle();
+  const root = useRef<HTMLDivElement>(null);
+  const { current, fileRef, select } = useCurrentFile(files, root);
+  const phone = useMediaQuery("(max-width: 767px)");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const signedIn = viewing.viewer !== null;
+  const onToggleViewed = signedIn ? toggleViewed : undefined;
 
   const onLineComment = useCallback<LineCommentHandler>((path, range) => {
     const startSide = range.side ?? "additions";
@@ -139,26 +173,220 @@ export function ReviewDiff({
     );
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      {canReview && (
-        <SubmitReviewForm
-          {...viewing}
-          pendingCount={pending?.comments.length ?? 0}
-          isAuthor={isAuthor}
+  const collapsed: Record<string, boolean> = {};
+  const headerActions: Record<string, ReactNode> = {};
+  if (signedIn)
+    for (const { path } of files) {
+      collapsed[path] = viewed[path] === "VIEWED";
+      headerActions[path] = (
+        <ViewedToggle
+          state={viewed[path]}
+          onToggle={() => toggleViewed(path)}
         />
-      )}
+      );
+    }
 
-      <DiffView
-        from={from}
-        to={to}
-        patchUrl={patchUrl}
-        files={files}
-        annotations={annotations}
-        headers={headers}
-        onLineComment={canReview ? onLineComment : undefined}
+  const tree = (onSelect: (path: string) => void) => (
+    <FileTree
+      files={files}
+      viewed={viewed}
+      current={current}
+      onToggleViewed={onToggleViewed}
+      onSelect={onSelect}
+    />
+  );
+  const pendingCount = pending?.comments.length ?? 0;
+
+  return (
+    <div
+      ref={root}
+      data-full-width
+      // the app header is 3.5rem plus its border; the bar sits below it and everything pinned or scrolled to reads these
+      style={
+        {
+          "--header-height": "57px",
+          "--bar-height": "48px",
+        } as React.CSSProperties
+      }
+      className="flex flex-col gap-4"
+    >
+      <ReviewBar
+        viewedCount={
+          signedIn
+            ? files.filter(({ path }) => viewed[path] === "VIEWED").length
+            : null
+        }
+        total={files.length}
+        diffStyle={diffStyle}
+        onDiffStyle={setDiffStyle}
+        ignoreWhitespace={ignoreWhitespace}
+        review={
+          canReview ? (
+            <SubmitReviewForm
+              {...viewing}
+              pendingCount={pendingCount}
+              isAuthor={isAuthor}
+              summary={summary}
+              onSummary={setSummary}
+              verdict={verdict}
+              onVerdict={setVerdict}
+            />
+          ) : null
+        }
+        pendingCount={pendingCount}
       />
+
+      <div className="flex items-start gap-4">
+        <aside className="sticky top-[calc(var(--header-height)+var(--bar-height)+8px)] hidden max-h-[calc(100dvh-var(--header-height)-var(--bar-height)-16px)] w-72 shrink-0 overflow-y-auto md:block">
+          {tree(select)}
+        </aside>
+        <SideDrawer
+          label="Changed files"
+          icon={<ListTreeIcon />}
+          title="Changed files"
+          open={drawerOpen}
+          onOpenChange={setDrawerOpen}
+        >
+          {/* The page cannot scroll under the open drawer, so it closes first. */}
+          {tree((path) => {
+            setDrawerOpen(false);
+            requestAnimationFrame(() => select(path));
+          })}
+        </SideDrawer>
+        <div className="min-w-0 flex-1">
+          <DiffView
+            from={from}
+            to={to}
+            patchUrl={patchUrl}
+            files={files}
+            annotations={annotations}
+            headers={headers}
+            onLineComment={canReview ? onLineComment : undefined}
+            diffStyle={phone ? "unified" : diffStyle}
+            collapsed={collapsed}
+            headerActions={headerActions}
+            ignoreWhitespace={ignoreWhitespace}
+            fileRef={fileRef}
+          />
+        </div>
+      </div>
     </div>
+  );
+}
+
+/** Each file's viewed state, flipped at once and put back if the server refuses. */
+function useViewed(
+  { username, repo, number }: Viewing,
+  files: PullRequestFile[],
+) {
+  const tickets = useRef(createToggleTickets());
+  const [viewed, setViewed] = useState<Record<string, FileViewedState>>(() =>
+    Object.fromEntries(
+      files.map((file) => [file.path, file.viewerViewedState]),
+    ),
+  );
+
+  async function toggleViewed(path: string) {
+    const before = viewed[path];
+    const after = nextViewedState(before);
+    setViewed((state) => ({ ...state, [path]: after }));
+    const target = { username, repo, number, path };
+    const mine = tickets.current.start(path);
+    const failed = await viewedToggleFailed(
+      after === "VIEWED"
+        ? markFileViewed({
+            ...target,
+            blobs: files.find((file) => file.path === path)!.blobs,
+          })
+        : unmarkFileViewed(target),
+    );
+    if (!failed) return;
+    if (tickets.current.isLatest(path, mine))
+      setViewed((state) => ({ ...state, [path]: before }));
+    toast.error("Could not update viewed state.");
+  }
+
+  return { viewed, toggleViewed };
+}
+
+const DIFF_STYLE_KEY = "ghost:diff-style";
+
+/** Split or unified, kept in this browser; the server render and hydration use split. */
+function useDiffStyle() {
+  const diffStyle = useSyncExternalStore(
+    (notify) => {
+      window.addEventListener("storage", notify);
+      return () => window.removeEventListener("storage", notify);
+    },
+    () => readDiffStyle(localStorage.getItem(DIFF_STYLE_KEY)),
+    (): DiffStyle => "split",
+  );
+  const setDiffStyle = (style: DiffStyle) => {
+    localStorage.setItem(DIFF_STYLE_KEY, style);
+    // The storage event only reaches other tabs, so this one is told by hand.
+    window.dispatchEvent(new StorageEvent("storage", { key: DIFF_STYLE_KEY }));
+  };
+  return { diffStyle, setDiffStyle };
+}
+
+/** The file under the review bar, which the tree marks, and the way to scroll another into view. */
+function useCurrentFile(
+  files: PullRequestFile[],
+  root: RefObject<HTMLElement | null>,
+) {
+  const elements = useRef(new Map<string, HTMLElement>());
+  const [current, setCurrent] = useState<string | null>(null);
+
+  useEffect(() => {
+    const style = getComputedStyle(root.current!);
+    const pinned =
+      parseFloat(style.getPropertyValue("--header-height")) +
+      parseFloat(style.getPropertyValue("--bar-height"));
+    // The band just under the sticky bar: a file counts while any of it is there.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const path = topmostFile(entries, elements.current);
+        if (path !== undefined) setCurrent(path);
+      },
+      { rootMargin: `-${pinned}px 0px -70% 0px` },
+    );
+    for (const element of elements.current.values()) observer.observe(element);
+    return () => observer.disconnect();
+  }, [files, root]);
+
+  const fileRef = useCallback(
+    (path: string) => (element: HTMLElement | null) => {
+      if (element) {
+        element.style.scrollMarginTop =
+          "calc(var(--header-height) + var(--bar-height) + 8px)";
+        elements.current.set(path, element);
+      } else elements.current.delete(path);
+    },
+    [],
+  );
+  const select = (path: string) =>
+    elements.current.get(path)?.scrollIntoView({ block: "start" });
+
+  return { current, fileRef, select };
+}
+
+function ViewedToggle({
+  state,
+  onToggle,
+}: {
+  state: FileViewedState;
+  onToggle: () => void;
+}) {
+  return (
+    <span className="flex items-center gap-2 font-sans text-sm">
+      {state === "DISMISSED" && (
+        <span className="text-muted-foreground">Changed since last view</span>
+      )}
+      <label className="flex cursor-pointer items-center gap-1.5">
+        <Checkbox checked={state === "VIEWED"} onCheckedChange={onToggle} />
+        Viewed
+      </label>
+    </span>
   );
 }
 
@@ -289,15 +517,24 @@ function SubmitReviewForm({
   number,
   pendingCount,
   isAuthor,
-}: Viewing & { pendingCount: number; isAuthor: boolean }) {
+  summary,
+  onSummary,
+  verdict,
+  onVerdict,
+}: Viewing & {
+  pendingCount: number;
+  isAuthor: boolean;
+  summary: string;
+  onSummary: (summary: string) => void;
+  verdict: Verdict;
+  onVerdict: (verdict: Verdict) => void;
+}) {
   const router = useRouter();
-  const [summary, setSummary] = useState("");
-  const [verdict, setVerdict] = useState<Verdict>("commented");
 
   const submit = useAction(submitReview, {
     onSuccess: () => {
-      setSummary("");
-      setVerdict("commented");
+      onSummary("");
+      onVerdict("commented");
       toast.success("Review submitted.");
       router.refresh();
     },
@@ -313,7 +550,7 @@ function SubmitReviewForm({
 
   return (
     <form
-      className="flex flex-col gap-3 rounded-lg border px-4 py-3"
+      className="flex flex-col gap-3 p-4"
       onSubmit={(event) => {
         event.preventDefault();
         submit.execute({
@@ -327,7 +564,7 @@ function SubmitReviewForm({
     >
       <MarkdownEditor
         value={summary}
-        onChange={setSummary}
+        onChange={onSummary}
         repository={{ username, repo }}
         rows={3}
         placeholder="Summarize your review"
@@ -335,7 +572,7 @@ function SubmitReviewForm({
       />
       <RadioGroup
         value={verdict}
-        onValueChange={(value) => setVerdict(value as Verdict)}
+        onValueChange={(value) => onVerdict(value as Verdict)}
         className="flex flex-wrap gap-4"
       >
         {(

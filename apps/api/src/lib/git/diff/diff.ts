@@ -13,25 +13,67 @@ export interface ChangedPath {
   submodule: { from: string | null; to: string | null } | null;
 }
 
-/** Parses `--raw -z --no-renames --no-abbrev`: ":<srcmode> <dstmode> <srcoid> <dstoid> <status>" then the path, one field each. */
-export function parseRawChanges(raw: string): ChangedPath[] {
-  const fields = raw.split('\0');
-  const changes: ChangedPath[] = [];
+interface RawRecord {
+  srcMode: string;
+  dstMode: string;
+  srcOid: string;
+  dstOid: string;
+  status: string;
+  path: string;
+}
 
+function rawRecords(raw: string) {
+  const fields = raw.split('\0');
+  const records: RawRecord[] = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const [srcMode, dstMode, srcOid, dstOid, status] = fields[i]
       .slice(1)
       .split(' ');
-    const from = srcMode === GITLINK_MODE ? srcOid : null;
-    const to = dstMode === GITLINK_MODE ? dstOid : null;
-    changes.push({
+    records.push({
+      srcMode,
+      dstMode,
+      srcOid,
+      dstOid,
       status,
       path: fields[i + 1],
-      submodule: from || to ? { from, to } : null,
     });
   }
+  return records;
+}
 
-  return changes;
+/** Parses `--raw -z --no-renames --no-abbrev`: ":<srcmode> <dstmode> <srcoid> <dstoid> <status>" then the path, one field each. */
+export function parseRawChanges(raw: string): ChangedPath[] {
+  return rawRecords(raw).map(
+    ({ srcMode, dstMode, srcOid, dstOid, status, path }) => {
+      const from = srcMode === GITLINK_MODE ? srcOid : null;
+      const to = dstMode === GITLINK_MODE ? dstOid : null;
+      return { status, path, submodule: from || to ? { from, to } : null };
+    },
+  );
+}
+
+/** Each changed path's `<base blob>..<head blob>`: equal for two ranges exactly when the path's diff is the same in both. */
+export async function diffBlobs({ gitDir, alternates, from, to }: DiffRange) {
+  const raw = await runGit({
+    args: [
+      'diff',
+      '--raw',
+      '--no-abbrev',
+      '--no-renames',
+      '-z',
+      '--end-of-options',
+      from,
+      to,
+    ],
+    gitDir,
+    env: alternatesEnv(alternates),
+  });
+  return new Map(
+    rawRecords(raw).map(({ srcOid, dstOid, path }) => [
+      path,
+      `${srcOid}..${dstOid}`,
+    ]),
+  );
 }
 
 export interface DiffFile extends ChangedPath {
@@ -130,9 +172,15 @@ export async function listDiffFiles({
 }
 
 /** `git diff` of `from..to` as a patch, limited to one literal path when given. */
-function patchArgs(from: string, to: string, path?: string) {
+function patchArgs(
+  from: string,
+  to: string,
+  path?: string,
+  ignoreWhitespace?: boolean,
+) {
   return [
     'diff',
+    ...(ignoreWhitespace ? ['-w'] : []),
     '--no-renames',
     '--end-of-options',
     from,
@@ -168,9 +216,13 @@ export function streamDiffPatch({
   from,
   to,
   path: only,
-}: DiffRange & { path?: string }): Readable {
+  ignoreWhitespace,
+}: DiffRange & {
+  path?: string;
+  ignoreWhitespace?: boolean;
+}): Readable {
   return runGitReadable({
-    args: patchArgs(from, to, only),
+    args: patchArgs(from, to, only, ignoreWhitespace),
     gitDir,
     env: alternatesEnv(alternates),
   });

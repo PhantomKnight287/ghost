@@ -2,9 +2,17 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { text } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { fileHunks, listDiffFiles, mergeBase, parseHunks } from './diff.js';
+import {
+  diffBlobs,
+  fileHunks,
+  listDiffFiles,
+  mergeBase,
+  parseHunks,
+  streamDiffPatch,
+} from './diff.js';
 
 describe('listDiffFiles with submodules', () => {
   let root: string;
@@ -125,6 +133,24 @@ describe('listDiffFiles', () => {
 
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+  it('names each path by its blob on either side, so the same change reads the same', async () => {
+    const blob = (spec: string) =>
+      execFileSync('git', ['rev-parse', spec], {
+        cwd: root,
+        encoding: 'utf8',
+      }).trim();
+    const none = '0'.repeat(40);
+
+    const blobs = await diffBlobs({ gitDir, from, to });
+
+    expect(blobs.get('keep.txt')).toBe(
+      `${blob(`${from}:keep.txt`)}..${blob(`${to}:keep.txt`)}`,
+    );
+    expect(blobs.get('added.txt')).toBe(`${none}..${blob(`${to}:added.txt`)}`);
+    expect(blobs.get('gone.txt')).toBe(`${blob(`${from}:gone.txt`)}..${none}`);
+    expect(blobs.size).toBe(4);
+  });
+
   it('reports a status and line counts per path', async () => {
     const files = await listDiffFiles({ gitDir, from, to });
     const byPath = Object.fromEntries(files.map((file) => [file.path, file]));
@@ -184,6 +210,21 @@ describe('listDiffFiles', () => {
       ],
     });
     expect(await fileHunks({ gitDir, from, to, path: 'logo.bin' })).toEqual([]);
+  });
+
+  it('ignoring whitespace drops a whitespace-only change from the patch', async () => {
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+    writeFileSync(path.join(root, 'keep.txt'), '  one\n  two\n  three\n');
+    git('add', '-A');
+    git('commit', '-m', 'reindent');
+    const reindented = git('rev-parse', 'HEAD');
+    const range = { gitDir, from: to, to: reindented, path: 'keep.txt' };
+
+    expect(await text(streamDiffPatch(range))).toContain('+  one');
+    expect(
+      await text(streamDiffPatch({ ...range, ignoreWhitespace: true })),
+    ).toBe('');
   });
 });
 

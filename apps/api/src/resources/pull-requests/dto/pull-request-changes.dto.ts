@@ -8,12 +8,14 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
 
+import type { FileViewedState } from '../../../lib/pull-requests/viewed-state.js';
 import {
   CommitDTO,
   CommitFileDTO,
@@ -102,6 +104,23 @@ export class PullRequestFileDTO extends CommitFileDTO {
   binary: boolean;
 }
 
+export class PullRequestChangedFileDTO extends PullRequestFileDTO {
+  @ApiProperty({
+    description:
+      'Blob ids of the file at the merge base and at the head, `<from>..<to>`; a mark made against other blobs reads as dismissed.',
+  })
+  @IsString()
+  blobs: string;
+
+  @ApiProperty({
+    enum: ['VIEWED', 'DISMISSED', 'UNVIEWED'],
+    description:
+      "The signed-in viewer's mark: `DISMISSED` when the file changed since they marked it. Always `UNVIEWED` signed out.",
+  })
+  @IsIn(['VIEWED', 'DISMISSED', 'UNVIEWED'])
+  viewerViewedState: FileViewedState;
+}
+
 export class GetPullRequestFilesResponseDTO {
   @ApiProperty({
     description:
@@ -114,10 +133,33 @@ export class GetPullRequestFilesResponseDTO {
   @IsString()
   to: string;
 
-  @ApiProperty({ type: [PullRequestFileDTO] })
+  @ApiProperty({ type: [PullRequestChangedFileDTO] })
   @ValidateNested({ each: true })
-  @Type(() => PullRequestFileDTO)
-  files: PullRequestFileDTO[];
+  @Type(() => PullRequestChangedFileDTO)
+  files: PullRequestChangedFileDTO[];
+}
+
+export class MarkFileViewedRequestDTO {
+  @ApiProperty({ description: 'Path of the file in the diff.' })
+  @IsString()
+  @MaxLength(4096)
+  path: string;
+
+  @ApiPropertyOptional({
+    description:
+      'The `blobs` the viewer was shown. Left out, the file as it is now is marked.',
+  })
+  @IsString()
+  @IsOptional()
+  @Matches(/^[0-9a-f]{40,64}\.\.[0-9a-f]{40,64}$/)
+  blobs?: string;
+}
+
+export class UnmarkFileViewedQueryDTO {
+  @ApiProperty({ description: 'Path of the file in the diff.' })
+  @IsString()
+  @MaxLength(4096)
+  path: string;
 }
 
 export class GetPullRequestPatchQueryDTO {
@@ -126,6 +168,15 @@ export class GetPullRequestPatchQueryDTO {
   @IsOptional()
   @MaxLength(4096)
   path?: string;
+
+  @ApiPropertyOptional({
+    enum: ['ignore'],
+    description:
+      'ignore leaves out changes that only touch whitespace, as git diff -w does.',
+  })
+  @IsIn(['ignore'])
+  @IsOptional()
+  whitespace?: 'ignore';
 }
 
 export const MERGE_METHODS = ['merge', 'squash', 'rebase'] as const;
