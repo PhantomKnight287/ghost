@@ -85,9 +85,9 @@ describe("reconcileSync", () => {
         .map((c) => `${c.path} ${(c.body as { body: string }).body}`),
     ).toEqual([
       `/repos/acme-gh/app/issues ${withMarker("b", "ghost", "bob")}`,
-      "/repos/acme-gh/app/issues/5/comments Synced from [Ghost:acme/app#12](https://ghost.test/acme/app/issues/12)",
+      "/repos/acme-gh/app/issues/5/comments <!-- ghost-sync:note -->\nSynced from [Ghost:acme/app#12](https://ghost.test/acme/app/issues/12)",
       `/repos/acme-gh/app/issues ${withMarker("b", "ghost", "bob")}`,
-      "/repos/acme-gh/app/issues/6/comments Synced from [Ghost:acme/app#13](https://ghost.test/acme/app/issues/13)",
+      "/repos/acme-gh/app/issues/6/comments <!-- ghost-sync:note -->\nSynced from [Ghost:acme/app#13](https://ghost.test/acme/app/issues/13)",
     ]);
     const sync = await ctx.store.getSync(ctx.sync.id);
     expect(sync?.status).toBe("active");
@@ -131,7 +131,11 @@ describe("reconcileSync", () => {
       },
     );
     await reconcileSync(ctx, owner);
-    expect(writes(ctx.ghost).filter((c) => c.method === "POST")).toEqual([]);
+    expect(
+      writes(ctx.ghost).filter(
+        (c) => c.method === "POST" && c.path === "/repos/acme/app/issues",
+      ),
+    ).toEqual([]);
   });
 
   test("comments on listed issues follow", async () => {
@@ -156,6 +160,7 @@ describe("reconcileSync", () => {
     const ctx = firstSync(
       {
         [firstList("acme/app")]: [pull],
+        "POST /repos/acme/app/issues/3/comments": {},
         "GET /repos/acme/app/pulls/3": {
           ...pull,
           draft: false,
@@ -203,6 +208,7 @@ describe("reconcileSync", () => {
     const ctx = firstSync(
       {
         [firstList("acme/app")]: [pull],
+        "POST /repos/acme/app/issues/3/comments": {},
         "GET /repos/acme/app/pulls/3": {
           ...pull,
           draft: false,
@@ -241,6 +247,7 @@ describe("reconcileSync", () => {
     const ctx = firstSync(
       {
         [firstList("acme/app")]: [pull],
+        "POST /repos/acme/app/issues/3/comments": {},
         "GET /repos/acme/app/pulls/3": {
           ...pull,
           draft: false,

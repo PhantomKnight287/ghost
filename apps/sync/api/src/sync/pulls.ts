@@ -2,7 +2,7 @@ import { mergedText, readMarker } from "../format.ts";
 import { RestError } from "../rest.ts";
 import { other, SIDE_NAME, type Side } from "../side.ts";
 import { repoPath, type SyncContext } from "./context.ts";
-import { copiedBody, ensureLabel, type Label, noteOriginal } from "./issues.ts";
+import { copiedBody, ensureLabel, type Label, noteLink } from "./issues.ts";
 import {
   describeChanges,
   isNewer,
@@ -354,7 +354,11 @@ async function createPull(
     source.user.id === undefined
       ? null
       : await ctx.authorRest(from, source.user.id, to);
-  let created: { number: number; user?: { login: string } } | null = null;
+  let created: {
+    number: number;
+    html_url: string;
+    user?: { login: string };
+  } | null = null;
   try {
     if (author)
       created = await createOnce(
@@ -407,7 +411,7 @@ async function createPull(
     "pull",
     `Copied ${SIDE_NAME[from]} pull request #${source.number} as #${created.number}${openedBy}`,
   );
-  await noteOriginal(ctx, from, source, created.number);
+  await noteLink(ctx, from, source, created);
   if (source.labels?.length)
     await setLabels(ctx, to, created.number, source.labels);
   if (source.state === "closed") {

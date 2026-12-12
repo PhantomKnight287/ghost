@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { withMarker } from "../format.ts";
+import { syncedFromText, withMarker } from "../format.ts";
 import { writes } from "../lib/fake-rest.ts";
 import { RestError } from "../rest.ts";
 import { ghostNodeId, testContext } from "../lib/test-context.ts";
@@ -267,6 +267,7 @@ describe("syncComment", () => {
   test("an unlinked parent issue is synced first", async () => {
     const ctx = testContext({
       github: {
+        "POST /repos/acme-gh/app/issues/5/comments": {},
         "GET /repos/acme-gh/app/issues/5": {
           number: 5,
           title: "T",
@@ -305,6 +306,32 @@ describe("syncComment", () => {
           id: 9001,
           body: "x",
           user: { login: "ghost-sync[bot]" },
+        },
+      },
+    });
+    await ctx.store.saveLink({
+      syncId: ctx.sync.id,
+      kind: "issue",
+      ghostId: "12",
+      ghostRestId: null,
+      githubId: "5",
+    });
+    await syncComment(ctx, "github", 5, "9001");
+    expect(writes(ctx.ghost)).toEqual([]);
+  });
+
+  test("our note about a link stays where it is, even under a login other than the configured bot", async () => {
+    const ctx = testContext({
+      github: {
+        "GET /repos/acme-gh/app/issues/comments/9001": {
+          id: 9001,
+          body: syncedFromText(
+            "ghost",
+            "acme/app",
+            12,
+            "https://ghost.test/acme/app/issues/12",
+          ),
+          user: { login: "ghost-sync-renamed[bot]" },
         },
       },
     });

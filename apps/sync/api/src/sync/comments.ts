@@ -1,5 +1,5 @@
 import { other, SIDE_NAME, type Side } from "../side.ts";
-import { readMarker } from "../format.ts";
+import { isNote, readMarker } from "../format.ts";
 import { repoPath, type SyncContext } from "./context.ts";
 import { isHistory } from "./history.ts";
 import { copiedBody, ghostKeyOfNodeId, syncIssue } from "./issues.ts";
@@ -96,7 +96,8 @@ export async function syncComment(
     );
     return;
   }
-  if (source.user.login === ctx.bot[from]) return;
+  // Our own writes, and our notes about a link even when the login they come back as is not the configured one, stay where they are.
+  if (source.user.login === ctx.bot[from] || isNote(source.body)) return;
 
   const thread = await counterpartOf(ctx, from, issueNumber);
   if (!thread || isHistory(ctx, thread, source.created_at)) return;

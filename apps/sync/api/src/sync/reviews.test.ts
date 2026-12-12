@@ -231,6 +231,7 @@ describe("syncReview", () => {
         ghost: { "refs/heads/main": "m1" },
       }),
       github: {
+        "POST /repos/acme-gh/app/issues/8/comments": {},
         "GET /repos/acme-gh/app/pulls/8": pull,
         "GET /repos/acme-gh/app/pulls/8/reviews/77": {
           id: 77,

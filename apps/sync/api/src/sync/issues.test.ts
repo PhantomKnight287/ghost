@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { withMarker } from "../format.ts";
+import { syncedFromText, syncedToText, withMarker } from "../format.ts";
 import { writes } from "../lib/fake-rest.ts";
 import { testContext } from "../lib/test-context.ts";
 import { RestError } from "../rest.ts";
@@ -31,7 +31,10 @@ const ghostLabelExists = { "GET /repos/acme/app/labels/bug": bug };
 describe("syncIssue", () => {
   test("unlinked: the missing label is created, then the issue, attributed, and linked", async () => {
     const ctx = testContext({
-      github: { "GET /repos/acme-gh/app/issues/5": githubIssue() },
+      github: {
+        "POST /repos/acme-gh/app/issues/5/comments": {},
+        "GET /repos/acme-gh/app/issues/5": githubIssue(),
+      },
       ghost: {
         "POST /repos/acme/app/labels": bug,
         "POST /repos/acme/app/issues": { number: 12, node_id: "I_g12" },
@@ -54,7 +57,7 @@ describe("syncIssue", () => {
         method: "POST",
         path: "/repos/acme/app/issues/12/comments",
         body: {
-          body: "Synced from [GitHub:acme-gh/app#5](https://github.test/acme-gh/app/issues/5)",
+          body: "<!-- ghost-sync:note -->\nSynced from [GitHub:acme-gh/app#5](https://github.test/acme-gh/app/issues/5)",
         },
       },
     ]);
@@ -127,6 +130,7 @@ describe("syncIssue", () => {
     test("our own copies, pull requests and already linked issues are not twins", async () => {
       const ctx = testContext({
         github: {
+          "POST /repos/acme-gh/app/issues/5/comments": {},
           "GET /repos/acme-gh/app/issues/5": githubIssue({ labels: [] }),
         },
         ghost: {
@@ -152,6 +156,7 @@ describe("syncIssue", () => {
     test("a twin retitled since the list was read is no twin, so the issue is copied", async () => {
       const ctx = testContext({
         github: {
+          "POST /repos/acme-gh/app/issues/5/comments": {},
           "GET /repos/acme-gh/app/issues/5": githubIssue({ labels: [] }),
         },
         ghost: {
@@ -207,6 +212,7 @@ describe("syncIssue", () => {
     test("two issues with the same title are no twin, so the issue is copied", async () => {
       const ctx = testContext({
         github: {
+          "POST /repos/acme-gh/app/issues/5/comments": {},
           "GET /repos/acme-gh/app/issues/5": githubIssue({ labels: [] }),
         },
         ghost: {
@@ -225,6 +231,7 @@ describe("syncIssue", () => {
   test("a null body copies as empty", async () => {
     const ctx = testContext({
       github: {
+        "POST /repos/acme-gh/app/issues/5/comments": {},
         "GET /repos/acme-gh/app/issues/5": githubIssue({
           body: null,
           labels: [],
@@ -244,6 +251,7 @@ describe("syncIssue", () => {
   test("a closed issue is created then closed", async () => {
     const ctx = testContext({
       github: {
+        "POST /repos/acme-gh/app/issues/5/comments": {},
         "GET /repos/acme-gh/app/issues/5": githubIssue({
           state: "closed",
           labels: [],
@@ -266,7 +274,7 @@ describe("syncIssue", () => {
     );
   });
 
-  test("Ghost to GitHub works the same way", async () => {
+  test("Ghost to GitHub works the same way, and each side's note points at the other", async () => {
     const ctx = testContext({
       ghost: {
         "GET /repos/acme/app/issues/12": {
@@ -276,19 +284,44 @@ describe("syncIssue", () => {
           state: "open",
           user: { login: "bob" },
           labels: [],
+          html_url: "https://ghost.test/acme/app/issues/12",
         },
+        "POST /repos/acme/app/issues/12/comments": {},
       },
       github: {
-        "POST /repos/acme-gh/app/issues": { number: 5 },
+        "POST /repos/acme-gh/app/issues": {
+          number: 5,
+          html_url: "https://github.test/acme-gh/app/issues/5",
+        },
         "POST /repos/acme-gh/app/issues/5/comments": {},
       },
     });
     expect(await syncIssue(ctx, "ghost", 12)).toBe(5);
-    expect(writes(ctx.github)[0]?.body).toEqual({
-      title: "T",
-      body: withMarker("B", "ghost", "bob"),
-      labels: [],
-    });
+    expect(writes(ctx.github).map((write) => write.body)).toEqual([
+      { title: "T", body: withMarker("B", "ghost", "bob"), labels: [] },
+      {
+        body: syncedFromText(
+          "ghost",
+          "acme/app",
+          12,
+          "https://ghost.test/acme/app/issues/12",
+        ),
+      },
+    ]);
+    expect(writes(ctx.ghost)).toEqual([
+      {
+        method: "POST",
+        path: "/repos/acme/app/issues/12/comments",
+        body: {
+          body: syncedToText(
+            "github",
+            "acme-gh/app",
+            5,
+            "https://github.test/acme-gh/app/issues/5",
+          ),
+        },
+      },
+    ]);
   });
 
   const ghostCopy = (overrides: Record<string, unknown> = {}) => ({
@@ -354,7 +387,9 @@ describe("syncIssue", () => {
 
   test("linked: a reopen is copied and logged", async () => {
     const ctx = testContext({
-      github: { "GET /repos/acme-gh/app/issues/5": githubIssue() },
+      github: {
+        "GET /repos/acme-gh/app/issues/5": githubIssue(),
+      },
       ghost: {
         ...ghostLabelExists,
         "GET /repos/acme/app/issues/12": ghostCopy({ state: "closed" }),
@@ -643,6 +678,7 @@ describe("a create whose answer was lost", () => {
     };
     const ctx = testContext({
       github: {
+        "POST /repos/acme-gh/app/issues/5/comments": {},
         "GET /repos/acme-gh/app/issues/5": githubIssue({ labels: [] }),
       },
       ghost: {
