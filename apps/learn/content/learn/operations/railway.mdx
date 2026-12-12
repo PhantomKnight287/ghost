@@ -10,7 +10,7 @@ The hosted instance runs on Railway, declared in <Source path=".railway/railway.
 - The API runs `node packages/db/dist/migrate.js` as its **pre-deploy** step, so a deploy migrates before new code serves.
 - The API has **one replica**, deliberately: repository caches and deletion purges are per process (<Adr file="0020-deletion-is-a-tombstone-then-a-purge" />). Do not scale it out without solving that first.
 - No volume is needed: the repository cache under the API's temp directory is rebuilt from the bucket on demand. A volume on `/tmp` would only save re-materialization after a restart.
-- The API runs as the non-root `node` user, but Railway mounts volumes owned by root. `RAILWAY_RUN_UID=0` starts the container as root so its entrypoint can hand `/tmp` to `node`, then drops to `node` before the API runs.
+- The API runs as the non-root `node` user, but Railway mounts volumes owned by root. The image starts as root so its entrypoint can hand `/tmp` to `node`, then drops to `node` before the API runs.
 
 <Quiz>
   <Question

@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
-# Started as root only to take over a volume mounted root-owned (Railway's RAILWAY_RUN_UID=0); the API itself always runs as node.
+# The image starts as root only to hand /tmp, often a volume mounted root-owned, to node; the API itself always runs as node. Started as another user, it runs as that user.
 if [ "$(id -u)" = 0 ]; then
   chown node:node /tmp
   find /tmp -mindepth 1 ! -user node -exec chown -h node:node {} +

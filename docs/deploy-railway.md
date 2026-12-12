@@ -20,12 +20,11 @@ the S3 log on demand, so no volume is required. Attaching one to `/tmp` only
 saves re-materialisation after a restart.
 
 The API runs as the non-root `node` user (uid 1000), and needs to write to the
-root of `/tmp`. Railway mounts volumes owned by root, so `.railway/railway.ts`
-sets `RAILWAY_RUN_UID=0` on the `api` service: the image's entrypoint then
-starts as root only to hand `/tmp` and anything in it to `node`, and drops to
-`node` before running the API. On another host, either start the container as
-root the same way (`--user 0`), or make the volume's root and contents owned by
-uid 1000 before the API starts; emptying it is not enough.
+root of `/tmp`. Railway mounts volumes owned by root, so the image starts as
+root: its entrypoint hands `/tmp` and anything in it to `node`, then drops to
+`node` before running the API. Start it as another user (`--user 1000`) and it
+skips that, so the volume's root and contents must already be owned by uid
+1000; emptying it is not enough.
 
 ## 1. Declare the infrastructure
 
