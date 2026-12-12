@@ -14,8 +14,19 @@ import { ReviewDiff } from "./review-diff";
 
 export default async function PullRequestFilesPage({
   params,
+  searchParams,
 }: PageProps<"/[username]/[repo]/pull/[number]/files">) {
   const { username, repo, number } = await params;
+  const query = await searchParams;
+  const ignoreWhitespace = query.w === "1";
+  const toggled = new URLSearchParams(
+    Object.entries(query).flatMap(([key, value]) =>
+      key === "w" || value === undefined
+        ? []
+        : [value].flat().map((each) => [key, each]),
+    ),
+  );
+  if (!ignoreWhitespace) toggled.set("w", "1");
 
   const [session, client, role] = await Promise.all([
     getServerSession(),
@@ -101,6 +112,8 @@ export default async function PullRequestFilesPage({
       from={summary.data.from}
       to={summary.data.to}
       files={summary.data.files}
+      ignoreWhitespace={ignoreWhitespace}
+      whitespaceHref={`?${toggled}`}
       headers={Object.fromEntries(
         Object.entries(owners).map(([file, logins]) => [
           file,

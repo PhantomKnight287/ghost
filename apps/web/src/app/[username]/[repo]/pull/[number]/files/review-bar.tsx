@@ -1,0 +1,107 @@
+"use client";
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+
+export type DiffStyle = "split" | "unified";
+
+/** The strip pinned above the diff: viewed progress, how the diff is laid out, and the review form. */
+export function ReviewBar({
+  viewedCount,
+  total,
+  diffStyle,
+  onDiffStyle,
+  ignoreWhitespace,
+  whitespaceHref,
+  review,
+  pendingCount,
+}: {
+  /** Null when signed out, which has no viewed state to count. */
+  viewedCount: number | null;
+  total: number;
+  diffStyle: DiffStyle;
+  onDiffStyle: (style: DiffStyle) => void;
+  ignoreWhitespace: boolean;
+  whitespaceHref: string;
+  /** The form that submits a review; null when the viewer cannot review. */
+  review: ReactNode | null;
+  pendingCount: number;
+}) {
+  return (
+    <div
+      data-slot="review-bar"
+      className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/90 py-2 backdrop-blur"
+    >
+      {viewedCount !== null && total > 0 && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <progress
+            value={viewedCount}
+            max={total}
+            aria-hidden
+            className="hidden h-1.5 w-24 md:block [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary"
+          />
+          <span>
+            {viewedCount} / {total} viewed
+          </span>
+        </div>
+      )}
+
+      <div className="ml-auto flex items-center gap-3">
+        <Link
+          href={whitespaceHref}
+          replace
+          scroll={false}
+          aria-current={ignoreWhitespace}
+          className="hidden items-center gap-2 text-sm text-muted-foreground hover:text-foreground aria-[current=true]:text-foreground md:flex"
+        >
+          <span
+            aria-hidden
+            className="flex size-4 items-center justify-center rounded-[4px] border border-input text-[10px] leading-none in-aria-[current=true]:border-primary in-aria-[current=true]:bg-primary in-aria-[current=true]:text-primary-foreground"
+          >
+            {ignoreWhitespace && "✓"}
+          </span>
+          Hide whitespace
+        </Link>
+
+        <div className="hidden rounded-md border md:flex">
+          {(
+            [
+              ["split", "Split"],
+              ["unified", "Unified"],
+            ] as const
+          ).map(([style, label]) => (
+            <button
+              key={style}
+              type="button"
+              aria-pressed={diffStyle === style}
+              onClick={() => onDiffStyle(style)}
+              className="px-2.5 py-1 text-sm text-muted-foreground first:rounded-l-md last:rounded-r-md aria-pressed:bg-muted aria-pressed:text-foreground"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {review !== null && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button size="sm">
+                Review changes{pendingCount > 0 && ` (${pendingCount})`}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-[min(32rem,90vw)] p-0">
+              {review}
+            </PopoverContent>
+          </Popover>
+        )}
+      </div>
+    </div>
+  );
+}
