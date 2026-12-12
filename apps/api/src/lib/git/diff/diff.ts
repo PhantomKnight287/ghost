@@ -13,10 +13,18 @@ export interface ChangedPath {
   submodule: { from: string | null; to: string | null } | null;
 }
 
-/** Parses `--raw -z --no-renames --no-abbrev`: ":<srcmode> <dstmode> <srcoid> <dstoid> <status>" then the path, one field each. */
+interface RawRecord {
+  srcMode: string;
+  dstMode: string;
+  srcOid: string;
+  dstOid: string;
+  status: string;
+  path: string;
+}
+
 function rawRecords(raw: string) {
   const fields = raw.split('\0');
-  const records = [];
+  const records: RawRecord[] = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const [srcMode, dstMode, srcOid, dstOid, status] = fields[i]
       .slice(1)
@@ -33,6 +41,7 @@ function rawRecords(raw: string) {
   return records;
 }
 
+/** Parses `--raw -z --no-renames --no-abbrev`: ":<srcmode> <dstmode> <srcoid> <dstoid> <status>" then the path, one field each. */
 export function parseRawChanges(raw: string): ChangedPath[] {
   return rawRecords(raw).map(
     ({ srcMode, dstMode, srcOid, dstOid, status, path }) => {

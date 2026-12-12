@@ -165,6 +165,15 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
       .expect(422);
   });
 
+  it('signed out, every file reads UNVIEWED', async () => {
+    const rows = (await api().get(`${pulls()}/${number}/files`).expect(200))
+      .body.files as FileRow[];
+    expect(rows).toHaveLength(4);
+    expect(rows.every((file) => file.viewerViewedState === 'UNVIEWED')).toBe(
+      true,
+    );
+  });
+
   it('refuses a signed-out mark with 401', async () => {
     await api()
       .put(`${pulls()}/${number}/viewed-files`)
@@ -196,6 +205,7 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
 
   it('refuses a mark once the head branch is deleted with 422', async () => {
     await push(':feature');
+    expect(await files()).toEqual([]);
     await mark({ path: 'keep.txt' }).expect(422);
   });
 });

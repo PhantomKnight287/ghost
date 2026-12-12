@@ -636,7 +636,7 @@ export class PullRequestsService {
       from: git.mergeBase,
       to: git.headSha,
       files: files.map((file) => {
-        const current = blobs.get(file.path) ?? '';
+        const current = blobs.get(file.path)!;
         return {
           ...file,
           blobs: current,
