@@ -286,7 +286,6 @@ export class PullRequestMutationsService {
     return { clientMutationId: input.clientMutationId, thread };
   }
 
-  /** A mutation that names one pull request, runs `run` on it, and answers with it as it then stands. */
   markFileAsViewed(
     input: M.MarkFileAsViewedInput,
     viewer: GithubViewer | null,
@@ -325,6 +324,7 @@ export class PullRequestMutationsService {
     };
   }
 
+  /** A mutation that names one pull request, runs `run` on it, and answers with it as it then stands. */
   private async change(
     mutation: string,
     input: { pullRequestId: string; clientMutationId?: string | null },
