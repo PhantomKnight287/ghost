@@ -11,7 +11,7 @@ interface Actor {
 
 input AddAssigneesToAssignableInput {
   assignableId: ID!
-  assigneeIds: [ID!]!
+  assigneeIds: [ID!]
   clientMutationId: String
 }
 
@@ -33,7 +33,7 @@ type AddCommentPayload {
 
 input AddLabelsToLabelableInput {
   clientMutationId: String
-  labelIds: [ID!]!
+  labelIds: [ID!]
   labelableId: ID!
 }
 

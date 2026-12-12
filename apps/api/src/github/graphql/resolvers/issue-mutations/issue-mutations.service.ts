@@ -230,7 +230,7 @@ export class IssueMutationsService {
     const current = (
       await this.subject(repository, ref, signedIn)
     ).labelDtos.map((label) => label.name);
-    const added = await this.labelNames(repository, input.labelIds);
+    const added = await this.labelNames(repository, input.labelIds ?? []);
     await this.write('AddLabelsToLabelable', signedIn.userId, loaders, () =>
       this.issues.setIssueLabels({
         ...ref,
@@ -289,7 +289,7 @@ export class IssueMutationsService {
     requireWriteScope(signedIn, 'addAssigneesToAssignable', repository);
     const current = (await this.subject(repository, ref, signedIn))
       .assigneeLogins;
-    const added = await this.usernames(input.assigneeIds);
+    const added = await this.usernames(input.assigneeIds ?? []);
     await this.write('AddAssigneesToAssignable', signedIn.userId, loaders, () =>
       this.issues.setIssueAssignees({
         ...ref,

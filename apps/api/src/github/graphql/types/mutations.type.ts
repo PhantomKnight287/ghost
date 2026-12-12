@@ -142,8 +142,24 @@ export class AddCommentInput {
   clientMutationId?: string | null;
 }
 
+// GitHub made the id lists optional on the Add inputs once it added `labels` and `assignees`, which Ghost does not take; the Remove inputs still require them.
 @InputType('AddLabelsToLabelableInput')
 export class AddLabelsToLabelableInput {
+  @Allow()
+  @Field(() => ID)
+  labelableId: string;
+
+  @Allow()
+  @Field(() => [ID], { nullable: true })
+  labelIds?: string[] | null;
+
+  @Allow()
+  @Field(() => String, { nullable: true })
+  clientMutationId?: string | null;
+}
+
+@InputType('RemoveLabelsFromLabelableInput')
+export class RemoveLabelsFromLabelableInput {
   @Allow()
   @Field(() => ID)
   labelableId: string;
@@ -157,11 +173,23 @@ export class AddLabelsToLabelableInput {
   clientMutationId?: string | null;
 }
 
-@InputType('RemoveLabelsFromLabelableInput')
-export class RemoveLabelsFromLabelableInput extends AddLabelsToLabelableInput {}
-
 @InputType('AddAssigneesToAssignableInput')
 export class AddAssigneesToAssignableInput {
+  @Allow()
+  @Field(() => ID)
+  assignableId: string;
+
+  @Allow()
+  @Field(() => [ID], { nullable: true })
+  assigneeIds?: string[] | null;
+
+  @Allow()
+  @Field(() => String, { nullable: true })
+  clientMutationId?: string | null;
+}
+
+@InputType('RemoveAssigneesFromAssignableInput')
+export class RemoveAssigneesFromAssignableInput {
   @Allow()
   @Field(() => ID)
   assignableId: string;
@@ -174,9 +202,6 @@ export class AddAssigneesToAssignableInput {
   @Field(() => String, { nullable: true })
   clientMutationId?: string | null;
 }
-
-@InputType('RemoveAssigneesFromAssignableInput')
-export class RemoveAssigneesFromAssignableInput extends AddAssigneesToAssignableInput {}
 
 @ObjectType('IssueCommentEdge')
 export class IssueCommentEdge {
