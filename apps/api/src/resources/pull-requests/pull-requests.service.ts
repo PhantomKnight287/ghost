@@ -1548,10 +1548,11 @@ export class PullRequestsService {
         pullRequest.headRepositoryId,
       );
     } catch (error) {
-      // A head branch deleted under an open request reads as a deleted head repository does, rather than hiding the request behind a 404.
+      // A head or base branch deleted under an open request reads as a deleted head repository does, rather than hiding the request behind a 404; the push that deleted it closes the request.
       if (
         error instanceof BranchNotFoundError &&
-        error.branch === pullRequest.headRef
+        (error.branch === pullRequest.headRef ||
+          error.branch === pullRequest.baseRef)
       )
         return this.openDeleted(pullRequest, base);
       throw error;

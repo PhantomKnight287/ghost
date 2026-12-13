@@ -368,4 +368,73 @@ describe.skipIf(!hasBackends)('pull requests merged by a push', () => {
       expect(await repair(id, true)).toEqual({ outcome: 'base-gone' });
     });
   });
+
+  describe('deleting a branch a request compares', () => {
+    const events = async (number: number) =>
+      (
+        await api()
+          .get(`/api/repositories/${owner}/${repo}/issues/${number}/timeline`)
+          .expect(200)
+      ).body.timeline
+        .filter((item: { kind: string }) => item.kind === 'event')
+        .map((item: { event: { type: string; commitSha: string | null } }) => ({
+          type: item.event.type,
+          commitSha: item.event.commitSha,
+        }));
+
+    it('closes a request whose head branch is deleted, and lets it reopen once restored', async () => {
+      const head = await branch('dropped');
+      const number = await open('dropped');
+      await push(':dropped');
+
+      expect((await settled(number, 'closed')).state).toBe('closed');
+      expect(await events(number)).toContainEqual({
+        type: 'head_ref_deleted',
+        commitSha: head,
+      });
+      expect(await changed(number)).toEqual(['dropped.txt']);
+
+      await push('dropped');
+      await api()
+        .patch(`/api/v3/repos/${owner}/${repo}/pulls/${number}`)
+        .set('authorization', `token ${user.key}`)
+        .send({ state: 'open' })
+        .expect(200);
+      expect((await pull(number)).state).toBe('open');
+    });
+
+    it('closes a request whose base branch is deleted', async () => {
+      git('checkout', '-q', '-B', 'release', 'main');
+      await push('release');
+      git('checkout', '-q', '-B', 'onto-release', 'release');
+      commit('onto-release.txt', 'onto release');
+      await push('onto-release');
+      git('checkout', '-q', 'main');
+      const number = (
+        await api()
+          .post(pulls())
+          .set('cookie', user.cookie)
+          .send({ title: 'release', base: 'release', head: 'onto-release' })
+          .expect(201)
+      ).body.number as number;
+      await push(':release');
+
+      expect((await settled(number, 'closed')).state).toBe('closed');
+      expect(await changed(number)).toEqual(['onto-release.txt']);
+    });
+
+    it('records a head deleted in the push that merged it as the merge', async () => {
+      await branch('landed');
+      const number = await open('landed');
+      git('merge', '-q', '--no-ff', '-m', 'merge landed', 'landed');
+      const mergeCommit = git('rev-parse', 'HEAD');
+      await push('main', ':landed');
+
+      expect(await settled(number, 'merged')).toMatchObject({
+        state: 'merged',
+        mergeCommitSha: mergeCommit,
+      });
+      expect(await changed(number)).toEqual(['landed.txt']);
+    });
+  });
 });

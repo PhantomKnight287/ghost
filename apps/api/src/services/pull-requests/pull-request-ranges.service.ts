@@ -4,6 +4,7 @@ import { and, desc, eq } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import { landingCommit } from '../../lib/git/merge/landing-commit.js';
+import type { Closing } from '../../lib/pull-requests/close-pull-request.js';
 import { pullHeadRef } from '../../lib/git/refs/pull-refs.js';
 import { resolveCommit, toBranchRef } from '../../lib/git/tree/resolve-ref.js';
 import { RepositoryMaterializerService } from '../git/materializer/repository-materializer.service.js';
@@ -30,13 +31,16 @@ export class PullRequestRangesService {
     );
   }
 
-  /** What closing the request records: the range it closed on, or, when its base already holds its head through a merge commit, the merge it really is, as a push whose merge is still being recorded leaves it. Null when either branch is gone, or the base took the head by a fast-forward whose earlier base is not known here; the request then keeps no range and is read as before. */
-  async atClose(pullRequest: {
-    baseRepositoryId: string;
-    baseRef: string;
-    headRepositoryId: string | null;
-    headRef: string;
-  }) {
+  /** What closing the request records: the range it closed on, or, when its base already holds its head through a merge commit, the merge it really is, as a push whose merge is still being recorded leaves it. `tips` stands in for a branch a push just deleted. Null when either branch is gone, or the base took the head by a fast-forward whose earlier base is not known here; the request then keeps no range and is read as before. */
+  async atClose(
+    pullRequest: {
+      baseRepositoryId: string;
+      baseRef: string;
+      headRepositoryId: string | null;
+      headRef: string;
+    },
+    tips: { baseSha?: string; headSha?: string } = {},
+  ): Promise<Closing | null> {
     const [repository] = await this.db
       .select()
       .from(schema.repository)
@@ -44,8 +48,9 @@ export class PullRequestRangesService {
     if (!repository) return null;
     const gitDir = await this.materializer.open(repository);
     const [baseTip, headSha] = await Promise.all([
-      resolveCommit(gitDir, toBranchRef(pullRequest.baseRef)),
-      this.branchTip(pullRequest.headRepositoryId, pullRequest.headRef),
+      tips.baseSha ?? resolveCommit(gitDir, toBranchRef(pullRequest.baseRef)),
+      tips.headSha ??
+        this.branchTip(pullRequest.headRepositoryId, pullRequest.headRef),
     ]);
     if (!baseTip || !headSha) return null;
 

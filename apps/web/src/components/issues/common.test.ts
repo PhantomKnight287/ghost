@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { IssueTimelineItem } from "@/types/issue";
-import { commitRunAt } from "./common";
+import { commitRunAt, eventDescription } from "./common";
 
 const event = (id: string, type: string, actorUsername = "ada") =>
   ({
@@ -33,5 +33,27 @@ describe("commitRunAt", () => {
 
   it("leaves nothing to render for a commit that continues the block before it", () => {
     expect(commitRunAt(items, 2)).toBeNull();
+  });
+});
+
+describe("eventDescription", () => {
+  const described = (type: string) =>
+    eventDescription(
+      {
+        type,
+        labelName: null,
+        assigneeUsername: null,
+        oldTitle: null,
+        newTitle: null,
+      },
+      "pull request",
+    );
+
+  it("says a push deleted the head branch", () => {
+    expect(described("head_ref_deleted")).toBe("deleted the head branch");
+  });
+
+  it("names the merge", () => {
+    expect(described("merged")).toBe("merged this pull request");
   });
 });

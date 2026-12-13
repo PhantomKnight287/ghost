@@ -29,6 +29,7 @@ import { publishEvent } from '../../lib/events/events.js';
 import { assertNotImporting } from '../../lib/imports/importing.js';
 import { canEditThread } from '../../lib/issues/can-edit-thread.js';
 import { closeIssue } from '../../lib/issues/close-issue.js';
+import { closePullRequest } from '../../lib/pull-requests/close-pull-request.js';
 import {
   CannotDeletePullRequestError,
   InvalidLabelNameError,
@@ -689,30 +690,13 @@ export class IssuesService {
       : [];
     // a request whose base already holds its head is merged, though the push that did it may still be being recorded
     const closing = request ? await this.ranges.atClose(request) : null;
-    const merged = closing?.state === 'merged' ? closing : null;
 
     const closed = await this.db.transaction(async (tx) => {
-      const row = await closeIssue(tx, {
-        issueId: issue.id,
-        actorId: params.requesterId,
-        ...(merged && { type: 'merged', commitSha: merged.mergeCommitSha }),
-      });
+      const target = { issueId: issue.id, actorId: params.requesterId };
+      const row = request
+        ? await closePullRequest(tx, { ...target, closing })
+        : await closeIssue(tx, target);
       if (!row) throw new IssueNotOpenError('closed');
-      if (row.isPullRequest) {
-        await tx
-          .update(schema.pullRequest)
-          .set({
-            state: 'closed',
-            ...closing,
-            ...(merged && { mergedAt: new Date() }),
-          })
-          .where(
-            and(
-              eq(schema.pullRequest.issueId, issue.id),
-              eq(schema.pullRequest.state, 'open'),
-            ),
-          );
-      }
       return row;
     });
     return this.expandIssue(closed, params.requesterId, base.viewerRole);

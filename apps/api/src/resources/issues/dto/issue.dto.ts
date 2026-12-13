@@ -259,7 +259,7 @@ export class IssueTimelineEventDTO {
     type: String,
     nullable: true,
     description:
-      'The commit that closed the issue, the merge commit of a `merged` event, the commit a `committed` event added, or the head a `head_force_pushed` event left.',
+      'The commit that closed the issue, the merge commit of a `merged` event, the commit a `committed` event added, the head a `head_force_pushed` event left, or the commit a `head_ref_deleted` branch pointed at.',
   })
   @IsString()
   @IsOptional()

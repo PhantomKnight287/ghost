@@ -7162,7 +7162,7 @@ export interface components {
             updatedAt: string;
         };
         /** @enum {string} */
-        IssueEventType: "opened" | "closed" | "reopened" | "renamed" | "edited" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "merged" | "ready_for_review" | "converted_to_draft" | "committed" | "head_force_pushed" | "review_requested" | "review_request_removed" | "rules_bypassed";
+        IssueEventType: "opened" | "closed" | "reopened" | "renamed" | "edited" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "merged" | "ready_for_review" | "converted_to_draft" | "committed" | "head_force_pushed" | "head_ref_deleted" | "review_requested" | "review_request_removed" | "rules_bypassed";
         IssueEventDetailsDTO: {
             violations: components["schemas"]["RuleViolationDTO"][];
         };
@@ -7176,7 +7176,7 @@ export interface components {
             assigneeUsername: string | null;
             oldTitle: string | null;
             newTitle: string | null;
-            /** @description The commit that closed the issue, the merge commit of a `merged` event, the commit a `committed` event added, or the head a `head_force_pushed` event left. */
+            /** @description The commit that closed the issue, the merge commit of a `merged` event, the commit a `committed` event added, the head a `head_force_pushed` event left, or the commit a `head_ref_deleted` branch pointed at. */
             commitSha: string | null;
             /** @description The head a `head_force_pushed` event replaced. */
             beforeSha: string | null;
