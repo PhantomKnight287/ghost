@@ -1,6 +1,6 @@
 "use client";
 
-import { ListTreeIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, ListTreeIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
 import {
@@ -24,7 +24,7 @@ import {
 } from "@/components/pull-requests/actions";
 import { CheckAnnotation } from "@/components/pull-requests/check-annotation";
 import { DiffView } from "@/components/pull-requests/diff-view";
-import { ReviewThread } from "@/components/pull-requests/review";
+import { InlineReviewThread } from "@/components/pull-requests/review";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -46,6 +46,8 @@ import { FileTree } from "./file-tree";
 import { type DiffStyle, ReviewBar } from "./review-bar";
 import {
   createViewedQueue,
+  isFilterShortcut,
+  isTypingTarget,
   nextViewedState,
   readDiffStyle,
   topmostFile,
@@ -71,6 +73,7 @@ export function ReviewDiff({
   files,
   reviews,
   pending,
+  outdatedThreads,
   canReview,
   isAuthor,
   blobUrl,
@@ -90,8 +93,10 @@ export function ReviewDiff({
   files: PullRequestFile[];
   /** Shown in each file's header, keyed by path. */
   headers: Record<string, ReactNode>;
-  /** Submitted reviews. Threads on another head are outdated and stay in the conversation. */
+  /** Submitted reviews. Their outdated threads stay in the conversation. */
   reviews: PullRequestReview[];
+  /** Ids of the threads a later push has outdated, whose lines this diff no longer shows. */
+  outdatedThreads: string[];
   /** The viewer's unsubmitted review. */
   pending: PullRequestReview | null;
   /** Signed in, and the request is still open. */
@@ -103,11 +108,31 @@ export function ReviewDiff({
   const [summary, setSummary] = useState("");
   const [verdict, setVerdict] = useState<Verdict>("commented");
   const { viewed, toggleViewed } = useViewed(viewing, files);
+  // a file folds while viewed unless the reviewer opened or closed it by hand
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
   const { diffStyle, setDiffStyle } = useDiffStyle();
   const root = useRef<HTMLDivElement>(null);
   const { current, fileRef, select } = useCurrentFile(files, root);
   const phone = useMediaQuery("(max-width: 767px)");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const filter = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        !isFilterShortcut(event) ||
+        isTypingTarget(event.target as HTMLElement)
+      )
+        return;
+      event.preventDefault();
+      // On a phone the tree lives in the drawer, which focuses its filter as it opens.
+      if (phone) setDrawerOpen(true);
+      else filter.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [phone]);
   const signedIn = viewing.viewer !== null;
   const onToggleViewed = signedIn ? toggleViewed : undefined;
 
@@ -140,12 +165,13 @@ export function ReviewDiff({
       { path: annotation.path, side: "additions", line: annotation.endLine },
       <CheckAnnotation annotation={annotation} run={run} />,
     );
+  const outdated = new Set(outdatedThreads);
   for (const review of [...reviews, ...(pending ? [pending] : [])]) {
     for (const thread of review.comments) {
-      if (thread.commitSha !== to) continue;
+      if (outdated.has(thread.id)) continue;
       annotate(
         thread,
-        <ReviewThread
+        <InlineReviewThread
           {...viewing}
           thread={thread}
           canResolve={viewing.canModerate || isAuthor}
@@ -175,19 +201,41 @@ export function ReviewDiff({
 
   const collapsed: Record<string, boolean> = {};
   const headerActions: Record<string, ReactNode> = {};
-  if (signedIn)
-    for (const { path } of files) {
-      collapsed[path] = viewed[path] === "VIEWED";
-      headerActions[path] = (
-        <ViewedToggle
-          state={viewed[path]}
-          onToggle={() => toggleViewed(path)}
+  for (const { path } of files) {
+    collapsed[path] = folded[path] ?? viewed[path] === "VIEWED";
+    headerActions[path] = (
+      <span className="flex items-center gap-3">
+        {signedIn && (
+          <ViewedToggle
+            state={viewed[path]}
+            onToggle={() => {
+              // marking a file starts it folded again, unmarking opens it
+              setFolded((state) => {
+                const next = { ...state };
+                delete next[path];
+                return next;
+              });
+              toggleViewed(path);
+            }}
+          />
+        )}
+        <FoldToggle
+          path={path}
+          folded={collapsed[path]}
+          onToggle={() =>
+            setFolded((state) => ({ ...state, [path]: !collapsed[path] }))
+          }
         />
-      );
-    }
+      </span>
+    );
+  }
 
-  const tree = (onSelect: (path: string) => void) => (
+  const tree = (
+    onSelect: (path: string) => void,
+    filterRef?: RefObject<HTMLInputElement | null>,
+  ) => (
     <FileTree
+      filterRef={filterRef}
       files={files}
       viewed={viewed}
       current={current}
@@ -230,15 +278,18 @@ export function ReviewDiff({
               onSummary={setSummary}
               verdict={verdict}
               onVerdict={setVerdict}
+              onDone={() => setReviewOpen(false)}
             />
           ) : null
         }
+        reviewOpen={reviewOpen}
+        onReviewOpenChange={setReviewOpen}
         pendingCount={pendingCount}
       />
 
       <div className="flex items-start gap-4">
         <aside className="sticky top-[calc(var(--header-height)+var(--bar-height)+8px)] hidden max-h-[calc(100dvh-var(--header-height)-var(--bar-height)-16px)] w-72 shrink-0 overflow-y-auto md:block">
-          {tree(select)}
+          {tree(select, filter)}
         </aside>
         <SideDrawer
           label="Changed files"
@@ -378,6 +429,30 @@ function useCurrentFile(
   return { current, fileRef, select };
 }
 
+function FoldToggle({
+  path,
+  folded,
+  onToggle,
+}: {
+  path: string;
+  folded: boolean;
+  onToggle: () => void;
+}) {
+  const Icon = folded ? ChevronRight : ChevronDown;
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-expanded={!folded}
+      aria-label={`${folded ? "Expand" : "Collapse"} ${path}`}
+      onClick={onToggle}
+    >
+      <Icon />
+    </Button>
+  );
+}
+
 function ViewedToggle({
   state,
   onToggle,
@@ -452,70 +527,72 @@ function LineCommentForm({
   }
 
   return (
-    <form
-      className="flex flex-col gap-2 bg-background p-3 font-sans"
-      onSubmit={(event) => {
-        event.preventDefault();
-        add.execute({ username, repo, number, comment });
-      }}
-    >
-      {target.startLine && (
-        <p className="text-xs text-muted-foreground">
-          Commenting on lines {first}–{target.line}
-        </p>
-      )}
-      <MarkdownEditor
-        value={body}
-        onChange={setBody}
-        repository={{ username, repo }}
-        rows={3}
-        placeholder="Leave a comment"
-        autoFocus
-        disabled={busy}
-      />
-      <div className="flex flex-wrap justify-end gap-2">
-        {suggestable && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="mr-auto"
-            disabled={busy}
-            onClick={suggest}
-          >
-            Suggest a change
-          </Button>
+    <div className="px-3 py-2 font-sans">
+      <form
+        className="flex flex-col gap-2 rounded-lg border border-l-[3px] border-l-primary/70 bg-card p-3 shadow-md"
+        onSubmit={(event) => {
+          event.preventDefault();
+          add.execute({ username, repo, number, comment });
+        }}
+      >
+        {target.startLine && (
+          <p className="text-xs text-muted-foreground">
+            Commenting on lines {first}–{target.line}
+          </p>
         )}
-        <Button type="button" variant="ghost" size="sm" onClick={onDone}>
-          Cancel
-        </Button>
-        {!hasPending && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy || !body.trim()}
-            // a button outside submit skips the form's validation, which holds back text with uploads still in it
-            onClick={(event) =>
-              event.currentTarget.form?.reportValidity() &&
-              single.execute({
-                username,
-                repo,
-                number,
-                state: "commented",
-                comments: [comment],
-              })
-            }
-          >
-            Add single comment
+        <MarkdownEditor
+          value={body}
+          onChange={setBody}
+          repository={{ username, repo }}
+          rows={3}
+          placeholder="Leave a comment"
+          autoFocus
+          disabled={busy}
+        />
+        <div className="flex flex-wrap justify-end gap-2">
+          {suggestable && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="mr-auto"
+              disabled={busy}
+              onClick={suggest}
+            >
+              Suggest a change
+            </Button>
+          )}
+          <Button type="button" variant="ghost" size="sm" onClick={onDone}>
+            Cancel
           </Button>
-        )}
-        <Button type="submit" size="sm" disabled={busy || !body.trim()}>
-          {busy && <Spinner />}
-          {hasPending ? "Add review comment" : "Start a review"}
-        </Button>
-      </div>
-    </form>
+          {!hasPending && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy || !body.trim()}
+              // a button outside submit skips the form's validation, which holds back text with uploads still in it
+              onClick={(event) =>
+                event.currentTarget.form?.reportValidity() &&
+                single.execute({
+                  username,
+                  repo,
+                  number,
+                  state: "commented",
+                  comments: [comment],
+                })
+              }
+            >
+              Add single comment
+            </Button>
+          )}
+          <Button type="submit" size="sm" disabled={busy || !body.trim()}>
+            {busy && <Spinner />}
+            {hasPending ? "Add review comment" : "Start a review"}
+          </Button>
+        </div>
+      </form>
+    </div>
   );
 }
 
@@ -529,7 +606,10 @@ function SubmitReviewForm({
   onSummary,
   verdict,
   onVerdict,
+  onDone,
 }: Viewing & {
+  /** Called once the review is submitted or discarded, to close the popover. */
+  onDone: () => void;
   pendingCount: number;
   isAuthor: boolean;
   summary: string;
@@ -543,6 +623,7 @@ function SubmitReviewForm({
     onSuccess: () => {
       onSummary("");
       onVerdict("commented");
+      onDone();
       toast.success("Review submitted.");
       router.refresh();
     },
@@ -551,7 +632,10 @@ function SubmitReviewForm({
   });
 
   const discard = useAction(discardPendingReview, {
-    onSuccess: () => router.refresh(),
+    onSuccess: () => {
+      onDone();
+      router.refresh();
+    },
     onError: ({ error }) =>
       toast.error(error.serverError ?? "Could not discard this review."),
   });

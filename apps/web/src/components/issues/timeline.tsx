@@ -19,7 +19,7 @@ export function Timeline({
   canResolve,
   items,
   noun,
-  headSha,
+  outdatedThreads = [],
 }: {
   username: string;
   repo: string;
@@ -31,9 +31,10 @@ export function Timeline({
   canResolve?: boolean;
   items: IssueTimelineItem[];
   noun: "issue" | "pull request";
-  /** The request's current head, which line comments on another commit are outdated against. */
-  headSha?: string;
+  /** Ids of the review threads a later push has outdated. */
+  outdatedThreads?: string[];
 }) {
+  const outdated = new Set(outdatedThreads);
   return items.map((item, index) => {
     if (item.kind === "review") {
       return (
@@ -46,7 +47,7 @@ export function Timeline({
           canModerate={canModerate}
           canResolve={canResolve}
           review={item}
-          headSha={headSha ?? item.commitSha}
+          outdated={outdated}
         />
       );
     }

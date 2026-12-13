@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   createViewedQueue,
+  isFilterShortcut,
+  isTypingTarget,
   nextViewedState,
   readDiffStyle,
   topmostFile,
@@ -108,6 +110,43 @@ describe("createViewedQueue", () => {
   });
 });
 
+describe("isFilterShortcut", () => {
+  const key = (key: string, modifier?: "metaKey" | "ctrlKey" | "altKey") => ({
+    key,
+    metaKey: modifier === "metaKey",
+    ctrlKey: modifier === "ctrlKey",
+    altKey: modifier === "altKey",
+  });
+
+  test("is T on its own, either case", () => {
+    expect(isFilterShortcut(key("t"))).toBe(true);
+    expect(isFilterShortcut(key("T"))).toBe(true);
+  });
+
+  test("leaves other keys and browser shortcuts alone", () => {
+    expect(isFilterShortcut(key("y"))).toBe(false);
+    expect(isFilterShortcut(key("t", "metaKey"))).toBe(false);
+    expect(isFilterShortcut(key("t", "ctrlKey"))).toBe(false);
+    expect(isFilterShortcut(key("t", "altKey"))).toBe(false);
+  });
+});
+
+describe("isTypingTarget", () => {
+  test("is typing in a field or an editable element", () => {
+    expect(isTypingTarget({ tagName: "INPUT" })).toBe(true);
+    expect(isTypingTarget({ tagName: "TEXTAREA" })).toBe(true);
+    expect(isTypingTarget({ tagName: "SELECT" })).toBe(true);
+    expect(isTypingTarget({ tagName: "DIV", isContentEditable: true })).toBe(
+      true,
+    );
+  });
+
+  test("is not typing anywhere else", () => {
+    expect(isTypingTarget({ tagName: "BUTTON" })).toBe(false);
+    expect(isTypingTarget(null)).toBe(false);
+  });
+});
+
 describe("readDiffStyle", () => {
   test("is unified only when stored as such", () => {
     expect(readDiffStyle("unified")).toBe("unified");
@@ -127,7 +166,9 @@ describe("topmostFile", () => {
   const topOf = (element: { top: number }) => element.top;
 
   test("keeps the current file while none is in the band", () => {
-    expect(topmostFile(new Set<{ top: number }>(), elements, topOf)).toBeUndefined();
+    expect(
+      topmostFile(new Set<{ top: number }>(), elements, topOf),
+    ).toBeUndefined();
   });
 
   test("picks the file highest on the page", () => {

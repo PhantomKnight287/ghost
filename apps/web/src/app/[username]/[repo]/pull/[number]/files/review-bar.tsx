@@ -36,6 +36,8 @@ export function ReviewBar({
   onDiffStyle,
   ignoreWhitespace,
   review,
+  reviewOpen,
+  onReviewOpenChange,
   pendingCount,
 }: {
   /** Null when signed out, which has no viewed state to count. */
@@ -46,6 +48,9 @@ export function ReviewBar({
   ignoreWhitespace: boolean;
   /** The form that submits a review; null when the viewer cannot review. */
   review: ReactNode | null;
+  /** Whether the review popover is open; held by the owner of the form, which closes it once the review is sent. */
+  reviewOpen?: boolean;
+  onReviewOpenChange?: (open: boolean) => void;
   pendingCount: number;
 }) {
   // both are null outside the app router, as when rendered on its own
@@ -117,7 +122,7 @@ export function ReviewBar({
         </div>
 
         {review !== null && (
-          <Popover>
+          <Popover open={reviewOpen} onOpenChange={onReviewOpenChange}>
             <PopoverTrigger asChild>
               <Button size="sm">
                 Review changes{pendingCount > 0 && ` (${pendingCount})`}

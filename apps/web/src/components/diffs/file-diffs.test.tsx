@@ -13,7 +13,9 @@ mock.module("@pierre/diffs/react", () => ({
   },
 }));
 
-const { FileDiff, FileDiffs, patchRequestUrl } = await import("./file-diffs");
+const { FileDiff, FileDiffs, isMultiLine, patchRequestUrl } = await import(
+  "./file-diffs"
+);
 
 const before = "a".repeat(40);
 const after = "b".repeat(40);
@@ -43,6 +45,32 @@ describe("FileDiffs", () => {
     expect(render({ from: before, to: null })).toContain(
       "Subproject commit aaaaaaa removed",
     );
+  });
+});
+
+describe("isMultiLine", () => {
+  test("is a range over more than one line", () => {
+    expect(isMultiLine({ start: 3, end: 5, side: "additions" })).toBe(true);
+    expect(
+      isMultiLine({
+        start: 3,
+        end: 3,
+        side: "deletions",
+        endSide: "additions",
+      }),
+    ).toBe(true);
+  });
+
+  test("is not a single clicked line", () => {
+    expect(isMultiLine({ start: 3, end: 3, side: "additions" })).toBe(false);
+    expect(
+      isMultiLine({
+        start: 3,
+        end: 3,
+        side: "additions",
+        endSide: "additions",
+      }),
+    ).toBe(false);
   });
 });
 

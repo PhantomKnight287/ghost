@@ -29,6 +29,16 @@ import {
 } from "@/components/pull-requests/actions";
 import { MarkdownEditor } from "@/components/markdown-editor/markdown-editor";
 import { Markdown } from "@/components/markdown";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -200,6 +210,7 @@ export function CommentItem({
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   // Only the author edits a comment; a moderator may only take it down.
   const canEdit = viewer === authorUsername;
@@ -227,7 +238,10 @@ export function CommentItem({
   });
 
   const remove = useAction(actions.remove ?? deleteIssueComment, {
-    onSuccess: () => router.refresh(),
+    onSuccess: () => {
+      setConfirmingDelete(false);
+      router.refresh();
+    },
     onError: ({ error }) =>
       toast.error(error.serverError ?? "Could not delete this comment."),
   });
@@ -286,9 +300,7 @@ export function CommentItem({
               {canDelete && actions.remove && (
                 <DropdownMenuItem
                   variant="destructive"
-                  onSelect={() =>
-                    remove.execute({ username, repo, number, commentId })
-                  }
+                  onSelect={() => setConfirmingDelete(true)}
                 >
                   <Trash2 />
                   Delete
@@ -297,6 +309,33 @@ export function CommentItem({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        <AlertDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete this comment?</AlertDialogTitle>
+              <AlertDialogDescription>
+                It is removed for everyone and cannot be brought back.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={remove.isExecuting}>
+                Cancel
+              </AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={remove.isExecuting}
+                onClick={(event) => {
+                  // stays open until the delete lands, so a failure is not mistaken for success
+                  event.preventDefault();
+                  remove.execute({ username, repo, number, commentId });
+                }}
+              >
+                {remove.isExecuting && <Spinner />}
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
 
       <div className="px-4 py-3">

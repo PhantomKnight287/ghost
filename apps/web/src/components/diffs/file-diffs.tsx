@@ -28,6 +28,11 @@ const NO_ANNOTATIONS: NonNullable<LazyFileDiffProps["annotations"]> = [];
 /** `moved` when the pull request no longer has the range the page listed its files at. */
 type PatchFailure = "moved" | "error";
 
+/** More than one line, which a plain click on a line number never is. */
+export const isMultiLine = (range: SelectedLineRange) =>
+  range.start !== range.end ||
+  (range.endSide !== undefined && range.endSide !== range.side);
+
 export function patchRequestUrl(
   patchUrl: string,
   path: string,
@@ -119,6 +124,11 @@ function LazyFileDiff({
           enableGutterUtility: true,
           onGutterUtilityClick: (range: SelectedLineRange) =>
             onLineComment(file.path, range),
+          // dragging across line numbers, or a click and a shift-click, picks lines to comment on together
+          enableLineSelection: true,
+          onLineSelectionEnd: (range: SelectedLineRange | null) => {
+            if (range && isMultiLine(range)) onLineComment(file.path, range);
+          },
         }),
       }) as const,
     [diffStyle, collapsed, onLineComment, file.path],

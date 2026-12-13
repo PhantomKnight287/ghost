@@ -591,7 +591,8 @@ export class ReviewsService {
       base,
       headRepositoryId,
     );
-    if (comment.commitSha !== git.headSha) throw new SuggestionOutdatedError();
+    if ((await this.pullRequests.outdatedOf(git, [comment])).size > 0)
+      throw new SuggestionOutdatedError();
 
     const blob = await readBlob({
       gitDir: git.headDirectory,

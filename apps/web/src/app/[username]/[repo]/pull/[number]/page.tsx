@@ -37,25 +37,34 @@ export default async function PullRequestPage({
   ]);
 
   const path = { username, repo, number: Number(number) };
-  const [pull, timeline, requested, requirements] = await Promise.all([
-    client.GET("/api/repositories/{username}/{repo}/pulls/{number}", {
-      params: { path },
-    }),
-    client.GET("/api/repositories/{username}/{repo}/issues/{number}/timeline", {
-      params: { path },
-    }),
-    client.GET(
-      "/api/repositories/{username}/{repo}/pulls/{number}/requested-reviewers",
-      { params: { path } },
-    ),
-    // Only someone who can merge sees the requirements; a closed request answers with an error and shows none.
-    session && atLeast(role, "write")
-      ? client.GET(
-          "/api/repositories/{username}/{repo}/pulls/{number}/merge-requirements",
-          { params: { path } },
-        )
-      : null,
-  ]);
+  const [pull, timeline, requested, requirements, outdated] = await Promise.all(
+    [
+      client.GET("/api/repositories/{username}/{repo}/pulls/{number}", {
+        params: { path },
+      }),
+      client.GET(
+        "/api/repositories/{username}/{repo}/issues/{number}/timeline",
+        {
+          params: { path },
+        },
+      ),
+      client.GET(
+        "/api/repositories/{username}/{repo}/pulls/{number}/requested-reviewers",
+        { params: { path } },
+      ),
+      // Only someone who can merge sees the requirements; a closed request answers with an error and shows none.
+      session && atLeast(role, "write")
+        ? client.GET(
+            "/api/repositories/{username}/{repo}/pulls/{number}/merge-requirements",
+            { params: { path } },
+          )
+        : null,
+      client.GET(
+        "/api/repositories/{username}/{repo}/pulls/{number}/outdated-threads",
+        { params: { path } },
+      ),
+    ],
+  );
 
   notFoundIfHidden(pull.response);
   if (!pull.data) throw new Error(`Failed to load pull request #${number}`);
@@ -99,7 +108,7 @@ export default async function PullRequestPage({
             }
             items={timeline.data?.timeline ?? []}
             noun="pull request"
-            headSha={pull.data.headSha}
+            outdatedThreads={outdated.data?.ids}
           />
         </DiffsProvider>
 

@@ -405,14 +405,32 @@ describe.skipIf(!hasBackends)('review threads', () => {
       });
     });
 
-    // Last: moves the head, which outdates every thread.
-    it('marks a thread outdated once the head moves on', async () => {
-      await thread();
+    // Last: moves the head twice, first past another file and then past the commented one.
+    it('outdates a thread only once a push changes its file', async () => {
+      const id = await thread();
       const text = `thread ${counter}`;
+      const outdatedIds = async () =>
+        (
+          await api()
+            .get(pull(number, '/outdated-threads'))
+            .set('cookie', author.cookie)
+            .expect(200)
+        ).body.ids as string[];
       git('checkout', '-q', 'notes');
+
+      writeFileSync(path.join(work, 'other.txt'), 'elsewhere\n');
+      git('add', 'other.txt');
+      git('commit', '-q', '-m', 'touch another file');
+      await push('notes');
+      expect(await outdatedIds()).not.toContain(id);
+      expect(await threadNode(author, text)).toMatchObject({
+        isOutdated: false,
+      });
+
       writeFileSync(path.join(work, 'notes.txt'), 'one rewritten\ntwo\n');
       git('commit', '-q', '-am', 'rewrite line one');
       await push('notes');
+      expect(await outdatedIds()).toContain(id);
       expect(await threadNode(author, text)).toMatchObject({
         isOutdated: true,
       });

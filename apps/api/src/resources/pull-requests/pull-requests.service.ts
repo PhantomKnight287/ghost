@@ -10,8 +10,10 @@ import {
   type GetColumnData,
   getTableColumns,
   inArray,
+  isNotNull,
   isNull,
   ne,
+  or,
   type SQL,
   sql,
 } from 'drizzle-orm';
@@ -88,6 +90,10 @@ import {
   recordCommitEvents,
 } from '../../lib/pull-requests/commit-events.js';
 import { pendingReviewRequestFor } from '../../lib/pull-requests/review-requested.js';
+import {
+  outdatedThreads,
+  type ThreadAnchor,
+} from '../../lib/pull-requests/outdated-threads.js';
 import { pullHeadRef, pullMergeRef } from '../../lib/git/refs/pull-refs.js';
 import type { RefTransition } from '../../lib/git/wal/wal.types.js';
 import { UsersService } from '../../services/users/users.service.js';
@@ -645,6 +651,57 @@ export class PullRequestsService {
         };
       }),
     };
+  }
+
+  /** The request's threads, of those the requester can see, whose file has changed since they were left, so their lines no longer point at what was commented. */
+  async getOutdatedThreads(params: PullRequestRef) {
+    const git = await this.open(params);
+    const comment = schema.pullRequestReviewComment;
+    const threads = await this.db
+      .select({
+        id: comment.id,
+        path: comment.path,
+        commitSha: comment.commitSha,
+      })
+      .from(comment)
+      .innerJoin(
+        schema.pullRequestReview,
+        eq(schema.pullRequestReview.id, comment.reviewId),
+      )
+      .where(
+        and(
+          eq(comment.pullRequestId, git.pullRequest.id),
+          isNull(comment.inReplyToId),
+          or(
+            isNotNull(schema.pullRequestReview.submittedAt),
+            params.requesterId
+              ? eq(comment.authorId, params.requesterId)
+              : undefined,
+          ),
+        ),
+      );
+    return { ids: [...(await this.outdatedOf(git, threads))] };
+  }
+
+  /** Which of `threads` the head has moved past: one rule for the conversation, the diff, and whether a suggestion still applies. */
+  outdatedOf(
+    git: {
+      baseDirectory: string;
+      alternates: string[];
+      baseSha: string;
+      mergeBase: string | null;
+      headSha: string;
+    },
+    threads: ThreadAnchor[],
+  ) {
+    return outdatedThreads({
+      gitDir: git.baseDirectory,
+      alternates: git.alternates,
+      baseSha: git.baseSha,
+      mergeBase: git.mergeBase,
+      headSha: git.headSha,
+      threads,
+    });
   }
 
   async markFileViewed(

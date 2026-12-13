@@ -1,7 +1,10 @@
 import Link from "next/link";
 
 import { FileDiffs } from "@/components/diffs/file-diffs";
-import { ReviewThread, ThreadCard } from "@/components/pull-requests/review";
+import {
+  InlineReviewThread,
+  ThreadCard,
+} from "@/components/pull-requests/review";
 import { CommitChecks } from "@/components/repositories/commit-checks";
 import { CommitHeader } from "@/components/repositories/commit-header";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
@@ -28,7 +31,7 @@ export default async function PullRequestCommitPage({
     getViewerRole(username, repo),
   ]);
   const path = { username, repo, number: Number(number) };
-  const [pull, position, timeline, pending] = await Promise.all([
+  const [pull, position, timeline, pending, outdated] = await Promise.all([
     client.GET("/api/repositories/{username}/{repo}/pulls/{number}", {
       params: { path },
     }),
@@ -45,7 +48,12 @@ export default async function PullRequestCommitPage({
           { params: { path } },
         )
       : null,
+    client.GET(
+      "/api/repositories/{username}/{repo}/pulls/{number}/outdated-threads",
+      { params: { path } },
+    ),
   ]);
+  const outdatedIds = new Set(outdated.data?.ids);
 
   notFoundIfHidden(pull.response);
   notFoundIfHidden(position.response);
@@ -103,7 +111,7 @@ export default async function PullRequestCommitPage({
       side: thread.side,
       lineNumber: thread.line,
       metadata: (
-        <ReviewThread
+        <InlineReviewThread
           {...viewing}
           thread={thread}
           pending={isPending(thread.id)}
@@ -152,7 +160,7 @@ export default async function PullRequestCommitPage({
               key={thread.id}
               {...viewing}
               thread={thread}
-              headSha={pull.data.headSha}
+              outdated={outdatedIds.has(thread.id)}
               pending={isPending(thread.id)}
             />
           ))}

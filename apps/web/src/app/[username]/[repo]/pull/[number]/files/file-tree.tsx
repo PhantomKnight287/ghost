@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight, Folder, FolderOpen } from "lucide-react";
-import { useState } from "react";
+import { type Ref, useState } from "react";
 import { cn } from "cn";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -21,8 +21,12 @@ type TreeActions = {
 
 export function FileTree({
   files,
+  filterRef,
   ...actions
-}: TreeActions & { files: PullRequestFile[] }) {
+}: TreeActions & {
+  files: PullRequestFile[];
+  filterRef?: Ref<HTMLInputElement>;
+}) {
   const [filter, setFilter] = useState("");
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const nodes = buildFileTree(files, filter);
@@ -34,9 +38,11 @@ export function FileTree({
           Filter changed files
         </label>
         <Input
+          ref={filterRef}
           id="file-tree-filter"
           value={filter}
-          placeholder="Filter changed files"
+          aria-keyshortcuts="T"
+          placeholder="Filter changed files (T)"
           onChange={(event) => setFilter(event.target.value)}
         />
       </div>

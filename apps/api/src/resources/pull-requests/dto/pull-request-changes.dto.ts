@@ -139,6 +139,15 @@ export class GetPullRequestFilesResponseDTO {
   files: PullRequestChangedFileDTO[];
 }
 
+export class OutdatedThreadsResponseDTO {
+  @ApiProperty({
+    type: [String],
+    description:
+      'Ids of the review threads whose file has changed since the commit each was left on. A thread on a file the head has not touched since stays current, whatever commit it was left on.',
+  })
+  ids: string[];
+}
+
 export class MarkFileViewedRequestDTO {
   @ApiProperty({ description: 'Path of the file in the diff.' })
   @IsString()
@@ -179,14 +188,16 @@ export class GetPullRequestPatchQueryDTO {
   whitespace?: 'ignore';
 
   @ApiPropertyOptional({
-    description: 'The merge base the caller listed the files at. Answered with 409 once the pull request has moved on, so a patch never stands for another version of the file list.',
+    description:
+      'The merge base the caller listed the files at. Answered with 409 once the pull request has moved on, so a patch never stands for another version of the file list.',
   })
   @IsOptional()
   @Matches(/^[0-9a-f]{40,64}$/)
   from?: string;
 
   @ApiPropertyOptional({
-    description: 'The head the caller listed the files at, checked as `from` is.',
+    description:
+      'The head the caller listed the files at, checked as `from` is.',
   })
   @IsOptional()
   @Matches(/^[0-9a-f]{40,64}$/)

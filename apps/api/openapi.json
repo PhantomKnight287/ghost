@@ -6922,6 +6922,72 @@
         ]
       }
     },
+    "/api/repositories/{username}/{repo}/pulls/{number}/outdated-threads": {
+      "get": {
+        "operationId": "PullRequestsController_getOutdatedThreads",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutdatedThreadsResponseDTO"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "The review threads a later push has outdated",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
     "/api/repositories/{username}/{repo}/pulls/{number}/viewed-files": {
       "put": {
         "operationId": "PullRequestsController_markFileViewed",
@@ -29570,6 +29636,21 @@
           "from",
           "to",
           "files"
+        ]
+      },
+      "OutdatedThreadsResponseDTO": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "description": "Ids of the review threads whose file has changed since the commit each was left on. A thread on a file the head has not touched since stays current, whatever commit it was left on.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ids"
         ]
       },
       "MarkFileViewedRequestDTO": {

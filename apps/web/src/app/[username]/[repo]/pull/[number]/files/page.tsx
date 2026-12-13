@@ -26,7 +26,7 @@ export default async function PullRequestFilesPage({
     getViewerRole(username, repo),
   ]);
   const path = { username, repo, number: Number(number) };
-  const [summary, pull, timeline, pending] = await Promise.all([
+  const [summary, pull, timeline, pending, outdated] = await Promise.all([
     client.GET("/api/repositories/{username}/{repo}/pulls/{number}/files", {
       params: { path },
     }),
@@ -42,6 +42,10 @@ export default async function PullRequestFilesPage({
           { params: { path } },
         )
       : null,
+    client.GET(
+      "/api/repositories/{username}/{repo}/pulls/{number}/outdated-threads",
+      { params: { path } },
+    ),
   ]);
 
   notFoundIfHidden(summary.response);
@@ -123,6 +127,7 @@ export default async function PullRequestFilesPage({
         (item): item is PullRequestReview => item.kind === "review",
       )}
       pending={pending?.data?.review ?? null}
+      outdatedThreads={outdated.data?.ids ?? []}
       checkAnnotations={checkAnnotations}
       canReview={viewer !== null && pull.data.state === "open"}
       isAuthor={viewer === pull.data.authorUsername}

@@ -1704,6 +1704,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repositories/{username}/{repo}/pulls/{number}/outdated-threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The review threads a later push has outdated */
+        get: operations["PullRequestsController_getOutdatedThreads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repositories/{username}/{repo}/pulls/{number}/viewed-files": {
         parameters: {
             query?: never;
@@ -6756,6 +6773,10 @@ export interface components {
             /** @description Head tip the diff is taken to. */
             to: string;
             files: components["schemas"]["PullRequestChangedFileDTO"][];
+        };
+        OutdatedThreadsResponseDTO: {
+            /** @description Ids of the review threads whose file has changed since the commit each was left on. A thread on a file the head has not touched since stays current, whatever commit it was left on. */
+            ids: string[];
         };
         MarkFileViewedRequestDTO: {
             /** @description Path of the file in the diff. */
@@ -13792,6 +13813,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GetPullRequestFilesResponseDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    PullRequestsController_getOutdatedThreads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutdatedThreadsResponseDTO"];
                 };
             };
             404: {

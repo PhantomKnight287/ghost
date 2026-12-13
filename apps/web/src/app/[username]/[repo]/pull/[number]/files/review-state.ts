@@ -45,6 +45,25 @@ export function createViewedQueue(confirmed: Map<string, FileViewedState>) {
   };
 }
 
+/** Whether a key pressed on `target` is typing, which a page shortcut must leave alone. */
+export const isTypingTarget = (
+  target: { tagName?: string; isContentEditable?: boolean } | null,
+) =>
+  Boolean(target?.isContentEditable) ||
+  ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "");
+
+/** `T` on its own, as GitHub binds it: jump to the file filter. */
+export const isFilterShortcut = (event: {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+}) =>
+  event.key.toLowerCase() === "t" &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.altKey;
+
 export const readDiffStyle = (stored: string | null): DiffStyle =>
   stored === "unified" ? "unified" : "split";
 

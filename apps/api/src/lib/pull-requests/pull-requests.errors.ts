@@ -236,6 +236,8 @@ export class PullRequestMovedError extends DomainError {
   status: number = HttpStatus.CONFLICT;
 
   constructor() {
-    super('This pull request has changed since its files were listed; list them again');
+    super(
+      'This pull request has changed since its files were listed; list them again',
+    );
   }
 }
