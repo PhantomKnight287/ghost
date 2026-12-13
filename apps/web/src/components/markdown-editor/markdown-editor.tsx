@@ -19,7 +19,7 @@ import {
   Paperclip,
   Quote,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Markdown } from "@/components/markdown";
@@ -111,6 +111,13 @@ export function MarkdownEditor({
   const [highlighted, setHighlighted] = useState(0);
   const [uploads, setUploads] = useState(0);
   const [dragging, setDragging] = useState(false);
+
+  // Focused a frame after mount rather than with the autofocus attribute: an editor portalled into a diff's annotation slot is not in the document yet when it mounts.
+  useEffect(() => {
+    if (!autoFocus) return;
+    const frame = requestAnimationFrame(() => textarea.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [autoFocus]);
 
   const [typed] = useDebouncedValue(
     mention ? `${mention.trigger}${mention.query}` : "",
@@ -368,7 +375,6 @@ export function MarkdownEditor({
           maxLength={maxLength}
           placeholder={placeholder}
           disabled={disabled}
-          autoFocus={autoFocus}
           aria-invalid={invalid}
           aria-required={required}
           aria-describedby={describedBy}

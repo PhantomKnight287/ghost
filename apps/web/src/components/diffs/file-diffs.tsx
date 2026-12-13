@@ -23,6 +23,8 @@ import type { LazyFileDiffProps, LazyFileDiffsProps } from "@/types/diffs";
 
 const diffTheme = { light: "pierre-light", dark: "pierre-dark" } as const;
 
+const NO_ANNOTATIONS: NonNullable<LazyFileDiffProps["annotations"]> = [];
+
 /** `moved` when the pull request no longer has the range the page listed its files at. */
 type PatchFailure = "moved" | "error";
 
@@ -206,7 +208,8 @@ export function FileDiff({
     <PatchDiff
       patch={patch}
       options={options}
-      lineAnnotations={annotations}
+      // the diff keeps its last annotations when handed none, so a file whose last one went away gets an empty list
+      lineAnnotations={annotations ?? NO_ANNOTATIONS}
       renderAnnotation={(annotation) => annotation.metadata}
       renderHeaderMetadata={() => (
         <>

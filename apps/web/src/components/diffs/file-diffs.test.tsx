@@ -115,6 +115,12 @@ describe("FileDiff", () => {
     expect(props.renderAnnotation({ metadata: "note" })).toBe("note");
   });
 
+  test("hands the diff an empty list once a file has no annotations, so the last one is cleared", () => {
+    show({ patch: "diff --git a/a b/a" });
+
+    expect(diffProps.at(-1)?.lineAnnotations).toEqual([]);
+  });
+
   test("shows a skeleton until the patch arrives", () => {
     const html = show({ header: <i>head</i> });
 
