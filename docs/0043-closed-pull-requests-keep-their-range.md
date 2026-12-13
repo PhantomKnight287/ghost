@@ -23,5 +23,5 @@ A closed request used to be diffed against the live tips of its branches. Once i
 - A request merged by a push reads the same as one Ghost merged: state `merged`, a merge commit, and the diff it had before.
 - Ghost Sync needs no change. It pushes a merged request's base before closing the Ghost copy, and stops when that copy already reads as merged; if its close wins the race, the close is recorded as the merge.
 - Only pushes Ghost receives are seen. A head that lands in the base while the request is closed leaves it closed, read from the range it closed on.
-- A request closed while either branch is already gone keeps no range and is read as before.
-- The backfill cannot recover the base before a fast-forward; those requests stay as they were.
+- A request closed while either branch is already gone, while its base cannot read its head because the pull ref copy was blocked, or while git fails, keeps no range and is read as before. A close never waits on git storage; the backfill pins such a request later.
+- The backfill cannot recover the base before a fast-forward; those requests stay as they were. It also leaves, and reports, a request whose head the base cannot read, or whose head branch is gone while its pull ref copy was blocked, since that ref may be older than the head it closed on. Its writes land only while the request is still on the closure it inspected.

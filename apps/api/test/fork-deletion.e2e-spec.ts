@@ -134,11 +134,11 @@ describe.skipIf(!hasBackends)(
       expect(closed.body).toMatchObject({
         state: 'closed',
         head: { username: null, ref: 'abandoned' },
-        commitCount: 0,
+        commitCount: 1,
       });
       await api()
         .get(pull(`${abandoned}/patch`))
-        .expect(410);
+        .expect(200);
     });
   },
 );

@@ -1,17 +1,22 @@
 import { type Database, schema } from '@ghost/db';
-import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq } from 'drizzle-orm';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
+import { errorMessage } from '../../lib/error-message.js';
+import { hasObject } from '../../lib/git/diff/diff.js';
 import { landingCommit } from '../../lib/git/merge/landing-commit.js';
 import type { Closing } from '../../lib/pull-requests/close-pull-request.js';
 import { pullHeadRef } from '../../lib/git/refs/pull-refs.js';
 import { resolveCommit, toBranchRef } from '../../lib/git/tree/resolve-ref.js';
+import { CommitNotFoundError } from '../../lib/repositories/repositories.errors.js';
 import { RepositoryMaterializerService } from '../git/materializer/repository-materializer.service.js';
 
 /** Where a request's branches stand: what a closing request keeps, so its diff outlives them. */
 @Injectable()
 export class PullRequestRangesService {
+  private readonly logger = new Logger(PullRequestRangesService.name);
+
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly materializer: RepositoryMaterializerService,
@@ -31,15 +36,35 @@ export class PullRequestRangesService {
     );
   }
 
-  /** What closing the request records: the range it closed on, or, when its base already holds its head through a merge commit, the merge it really is, as a push whose merge is still being recorded leaves it. `tips` stands in for a branch a push just deleted. Null when either branch is gone, or the base took the head by a fast-forward whose earlier base is not known here; the request then keeps no range and is read as before. */
+  /** What closing the request records: the range it closed on, or, when its base already holds its head through a merge commit, the merge it really is, as a push whose merge is still being recorded leaves it. `tips` stands in for a branch a push just deleted. Null when either branch is gone, the base cannot read the head because its pull ref was never copied, or the base took the head by a fast-forward whose earlier base is not known here; the request then keeps no range and is read as before. A git that fails is null too, so a close never waits on storage: the request is left for the backfill to pin. */
   async atClose(
     pullRequest: {
+      id: string;
       baseRepositoryId: string;
       baseRef: string;
       headRepositoryId: string | null;
       headRef: string;
     },
     tips: { baseSha?: string; headSha?: string } = {},
+  ): Promise<Closing | null> {
+    try {
+      return await this.capture(pullRequest, tips);
+    } catch (error) {
+      this.logger.warn(
+        `Closing pull request ${pullRequest.id} keeps no range, for the backfill to pin: ${errorMessage(error)}`,
+      );
+      return null;
+    }
+  }
+
+  private async capture(
+    pullRequest: {
+      baseRepositoryId: string;
+      baseRef: string;
+      headRepositoryId: string | null;
+      headRef: string;
+    },
+    tips: { baseSha?: string; headSha?: string },
   ): Promise<Closing | null> {
     const [repository] = await this.db
       .select()
@@ -52,7 +77,8 @@ export class PullRequestRangesService {
       tips.headSha ??
         this.branchTip(pullRequest.headRepositoryId, pullRequest.headRef),
     ]);
-    if (!baseTip || !headSha) return null;
+    if (!baseTip || !headSha || !(await hasObject(gitDir, headSha)))
+      return null;
 
     const landing = await this.landingOf(gitDir, headSha, baseTip);
     if (landing.kind === 'merged')
@@ -72,7 +98,8 @@ export class PullRequestRangesService {
     if (!landing) return { kind: 'apart' as const };
     if (landing === head) return { kind: 'fast-forward' as const };
     // a merge commit that is not the head always has the base it was made on as its first parent
-    const closedBaseSha = (await resolveCommit(gitDir, `${landing}^1`))!;
+    const closedBaseSha = await resolveCommit(gitDir, `${landing}^1`);
+    if (!closedBaseSha) throw new CommitNotFoundError(`${landing}^1`);
     return {
       kind: 'merged' as const,
       mergeCommitSha: landing,
@@ -80,7 +107,7 @@ export class PullRequestRangesService {
     };
   }
 
-  /** For a request closed before its range was kept, and that Ghost did not merge: what it is found to be, and with `apply` what is written. A head that reached the base through a merge commit makes it merged by that commit, read from the base just before it, and its close becomes the merge. A fast-forward is only reported, since the base before it was never recorded. Anything else is pinned to the branches as they stand, so its diff stops moving. */
+  /** For a request closed before its range was kept, and that Ghost did not merge: what it is found to be, and with `apply` what is written. The head is the head branch as it stands, or once that is gone the request's pull ref. A head that reached the base through a merge commit makes it merged by that commit, read from the base just before it, and its close becomes the merge. A fast-forward is only reported, since the base before it was never recorded, as is a head the base cannot read or one whose pull ref may be stale. Anything else is pinned to the branches as they stand, so its diff stops moving. A write lands only while the request is still on the closure inspected. */
   async repairClosed(pullRequestId: string, { apply }: { apply: boolean }) {
     const [pull] = await this.db
       .select({
@@ -91,7 +118,10 @@ export class PullRequestRangesService {
         number: schema.issue.number,
         closedAt: schema.issue.closedAt,
         baseRef: schema.pullRequest.baseRef,
+        headRepositoryId: schema.pullRequest.headRepositoryId,
+        headRef: schema.pullRequest.headRef,
         headSha: schema.pullRequest.headSha,
+        pullRefsBlocked: schema.pullRequest.pullRefsBlocked,
         repository: schema.repository,
       })
       .from(schema.pullRequest)
@@ -112,51 +142,93 @@ export class PullRequestRangesService {
     const gitDir = await this.materializer.open(pull.repository);
     const baseTip = await resolveCommit(gitDir, toBranchRef(pull.baseRef));
     if (!baseTip) return { outcome: 'base-gone' as const };
+    const branchHead = await this.branchTip(
+      pull.headRepositoryId,
+      pull.headRef,
+    );
+    // a pull ref left behind by a blocked copy is an older head than the one the request closed on
+    if (!branchHead && pull.pullRefsBlocked)
+      return { outcome: 'uncertain' as const };
     const head =
-      (await resolveCommit(gitDir, pullHeadRef(pull.number))) ?? pull.headSha;
+      branchHead ??
+      (await resolveCommit(gitDir, pullHeadRef(pull.number))) ??
+      pull.headSha;
+    if (!(await hasObject(gitDir, head)))
+      return { outcome: 'unreadable' as const, head };
     const landing = await this.landingOf(gitDir, head, baseTip);
     if (landing.kind === 'fast-forward')
       return { outcome: 'fast-forward' as const, head };
+    if (!apply)
+      return landing.kind === 'apart'
+        ? { outcome: 'pinned' as const, closedBaseSha: baseTip, head }
+        : {
+            outcome: 'merged' as const,
+            mergeCommitSha: landing.mergeCommitSha,
+          };
 
-    if (landing.kind === 'apart') {
-      if (apply)
-        await this.db
+    return this.db.transaction(async (tx) => {
+      const [issue] = await tx
+        .select({
+          state: schema.issue.state,
+          closedAt: schema.issue.closedAt,
+        })
+        .from(schema.issue)
+        .where(eq(schema.issue.id, pull.issueId))
+        .for('update');
+      if (
+        issue?.state !== 'closed' ||
+        issue.closedAt?.getTime() !== pull.closedAt?.getTime()
+      )
+        return { outcome: 'kept' as const };
+      const unrepaired = and(
+        eq(schema.pullRequest.id, pullRequestId),
+        eq(schema.pullRequest.state, 'closed'),
+        isNull(schema.pullRequest.mergeCommitSha),
+        isNull(schema.pullRequest.closedBaseSha),
+      );
+
+      if (landing.kind === 'apart') {
+        const pinned = await tx
           .update(schema.pullRequest)
           .set({ closedBaseSha: baseTip, headSha: head })
-          .where(eq(schema.pullRequest.id, pullRequestId));
-      return { outcome: 'pinned' as const, closedBaseSha: baseTip, head };
-    }
+          .where(unrepaired)
+          .returning({ id: schema.pullRequest.id });
+        return pinned.length
+          ? { outcome: 'pinned' as const, closedBaseSha: baseTip, head }
+          : { outcome: 'kept' as const };
+      }
 
-    const { mergeCommitSha, closedBaseSha } = landing;
-    if (apply)
-      await this.db.transaction(async (tx) => {
+      const { mergeCommitSha, closedBaseSha } = landing;
+      const merged = await tx
+        .update(schema.pullRequest)
+        .set({
+          state: 'merged',
+          mergeCommitSha,
+          headSha: head,
+          closedBaseSha,
+          mergedAt: pull.closedAt ?? new Date(),
+        })
+        .where(unrepaired)
+        .returning({ id: schema.pullRequest.id });
+      if (!merged.length) return { outcome: 'kept' as const };
+      // the issue is locked on the closure inspected, so its latest close is that closure's
+      const [close] = await tx
+        .select({ id: schema.issueEvent.id })
+        .from(schema.issueEvent)
+        .where(
+          and(
+            eq(schema.issueEvent.issueId, pull.issueId),
+            eq(schema.issueEvent.type, 'closed'),
+          ),
+        )
+        .orderBy(desc(schema.issueEvent.createdAt))
+        .limit(1);
+      if (close)
         await tx
-          .update(schema.pullRequest)
-          .set({
-            state: 'merged',
-            mergeCommitSha,
-            headSha: head,
-            closedBaseSha,
-            mergedAt: pull.closedAt ?? new Date(),
-          })
-          .where(eq(schema.pullRequest.id, pullRequestId));
-        const [close] = await tx
-          .select({ id: schema.issueEvent.id })
-          .from(schema.issueEvent)
-          .where(
-            and(
-              eq(schema.issueEvent.issueId, pull.issueId),
-              eq(schema.issueEvent.type, 'closed'),
-            ),
-          )
-          .orderBy(desc(schema.issueEvent.createdAt))
-          .limit(1);
-        if (close)
-          await tx
-            .update(schema.issueEvent)
-            .set({ type: 'merged', commitSha: mergeCommitSha })
-            .where(eq(schema.issueEvent.id, close.id));
-      });
-    return { outcome: 'merged' as const, mergeCommitSha };
+          .update(schema.issueEvent)
+          .set({ type: 'merged', commitSha: mergeCommitSha })
+          .where(eq(schema.issueEvent.id, close.id));
+      return { outcome: 'merged' as const, mergeCommitSha };
+    });
   }
 }

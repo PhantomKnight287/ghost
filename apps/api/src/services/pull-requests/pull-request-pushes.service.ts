@@ -4,7 +4,7 @@ import { and, eq, inArray, or } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import { MAX_PUSH_COMMITS, publishEvent } from '../../lib/events/events.js';
-import { isAncestor } from '../../lib/git/diff/diff.js';
+import { hasObject, isAncestor } from '../../lib/git/diff/diff.js';
 import {
   BRANCH_PREFIX,
   resolveCommit,
@@ -71,6 +71,7 @@ export class PullRequestPushesService {
 
     const affected = await this.db
       .select({
+        id: schema.pullRequest.id,
         issueId: schema.pullRequest.issueId,
         baseRepositoryId: schema.pullRequest.baseRepositoryId,
         baseRef: schema.pullRequest.baseRef,
@@ -172,7 +173,8 @@ export class PullRequestPushesService {
         pull.headRepositoryId,
         pull.headRef,
       );
-      if (!head) continue;
+      // a head the base cannot read, its pull ref never copied, cannot have landed in it
+      if (!head || !(await hasObject(baseDirectory, head))) continue;
       const { before, after } = moved.get(pull.baseRef)!;
       const landing = await landingCommit({
         gitDir: baseDirectory,

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 
+import { GitCommandFailedError } from '../exec/exec.errors.js';
 import { runGit, runGitReadable } from '../exec/run-git.js';
 
 const GITLINK_MODE = '160000';
@@ -112,6 +113,37 @@ export function isAncestor(
     () => true,
     () => false,
   );
+}
+
+/** git's answer to a yes-or-no command: exit 0 is yes and exit 1 is no. Any other failure is thrown, so a git that could not answer is never read as no. */
+async function gitAnswers(gitDir: string, args: string[]) {
+  try {
+    await runGit({ args, gitDir });
+    return true;
+  } catch (error) {
+    if (error instanceof GitCommandFailedError && error.exitCode === 1)
+      return false;
+    throw error;
+  }
+}
+
+/** Whether `descendant` contains `ancestor`, for a caller that must tell no from a failure: both commits must be readable. */
+export function containsCommit(
+  gitDir: string,
+  ancestor: string,
+  descendant: string,
+) {
+  return gitAnswers(gitDir, [
+    'merge-base',
+    '--is-ancestor',
+    ancestor,
+    descendant,
+  ]);
+}
+
+/** Whether `oid` can be read from `gitDir`, as a fork's head cannot from its base until its pull ref has copied it there. */
+export function hasObject(gitDir: string, oid: string) {
+  return gitAnswers(gitDir, ['cat-file', '-e', oid]);
 }
 
 /** The commit both refs descend from, or null when their histories are unrelated. */

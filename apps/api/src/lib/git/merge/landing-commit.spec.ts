@@ -30,6 +30,7 @@ describe('landingCommit', () => {
     execFileSync('git', ['init', '-q', '-b', 'main', root]);
     git('config', 'user.email', 'test@example.com');
     git('config', 'user.name', 'Test');
+    git('config', 'commit.gpgsign', 'false');
     base = commit('base');
     git('checkout', '-q', '-b', 'feature');
     commit('one');
@@ -81,5 +82,13 @@ describe('landingCommit', () => {
     expect(
       await landingCommit({ gitDir, head, tip, since: merged }),
     ).toBeNull();
+  });
+
+  it('throws rather than answer for a head it cannot read', async () => {
+    const tip = commit('elsewhere');
+
+    await expect(
+      landingCommit({ gitDir, head: '1'.repeat(40), tip }),
+    ).rejects.toThrow();
   });
 });
