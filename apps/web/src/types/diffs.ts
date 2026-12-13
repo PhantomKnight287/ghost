@@ -21,6 +21,11 @@ export type LineCommentHandler = (
   range: SelectedLineRange,
 ) => void;
 
+/** Both sides of a file in full, which lets a diff open the unchanged lines between its hunks; null when either cannot be read. */
+export type FileContentsLoader = (
+  path: string,
+) => Promise<{ oldContents: string; newContents: string } | null>;
+
 export type LazyFileDiffsProps = {
   /** Patch endpoint of the commit or request, queried one `path` at a time. */
   patchUrl: string;
@@ -31,6 +36,19 @@ export type LazyFileDiffsProps = {
   headers?: Record<string, ReactNode>;
   /** Shows a comment button in the gutter and receives the lines it picked. */
   onLineComment?: LineCommentHandler;
+  /** The lines being commented on, keyed by path; every other file of a commentable diff shows no selection. */
+  selected?: Record<string, SelectedLineRange>;
+  /** Shows a button on each run of unchanged lines that opens them. */
+  loadContents?: FileContentsLoader;
+  diffStyle?: "split" | "unified";
+  /** Files whose diff is folded to its header, keyed by path. */
+  collapsed?: Record<string, boolean>;
+  /** Shown after `headers` in each file's header, keyed by path. */
+  headerActions?: Record<string, ReactNode>;
+  /** Asks the patch endpoint to leave out whitespace-only changes. */
+  ignoreWhitespace?: boolean;
+  /** Receives each file's element, so the tree can scroll to and observe it. */
+  fileRef?: (path: string) => (element: HTMLElement | null) => void;
 };
 
 export type LazyFileDiffProps = {
@@ -39,4 +57,11 @@ export type LazyFileDiffProps = {
   annotations?: LineAnnotations;
   header?: ReactNode;
   onLineComment?: LineCommentHandler;
+  selected?: SelectedLineRange;
+  loadContents?: FileContentsLoader;
+  diffStyle?: "split" | "unified";
+  collapsed?: boolean;
+  headerActions?: ReactNode;
+  ignoreWhitespace?: boolean;
+  fileRef?: (path: string) => (element: HTMLElement | null) => void;
 };

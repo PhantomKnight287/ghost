@@ -14,8 +14,11 @@ import { ReviewDiff } from "./review-diff";
 
 export default async function PullRequestFilesPage({
   params,
+  searchParams,
 }: PageProps<"/[username]/[repo]/pull/[number]/files">) {
   const { username, repo, number } = await params;
+  const query = await searchParams;
+  const ignoreWhitespace = query.w === "1";
 
   const [session, client, role] = await Promise.all([
     getServerSession(),
@@ -23,7 +26,7 @@ export default async function PullRequestFilesPage({
     getViewerRole(username, repo),
   ]);
   const path = { username, repo, number: Number(number) };
-  const [summary, pull, timeline, pending] = await Promise.all([
+  const [summary, pull, timeline, pending, outdated] = await Promise.all([
     client.GET("/api/repositories/{username}/{repo}/pulls/{number}/files", {
       params: { path },
     }),
@@ -39,6 +42,10 @@ export default async function PullRequestFilesPage({
           { params: { path } },
         )
       : null,
+    client.GET(
+      "/api/repositories/{username}/{repo}/pulls/{number}/outdated-threads",
+      { params: { path } },
+    ),
   ]);
 
   notFoundIfHidden(summary.response);
@@ -93,6 +100,8 @@ export default async function PullRequestFilesPage({
 
   return (
     <ReviewDiff
+      // a new head or base remounts, so the viewed marks, patches and blobs all come from one render
+      key={`${summary.data.from}..${summary.data.to}`}
       username={username}
       repo={repo}
       number={Number(number)}
@@ -101,6 +110,7 @@ export default async function PullRequestFilesPage({
       from={summary.data.from}
       to={summary.data.to}
       files={summary.data.files}
+      ignoreWhitespace={ignoreWhitespace}
       headers={Object.fromEntries(
         Object.entries(owners).map(([file, logins]) => [
           file,
@@ -111,14 +121,23 @@ export default async function PullRequestFilesPage({
           />,
         ]),
       )}
-      patchUrl={`${API_URL}/api/repositories/${username}/${repo}/pulls/${number}/patch`}
+      // pinned to the listed range, so a lazy patch never shows a later head than the viewed marks were made against
+      patchUrl={`${API_URL}/api/repositories/${username}/${repo}/pulls/${number}/patch?${new URLSearchParams({ from: summary.data.from, to: summary.data.to })}`}
       reviews={(timeline.data?.timeline ?? []).filter(
         (item): item is PullRequestReview => item.kind === "review",
       )}
       pending={pending?.data?.review ?? null}
+      // ids classified at another head would place threads on the wrong lines, so a mismatch places none
+      outdatedThreads={
+        outdated.data?.from === summary.data.from &&
+        outdated.data.to === summary.data.to
+          ? outdated.data.ids
+          : null
+      }
       checkAnnotations={checkAnnotations}
       canReview={viewer !== null && pull.data.state === "open"}
       isAuthor={viewer === pull.data.authorUsername}
+      baseBlobUrl={`${API_URL}/api/repositories/${username}/${repo}/blob`}
       blobUrl={
         pull.data.head.username &&
         `${API_URL}/api/repositories/${pull.data.head.username}/${pull.data.head.slug}/blob`

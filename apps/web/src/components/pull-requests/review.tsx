@@ -3,8 +3,15 @@
 import { CircleCheck, CircleX, MessageSquare } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
-import { useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
+import { cn } from "cn";
 
 import { DiffHunk } from "@/components/diffs/diff-hunk";
 import { FromNowHoverCard } from "@/components/from-now-card";
@@ -58,9 +65,13 @@ type Viewing = {
 /** A submitted review in the conversation, laid out like GitHub's: a line saying who reviewed and how, then the summary and each file thread as cards of their own beneath it. */
 export function ReviewItem({
   review,
-  headSha,
+  outdated,
   ...viewing
-}: Viewing & { review: PullRequestReview; headSha: string }) {
+}: Viewing & {
+  review: PullRequestReview;
+  /** Ids of the threads a later push has outdated. */
+  outdated: ReadonlySet<string>;
+}) {
   const { icon: Icon, text, tone } = verdicts[review.state ?? "commented"];
   const { username, repo, number, viewer, canModerate } = viewing;
   const dismissable =
@@ -131,7 +142,7 @@ export function ReviewItem({
               key={thread.id}
               {...viewing}
               thread={thread}
-              headSha={headSha}
+              outdated={outdated.has(thread.id)}
             />
           ))}
         </div>
@@ -143,12 +154,13 @@ export function ReviewItem({
 /** A line comment thread as a card of its own: where it sits, the lines it was left on, then the thread. */
 export function ThreadCard({
   thread,
-  headSha,
+  outdated,
   pending = false,
   ...viewing
 }: Viewing & {
   thread: ReviewThreadData;
-  headSha: string;
+  /** A later push changed the file, so the lines no longer point at what was commented. */
+  outdated: boolean;
   pending?: boolean;
 }) {
   return (
@@ -160,9 +172,7 @@ export function ThreadCard({
             ? `lines ${thread.startLine}–${thread.line}`
             : `line ${thread.line}`}
         </span>
-        {thread.commitSha !== headSha && (
-          <Badge variant="outline">Outdated</Badge>
-        )}
+        {outdated && <Badge variant="outline">Outdated</Badge>}
       </div>
       {thread.diffHunk && !thread.resolved && (
         <div className="border-b">
@@ -174,7 +184,27 @@ export function ThreadCard({
   );
 }
 
-/** A line comment, its replies, and a box to add one. A pending comment takes no replies until its review is submitted. */
+/** What sits between a diff's lines: a muted band across the file holding a plain box, so it never reads as more of the code. */
+export function DiffInset({ children }: { children: ReactNode }) {
+  return (
+    <div className="border-y bg-muted/60 px-4 py-3 font-sans">
+      <div className="overflow-hidden rounded-md border bg-background">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** A line comment thread as it sits inside a diff. */
+export function InlineReviewThread(props: ComponentProps<typeof ReviewThread>) {
+  return (
+    <DiffInset>
+      <ReviewThread {...props} />
+    </DiffInset>
+  );
+}
+
+/** A line comment, its replies, and a row to reply or resolve. A resolved thread folds to one line until it is opened. A pending comment takes no replies until its review is submitted. */
 export function ReviewThread({
   thread,
   pending = false,
@@ -183,76 +213,114 @@ export function ReviewThread({
 }: Viewing & {
   thread: ReviewThreadData;
   pending?: boolean;
-  /** The thread is on the head as it stands and the viewer may push to it, so its suggestions can be applied. */
+  /** The thread's lines still stand on the head and the viewer may push to it, so its suggestions can be applied. */
   canApply?: boolean;
 }) {
   const { viewer } = viewing;
-  const canResolve = viewing.canResolve ?? viewing.canModerate;
+  const canResolve =
+    Boolean(viewer) && !pending && (viewing.canResolve ?? viewing.canModerate);
+  const canReply = Boolean(viewer) && !pending;
+  // a resolved thread folds unless the reviewer opened it, or a link points at one of its comments
+  const [opened, setOpened] = useState<boolean | null>(null);
+  const hash = useLocationHash();
+  const linked = [thread, ...thread.replies]
+    .map((comment) => `${commentAnchor["review-comment"]}${comment.id}`)
+    .find((anchor) => hash === `#${anchor}`);
+  const shown = !thread.resolved || (opened ?? Boolean(linked));
 
-  const comments = (
-    <>
-      {[thread, ...thread.replies].map((comment) => (
-        <div key={comment.id} className="border-b last:border-b-0">
-          <CommentItem
-            kind="review-comment"
-            {...viewing}
-            commentId={comment.id}
-            authorUsername={comment.authorUsername}
-            body={comment.body}
-            header={
-              <>
-                <UserLink
-                  username={comment.authorUsername}
-                  image={comment.authorImage}
-                  avatar="sm"
-                  via={comment.viaApp}
-                />
-                <FromNowHoverCard date={comment.createdAt} />
-                {pending && <Badge variant="outline">Pending</Badge>}
-              </>
-            }
-          />
-          {canApply && viewer && /^```suggestion/m.test(comment.body) && (
-            <ApplySuggestion {...viewing} commentId={comment.id} />
-          )}
-        </div>
-      ))}
-      {viewer && !pending && <ReplyBox {...viewing} commentId={thread.id} />}
-    </>
-  );
+  // the browser looked for the anchor while the thread was folded, so it is scrolled to once the thread opens for it
+  useEffect(() => {
+    if (thread.resolved && linked)
+      document.getElementById(linked)?.scrollIntoView({ block: "center" });
+  }, [thread.resolved, linked]);
+  const resolve = canResolve && <ResolveButton {...viewing} thread={thread} />;
 
   return (
-    <div className="bg-background font-sans">
-      {!pending && (thread.resolved || (viewer && canResolve)) && (
-        <ResolveBar
-          {...viewing}
-          thread={thread}
-          canResolve={Boolean(viewer && canResolve)}
-        />
+    <div className="font-sans">
+      {thread.resolved && (
+        <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
+          <CircleCheck className="size-4 shrink-0 text-emerald-500" />
+          <span className="min-w-0 flex-1">
+            {thread.resolvedBy ? (
+              <UserLink username={thread.resolvedBy.username} />
+            ) : (
+              "Someone"
+            )}{" "}
+            marked this conversation as resolved.
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={shown}
+            onClick={() => setOpened(!shown)}
+          >
+            {shown ? "Hide" : "Show"}
+          </Button>
+          {resolve}
+        </div>
       )}
-      {thread.resolved ? (
-        <details className="group">
-          <summary className="cursor-pointer px-4 py-2 text-xs text-muted-foreground hover:text-foreground">
-            <span className="group-open:hidden">Show resolved</span>
-            <span className="hidden group-open:inline">Hide resolved</span>
-          </summary>
-          {comments}
-        </details>
-      ) : (
-        comments
-      )}
+      {/* folded rather than unmounted, so a link to one of its comments still has a target */}
+      <div hidden={!shown}>
+        <div className={cn(thread.resolved && "border-t")}>
+          {[thread, ...thread.replies].map((comment) => (
+            <div key={comment.id} className="border-b last:border-b-0">
+              <CommentItem
+                kind="review-comment"
+                {...viewing}
+                commentId={comment.id}
+                authorUsername={comment.authorUsername}
+                body={comment.body}
+                header={
+                  <>
+                    <UserLink
+                      username={comment.authorUsername}
+                      image={comment.authorImage}
+                      avatar="sm"
+                      via={comment.viaApp}
+                    />
+                    <FromNowHoverCard date={comment.createdAt} />
+                    {pending && <Badge variant="outline">Pending</Badge>}
+                  </>
+                }
+              />
+              {canApply && viewer && /^```suggestion/m.test(comment.body) && (
+                <ApplySuggestion {...viewing} commentId={comment.id} />
+              )}
+            </div>
+          ))}
+        </div>
+        {(canReply || (resolve && !thread.resolved)) && (
+          <div className="flex items-start gap-2 border-t bg-muted/30 px-4 py-2">
+            {canReply && <ReplyBox {...viewing} commentId={thread.id} />}
+            {!thread.resolved && resolve}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-/** Who resolved the thread, and the button that flips it. */
-function ResolveBar({
+const subscribeToHash = (notify: () => void) => {
+  window.addEventListener("hashchange", notify);
+  return () => window.removeEventListener("hashchange", notify);
+};
+
+/** The page's `#fragment`; empty on the server, which never sees it. */
+function useLocationHash() {
+  return useSyncExternalStore(
+    subscribeToHash,
+    () => window.location.hash,
+    () => "",
+  );
+}
+
+/** Flips whether the thread is resolved. */
+function ResolveButton({
   username,
   repo,
   number,
   thread,
-  canResolve,
-}: Viewing & { thread: ReviewThreadData; canResolve: boolean }) {
+}: Viewing & { thread: ReviewThreadData }) {
   const router = useRouter();
   const resolve = useAction(resolveReviewThread, {
     onSuccess: () => router.refresh(),
@@ -261,39 +329,24 @@ function ResolveBar({
   });
 
   return (
-    <div className="flex items-center justify-between gap-2 border-b bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
-      <span>
-        {thread.resolved && (
-          <>
-            {thread.resolvedBy ? (
-              <UserLink username={thread.resolvedBy.username} />
-            ) : (
-              "Someone"
-            )}{" "}
-            marked this conversation as resolved.
-          </>
-        )}
-      </span>
-      {canResolve && (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={resolve.isExecuting}
-          onClick={() =>
-            resolve.execute({
-              username,
-              repo,
-              number,
-              commentId: thread.id,
-              resolved: !thread.resolved,
-            })
-          }
-        >
-          {resolve.isExecuting && <Spinner />}
-          {thread.resolved ? "Unresolve conversation" : "Resolve conversation"}
-        </Button>
-      )}
-    </div>
+    <Button
+      size="sm"
+      variant="outline"
+      className="ml-auto shrink-0"
+      disabled={resolve.isExecuting}
+      onClick={() =>
+        resolve.execute({
+          username,
+          repo,
+          number,
+          commentId: thread.id,
+          resolved: !thread.resolved,
+        })
+      }
+    >
+      {resolve.isExecuting ? <Spinner /> : !thread.resolved && <CircleCheck />}
+      {thread.resolved ? "Unresolve" : "Resolve conversation"}
+    </Button>
   );
 }
 
@@ -354,17 +407,19 @@ function ReplyBox({
 
   if (!open) {
     return (
-      <div className="border-t px-4 py-2">
-        <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-          Reply
-        </Button>
-      </div>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="h-8 min-w-0 flex-1 rounded-md border bg-background px-3 text-left text-sm text-muted-foreground transition-colors hover:border-ring hover:text-foreground"
+      >
+        Write a reply…
+      </button>
     );
   }
 
   return (
     <form
-      className="flex flex-col gap-2 border-t px-4 py-3"
+      className="flex min-w-0 flex-1 flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         reply.execute({ username, repo, number, commentId, body });

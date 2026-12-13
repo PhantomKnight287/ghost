@@ -12,6 +12,7 @@ import { Connection } from '../connection.js';
 import {
   CommentAuthorAssociation,
   DiffSide,
+  FileViewedState,
   PatchStatus,
   PullRequestReviewState,
   PullRequestState,
@@ -161,6 +162,9 @@ export class PullRequestChangedFileNode {
 
   @Field(() => PatchStatus)
   changeType: PatchStatus;
+
+  @Field(() => FileViewedState)
+  viewerViewedState: FileViewedState;
 }
 
 export const PullRequestChangedFileConnection = Connection(

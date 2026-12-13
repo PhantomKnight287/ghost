@@ -43,6 +43,7 @@ export const GRAPHQL_TYPE_PERMISSIONS: Record<string, Needs> = {
   IssueType: 'issues',
   Label: 'metadata',
   LabelConnection: 'metadata',
+  MarkFileAsViewedPayload: 'metadata',
   MarkPullRequestReadyForReviewPayload: 'metadata',
   MergePullRequestPayload: 'metadata',
   Milestone: ['issues', 'pull_requests'],
@@ -103,6 +104,7 @@ export const GRAPHQL_TYPE_PERMISSIONS: Record<string, Needs> = {
   Tag: 'contents',
   Team: 'metadata',
   TeamConnection: 'metadata',
+  UnmarkFileAsViewedPayload: 'metadata',
   UnresolveReviewThreadPayload: 'metadata',
   UpdateIssuePayload: 'metadata',
   UpdatePullRequestPayload: 'metadata',
@@ -145,6 +147,8 @@ export const GRAPHQL_ROOT_PERMISSIONS: Record<
   'Mutation.requestReviews': { pull_requests: 'write' },
   'Mutation.resolveReviewThread': { pull_requests: 'write' },
   'Mutation.unresolveReviewThread': { pull_requests: 'write' },
+  'Mutation.markFileAsViewed': { pull_requests: 'read' },
+  'Mutation.unmarkFileAsViewed': { pull_requests: 'read' },
   'Mutation.mergePullRequest': { pull_requests: 'write', contents: 'write' },
 };
 

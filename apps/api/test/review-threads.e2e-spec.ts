@@ -131,7 +131,7 @@ describe.skipIf(!hasBackends)('review threads', () => {
       .expect(200);
   const THREAD_FIELDS =
     'id isResolved isOutdated isCollapsed path line startLine diffSide viewerCanResolve viewerCanUnresolve resolvedBy { login } comments(first: 10) { totalCount nodes { body author { login } } }';
-  const threadsOf = async (who: Account) => {
+  const threadsOf = async (who: Account, n = number) => {
     const { body } = await graphql(
       `query($owner: String!, $name: String!, $number: Int!) {
         repository(owner: $owner, name: $name) {
@@ -140,7 +140,7 @@ describe.skipIf(!hasBackends)('review threads', () => {
           }
         }
       }`,
-      { owner: owner.username, name: repoName, number },
+      { owner: owner.username, name: repoName, number: n },
       who,
     );
     expect(body.errors).toBeUndefined();
@@ -405,17 +405,76 @@ describe.skipIf(!hasBackends)('review threads', () => {
       });
     });
 
-    // Last: moves the head, which outdates every thread.
-    it('marks a thread outdated once the head moves on', async () => {
-      await thread();
+    // Last: moves the head twice, first past another file and then past the commented one.
+    it('outdates a thread only once a push changes its file', async () => {
+      const id = await thread();
       const text = `thread ${counter}`;
+      const outdatedIds = async () =>
+        (
+          await api()
+            .get(pull(number, '/outdated-threads'))
+            .set('cookie', author.cookie)
+            .expect(200)
+        ).body.ids as string[];
       git('checkout', '-q', 'notes');
+
+      writeFileSync(path.join(work, 'other.txt'), 'elsewhere\n');
+      git('add', 'other.txt');
+      git('commit', '-q', '-m', 'touch another file');
+      await push('notes');
+      expect(await outdatedIds()).not.toContain(id);
+      expect(await threadNode(author, text)).toMatchObject({
+        isOutdated: false,
+      });
+
       writeFileSync(path.join(work, 'notes.txt'), 'one rewritten\ntwo\n');
       git('commit', '-q', '-am', 'rewrite line one');
       await push('notes');
+      expect(await outdatedIds()).toContain(id);
       expect(await threadNode(author, text)).toMatchObject({
         isOutdated: true,
       });
+    });
+
+    it('still lists the threads of a closed request whose base branch is gone', async () => {
+      git('checkout', '-q', '-B', 'stage', 'main');
+      git('checkout', '-q', '-B', 'on-stage', 'stage');
+      writeFileSync(path.join(work, 'notes.txt'), 'staged\n');
+      git('add', '.');
+      git('commit', '-q', '-m', 'staged notes');
+      await push('stage', 'on-stage');
+      const staged = (
+        await api()
+          .post(`/api/repositories/${repo}/pulls`)
+          .set('cookie', author.cookie)
+          .send({ title: 'staged', base: 'stage', head: 'on-stage' })
+          .expect(201)
+      ).body.number as number;
+      const id = await thread(commenter, staged);
+      const range = (
+        await api()
+          .get(pull(staged, '/outdated-threads'))
+          .set('cookie', author.cookie)
+          .expect(200)
+      ).body;
+      expect(range).toMatchObject({ ids: [] });
+      expect(range.to).toMatch(/^[0-9a-f]{40}$/);
+
+      await api()
+        .post(`/api/repositories/${repo}/issues/${staged}/close`)
+        .set('cookie', author.cookie)
+        .expect(201);
+      await push(':stage');
+
+      expect(
+        (
+          await api()
+            .get(pull(staged, '/outdated-threads'))
+            .set('cookie', author.cookie)
+            .expect(200)
+        ).body.ids,
+      ).not.toContain(id);
+      expect((await threadsOf(author, staged)).totalCount).toBe(1);
     });
   });
 });

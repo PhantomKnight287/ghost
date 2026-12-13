@@ -1,11 +1,14 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   Session,
   StreamableFile,
@@ -13,6 +16,7 @@ import {
 import {
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -48,6 +52,9 @@ import {
   MergePullRequestResponseDTO,
   MergeRequirementsDTO,
   MergeRequirementsQueryDTO,
+  MarkFileViewedRequestDTO,
+  OutdatedThreadsResponseDTO,
+  UnmarkFileViewedQueryDTO,
 } from './dto/pull-request-changes.dto.js';
 import { PullRequestsService } from './pull-requests.service.js';
 import { TransformToLowercasePipe } from '../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
@@ -224,11 +231,68 @@ export class PullRequestsController {
     });
   }
 
+  @Get(':number/outdated-threads')
+  @SignInOptional()
+  @ApiOperation({ summary: 'The review threads a later push has outdated' })
+  @ApiOkResponse({ type: OutdatedThreadsResponseDTO })
+  @ApiNotFoundResponse({ type: ErrorResponseDTO })
+  getOutdatedThreads(
+    @Param('username', TransformToLowercasePipe) username: string,
+    @Param('repo', TransformToLowercasePipe) repo: string,
+    @Param('number', ParseIntPipe) number: number,
+    @Session() session: UserSession,
+  ): Promise<OutdatedThreadsResponseDTO> {
+    return this.pullRequests.getOutdatedThreads({
+      username,
+      repo,
+      number,
+      requesterId: session?.user?.id,
+    });
+  }
+
+  @Put(':number/viewed-files')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Mark a file of a pull request as viewed' })
+  @ApiNoContentResponse()
+  @ApiNotFoundResponse({ type: ErrorResponseDTO })
+  markFileViewed(
+    @Param('username', TransformToLowercasePipe) username: string,
+    @Param('repo', TransformToLowercasePipe) repo: string,
+    @Param('number', ParseIntPipe) number: number,
+    @Body() body: MarkFileViewedRequestDTO,
+    @Session() session: UserSession,
+  ) {
+    return this.pullRequests.markFileViewed(
+      { username, repo, number, requesterId: session.user.id },
+      body.path,
+      body.blobs,
+    );
+  }
+
+  @Delete(':number/viewed-files')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Clear the viewed mark of a pull request file' })
+  @ApiNoContentResponse()
+  @ApiNotFoundResponse({ type: ErrorResponseDTO })
+  unmarkFileViewed(
+    @Param('username', TransformToLowercasePipe) username: string,
+    @Param('repo', TransformToLowercasePipe) repo: string,
+    @Param('number', ParseIntPipe) number: number,
+    @Query() query: UnmarkFileViewedQueryDTO,
+    @Session() session: UserSession,
+  ) {
+    return this.pullRequests.unmarkFileViewed(
+      { username, repo, number, requesterId: session.user.id },
+      query.path,
+    );
+  }
+
   @Get(':number/patch')
   @SignInOptional()
   @ApiOperation({ summary: 'The patch itself, as text' })
   @ApiOkResponse({ schema: { type: 'string' } })
   @ApiNotFoundResponse({ type: ErrorResponseDTO })
+  @ApiConflictResponse({ type: ErrorResponseDTO })
   async getPatch(
     @Param('username', TransformToLowercasePipe) username: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
@@ -243,6 +307,9 @@ export class PullRequestsController {
         number,
         requesterId: session?.user?.id,
         path: query.path,
+        ignoreWhitespace: query.whitespace === 'ignore',
+        from: query.from,
+        to: query.to,
       }),
       { type: 'text/plain; charset=utf-8' },
     );

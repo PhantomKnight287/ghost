@@ -10,8 +10,10 @@ import {
   type GetColumnData,
   getTableColumns,
   inArray,
+  isNotNull,
   isNull,
   ne,
+  or,
   type SQL,
   sql,
 } from 'drizzle-orm';
@@ -27,6 +29,7 @@ import {
 import { CommitSigningService } from '../../services/gpg/commit-signing.service.js';
 import { CommitVerificationService } from '../../services/gpg/commit-verification.service.js';
 import {
+  diffBlobs,
   listDiffFiles,
   mergeBase,
   streamDiffPatch,
@@ -50,6 +53,9 @@ import {
 } from '../../lib/issues/close-issue.js';
 import { IssueReferencesService } from '../../services/issues/issue-references.service.js';
 import { IssuesService } from '../issues/issues.service.js';
+import { FileNotInPullRequestError } from '../../lib/pull-requests/pull-requests.errors.js';
+import { viewedState } from '../../lib/pull-requests/viewed-state.js';
+import { ViewedFilesService } from './viewed-files.service.js';
 import { fileBody } from '../../lib/git/protocol/git-request-body.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import {
@@ -84,6 +90,10 @@ import {
   recordCommitEvents,
 } from '../../lib/pull-requests/commit-events.js';
 import { pendingReviewRequestFor } from '../../lib/pull-requests/review-requested.js';
+import {
+  outdatedThreads,
+  type ThreadAnchor,
+} from '../../lib/pull-requests/outdated-threads.js';
 import { pullHeadRef, pullMergeRef } from '../../lib/git/refs/pull-refs.js';
 import type { RefTransition } from '../../lib/git/wal/wal.types.js';
 import { UsersService } from '../../services/users/users.service.js';
@@ -118,6 +128,7 @@ import {
   PullRequestConflictError,
   PullRequestDraftError,
   PullRequestHeadDeletedError,
+  PullRequestMovedError,
   PullRequestNotFoundError,
   PullRequestNotOpenError,
   SameBranchPullRequestError,
@@ -173,6 +184,7 @@ export class PullRequestsService {
     private readonly verification: CommitVerificationService,
     private readonly signing: CommitSigningService,
     private readonly issues: IssuesService,
+    private readonly viewedFiles: ViewedFilesService,
     private readonly references: IssueReferencesService,
     private readonly pullRefs: PullRefsService,
     private readonly pullRequestPushes: PullRequestPushesService,
@@ -613,24 +625,155 @@ export class PullRequestsService {
       return { from: git.baseSha, to: git.headSha, files: [] };
     }
 
+    const range = {
+      gitDir: git.baseDirectory,
+      alternates: git.alternates,
+      from: git.mergeBase,
+      to: git.headSha,
+    };
+    const [files, blobs, marks] = await Promise.all([
+      listDiffFiles(range),
+      diffBlobs(range),
+      params.requesterId
+        ? this.viewedFiles.marks(git.pullRequest.id, params.requesterId)
+        : new Map<string, string>(),
+    ]);
+
     return {
       from: git.mergeBase,
       to: git.headSha,
-      files: await listDiffFiles({
-        gitDir: git.baseDirectory,
-        alternates: git.alternates,
-        from: git.mergeBase,
-        to: git.headSha,
+      files: files.map((file) => {
+        const current = blobs.get(file.path)!;
+        return {
+          ...file,
+          blobs: current,
+          viewerViewedState: viewedState(marks.get(file.path), current),
+        };
       }),
     };
   }
 
-  /** The diff, or with `mailbox` one patch per commit as `git am` reads it; `path` narrows the diff only. */
+  /** The request's threads, of those the requester can see, whose file has changed since they were left, so their lines no longer point at what was commented. */
+  async getOutdatedThreads(params: PullRequestRef) {
+    const git = await this.open(params).catch(async (error: unknown) => {
+      // A closed request can lose its base branch; its threads then have no diff left to sit in and read as its last head left them.
+      if (!(error instanceof BranchNotFoundError)) throw error;
+      const { pullRequest, base } = await this.load(params);
+      if (pullRequest.state === 'open' || error.branch !== pullRequest.baseRef)
+        throw error;
+      return this.openDeleted(pullRequest, base);
+    });
+    const comment = schema.pullRequestReviewComment;
+    const threads = await this.db
+      .select({
+        id: comment.id,
+        path: comment.path,
+        commitSha: comment.commitSha,
+        baseSha: comment.baseSha,
+      })
+      .from(comment)
+      .innerJoin(
+        schema.pullRequestReview,
+        eq(schema.pullRequestReview.id, comment.reviewId),
+      )
+      .where(
+        and(
+          eq(comment.pullRequestId, git.pullRequest.id),
+          isNull(comment.inReplyToId),
+          or(
+            isNotNull(schema.pullRequestReview.submittedAt),
+            params.requesterId
+              ? eq(comment.authorId, params.requesterId)
+              : undefined,
+          ),
+        ),
+      );
+    return {
+      from: git.mergeBase ?? git.baseSha,
+      to: git.headSha,
+      ids: [...(await this.outdatedOf(git, threads))],
+    };
+  }
+
+  /** Which of `threads` the head has moved past: one rule for the conversation, the diff, and whether a suggestion still applies. */
+  outdatedOf(
+    git: {
+      baseDirectory: string;
+      alternates: string[];
+      baseSha: string;
+      mergeBase: string | null;
+      headSha: string;
+    },
+    threads: ThreadAnchor[],
+  ) {
+    return outdatedThreads({
+      gitDir: git.baseDirectory,
+      alternates: git.alternates,
+      baseSha: git.baseSha,
+      mergeBase: git.mergeBase,
+      headSha: git.headSha,
+      threads,
+    });
+  }
+
+  async markFileViewed(
+    ref: PullRequestRef & { requesterId: string },
+    filePath: string,
+    blobs?: string,
+  ) {
+    const { pullRequestId, current } = await this.currentBlobs(ref, filePath);
+    await this.viewedFiles.mark({
+      pullRequestId,
+      userId: ref.requesterId,
+      path: filePath,
+      blobs: blobs ?? current,
+    });
+  }
+
+  async unmarkFileViewed(
+    ref: PullRequestRef & { requesterId: string },
+    filePath: string,
+  ) {
+    const { pullRequestId } = await this.currentBlobs(ref, filePath);
+    await this.viewedFiles.unmark({
+      pullRequestId,
+      userId: ref.requesterId,
+      path: filePath,
+    });
+  }
+
+  private async currentBlobs(ref: PullRequestRef, filePath: string) {
+    const git = await this.open(ref);
+    const blobs = git.mergeBase
+      ? await diffBlobs({
+          gitDir: git.baseDirectory,
+          alternates: git.alternates,
+          from: git.mergeBase,
+          to: git.headSha,
+        })
+      : new Map<string, string>();
+    const current = blobs.get(filePath);
+    if (current === undefined) throw new FileNotInPullRequestError(filePath);
+    return { pullRequestId: git.pullRequest.id, current };
+  }
+
+  /** The diff, or with `mailbox` one patch per commit as `git am` reads it; `path` narrows the diff only. `from` and `to` pin the range the caller expects. */
   async streamPatch(
-    params: PullRequestRef & { path?: string; mailbox?: boolean },
+    params: PullRequestRef & {
+      path?: string;
+      mailbox?: boolean;
+      ignoreWhitespace?: boolean;
+      from?: string;
+      to?: string;
+    },
   ) {
     const git = await this.open(params);
     if (git.headDeleted) throw new PullRequestHeadDeletedError();
+    if (
+      (params.from && params.from !== (git.mergeBase ?? git.baseSha)) ||
+      (params.to && params.to !== git.headSha)
+    )
+      throw new PullRequestMovedError();
     if (params.mailbox)
       return streamFormatPatch({
         gitDir: git.baseDirectory,
@@ -644,6 +787,7 @@ export class PullRequestsService {
       from: git.mergeBase ?? git.baseSha,
       to: git.headSha,
       path: params.path,
+      ignoreWhitespace: params.ignoreWhitespace,
     });
   }
 

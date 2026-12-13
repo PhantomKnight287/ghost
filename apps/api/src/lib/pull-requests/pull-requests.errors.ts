@@ -223,3 +223,21 @@ export class TooManyReviewersError extends DomainError {
     super('At most 15 reviewers can be requested at once');
   }
 }
+
+export class FileNotInPullRequestError extends DomainError {
+  status: number = HttpStatus.UNPROCESSABLE_ENTITY;
+
+  constructor(path: string) {
+    super(`${path} is not part of this pull request's diff`);
+  }
+}
+
+export class PullRequestMovedError extends DomainError {
+  status: number = HttpStatus.CONFLICT;
+
+  constructor() {
+    super(
+      'This pull request has changed since its files were listed; list them again',
+    );
+  }
+}

@@ -1704,6 +1704,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repositories/{username}/{repo}/pulls/{number}/outdated-threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The review threads a later push has outdated */
+        get: operations["PullRequestsController_getOutdatedThreads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repositories/{username}/{repo}/pulls/{number}/viewed-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark a file of a pull request as viewed */
+        put: operations["PullRequestsController_markFileViewed"];
+        post?: never;
+        /** Clear the viewed mark of a pull request file */
+        delete: operations["PullRequestsController_unmarkFileViewed"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repositories/{username}/{repo}/pulls/{number}/patch": {
         parameters: {
             query?: never;
@@ -6714,12 +6749,44 @@ export interface components {
             /** @description The commit listed just after it, newer; null for the head. */
             nextSha: string | null;
         };
+        PullRequestChangedFileDTO: {
+            /** @description `A` added, `M` modified, `D` deleted, `T` changed type, such as a directory replaced by a submodule. */
+            status: string;
+            path: string;
+            /** @description The pinned commits when either side is a submodule, whose diff is the `Subproject commit` line and nothing else. `null` for any other path. */
+            submodule: components["schemas"]["SubmoduleChangeDTO"] | null;
+            additions: number;
+            deletions: number;
+            /** @description Line counts are meaningless when true. */
+            binary: boolean;
+            /** @description Mode and blob id of the file at the merge base and at the head, `<mode>:<blob>..<mode>:<blob>`; a mark made against other blobs reads as dismissed. */
+            blobs: string;
+            /**
+             * @description The signed-in viewer's mark: `DISMISSED` when the file changed since they marked it. Always `UNVIEWED` signed out.
+             * @enum {string}
+             */
+            viewerViewedState: "VIEWED" | "DISMISSED" | "UNVIEWED";
+        };
         GetPullRequestFilesResponseDTO: {
             /** @description Commit the diff is taken from, the merge base of the two branches. */
             from: string;
             /** @description Head tip the diff is taken to. */
             to: string;
-            files: components["schemas"]["PullRequestFileDTO"][];
+            files: components["schemas"]["PullRequestChangedFileDTO"][];
+        };
+        OutdatedThreadsResponseDTO: {
+            /** @description The merge base the threads were placed against, as the file list reports it. */
+            from: string;
+            /** @description The head the threads were placed against; a page listing its files at another head must not use these ids. */
+            to: string;
+            /** @description Ids of the review threads whose file has changed since the commit each was left on. A thread on a file the head has not touched since stays current, whatever commit it was left on. */
+            ids: string[];
+        };
+        MarkFileViewedRequestDTO: {
+            /** @description Path of the file in the diff. */
+            path: string;
+            /** @description The `blobs` the viewer was shown. Left out, the file as it is now is marked. */
+            blobs?: string;
         };
         /**
          * @description `merge` adds a merge commit, `squash` lands the whole request as one commit, `rebase` replays each of its commits onto the base.
@@ -13762,11 +13829,113 @@ export interface operations {
             };
         };
     };
+    PullRequestsController_getOutdatedThreads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutdatedThreadsResponseDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    PullRequestsController_markFileViewed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkFileViewedRequestDTO"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    PullRequestsController_unmarkFileViewed: {
+        parameters: {
+            query: {
+                /** @description Path of the file in the diff. */
+                path: string;
+            };
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
     PullRequestsController_getPatch: {
         parameters: {
             query?: {
                 /** @description Limit the patch to one path. */
                 path?: string;
+                /** @description ignore leaves out changes that only touch whitespace, as git diff -w does. */
+                whitespace?: "ignore";
+                /** @description The merge base the caller listed the files at. Answered with 409 once the pull request has moved on, so a patch never stands for another version of the file list. */
+                from?: string;
+                /** @description The head the caller listed the files at, checked as `from` is. */
+                to?: string;
             };
             header?: never;
             path: {
@@ -13787,6 +13956,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

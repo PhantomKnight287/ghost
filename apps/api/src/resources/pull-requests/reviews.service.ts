@@ -419,6 +419,7 @@ export class ReviewsService {
           startSide: comment.startSide,
           startLine: comment.startLine,
           commitSha: comment.commitSha,
+          baseSha: comment.baseSha,
           body: params.body,
         })
         .returning(replyColumns);
@@ -591,7 +592,8 @@ export class ReviewsService {
       base,
       headRepositoryId,
     );
-    if (comment.commitSha !== git.headSha) throw new SuggestionOutdatedError();
+    if ((await this.pullRequests.outdatedOf(git, [comment])).size > 0)
+      throw new SuggestionOutdatedError();
 
     const blob = await readBlob({
       gitDir: git.headDirectory,
@@ -737,6 +739,7 @@ export class ReviewsService {
       located.push({
         ...comment,
         commitSha: commit.sha,
+        baseSha: commit.from,
         diffHunk: diffHunkFor(hunks, comment),
       });
     }
@@ -787,6 +790,7 @@ export class ReviewsService {
         startLine: schema.pullRequestReviewComment.startLine,
         body: schema.pullRequestReviewComment.body,
         commitSha: schema.pullRequestReviewComment.commitSha,
+        baseSha: schema.pullRequestReviewComment.baseSha,
         pending: sql<boolean>`${schema.pullRequestReview.submittedAt} is null`,
       })
       .from(schema.pullRequestReviewComment)

@@ -216,6 +216,8 @@ export const pullRequestReviewComment = pgTable(
     startSide: diffSide(),
     startLine: integer(),
     commitSha: text().notNull(),
+    // The merge base the diff was taken from when the comment was made, so a later push can tell whether the lines it points at still read the same; null on comments older than the column.
+    baseSha: text(),
     // The rows of the diff the comment points at, kept as written: the conversation shows them long after the head has moved on.
     diffHunk: text(),
     body: text().notNull(),
@@ -264,4 +266,28 @@ export const pullRequestRefWritePending = pgTable(
       .notNull(),
   },
   (t) => [index("pull_request_ref_write_pending_pull_idx").on(t.pullRequestId)],
+);
+
+/** A file a reviewer marked viewed on a pull request. `blobs` is the file's diff as it stood then, `<base blob>..<head blob>`, so a later push that changes the file reads as no longer viewed. */
+export const pullRequestViewedFile = pgTable(
+  "pull_request_viewed_file",
+  {
+    id: text()
+      .primaryKey()
+      .unique()
+      .notNull()
+      .$defaultFn(() => `prvf_${createId()}`),
+    pullRequestId: text()
+      .references(() => pullRequest.id, { onDelete: "cascade" })
+      .notNull(),
+    userId: text()
+      .references(() => user.id, { onDelete: "cascade" })
+      .notNull(),
+    path: text().notNull(),
+    // A git path can outgrow a B-tree entry, so the unique index takes its digest; the upsert still checks `path` itself.
+    pathKey: text().notNull().generatedAlwaysAs(sql`md5(path)`),
+    blobs: text().notNull(),
+    viewedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex().on(t.pullRequestId, t.userId, t.pathKey)],
 );

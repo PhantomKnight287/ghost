@@ -1173,4 +1173,46 @@ describe.skipIf(!hasBackends)('GitHub GraphQL', () => {
       },
     });
   }, 60_000);
+
+  it('marks and unmarks a file through GraphQL, as GitHub does', async () => {
+    const found = await graphql(
+      'query($o: String!, $n: Int!) { repository(owner: $o, name: "public-repo") { pullRequest(number: $n) { id } } }',
+      { o: username, n: pullRequestNumber },
+      owner.key,
+    ).expect(200);
+    const pullRequestId = found.body.data.repository.pullRequest.id;
+    const mutate = (field: string, token?: string) =>
+      graphql(
+        `mutation($input: ${field[0]!.toUpperCase()}${field.slice(1)}Input!) { ${field}(input: $input) { clientMutationId pullRequest { id } } }`,
+        { input: { pullRequestId, path: 'a.txt', clientMutationId: 'm1' } },
+        token,
+      );
+    const state = async () => {
+      const files = await graphql(
+        'query($o: String!, $n: Int!) { repository(owner: $o, name: "public-repo") { pullRequest(number: $n) { files(first: 10) { nodes { path viewerViewedState } } } } }',
+        { o: username, n: pullRequestNumber },
+        owner.key,
+      ).expect(200);
+      return files.body.data.repository.pullRequest.files.nodes;
+    };
+
+    const marked = await mutate('markFileAsViewed', owner.key).expect(200);
+    expect(marked.body.errors).toBeUndefined();
+    expect(marked.body.data.markFileAsViewed).toEqual({
+      clientMutationId: 'm1',
+      pullRequest: { id: pullRequestId },
+    });
+    expect(await state()).toEqual([
+      { path: 'a.txt', viewerViewedState: 'VIEWED' },
+    ]);
+
+    const unmarked = await mutate('unmarkFileAsViewed', owner.key).expect(200);
+    expect(unmarked.body.errors).toBeUndefined();
+    expect(await state()).toEqual([
+      { path: 'a.txt', viewerViewedState: 'UNVIEWED' },
+    ]);
+
+    const anonymous = await mutate('markFileAsViewed').expect(200);
+    expect(anonymous.body.errors[0].type).toBe('FORBIDDEN');
+  });
 });

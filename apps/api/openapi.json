@@ -6922,6 +6922,189 @@
         ]
       }
     },
+    "/api/repositories/{username}/{repo}/pulls/{number}/outdated-threads": {
+      "get": {
+        "operationId": "PullRequestsController_getOutdatedThreads",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutdatedThreadsResponseDTO"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "The review threads a later push has outdated",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/repositories/{username}/{repo}/pulls/{number}/viewed-files": {
+      "put": {
+        "operationId": "PullRequestsController_markFileViewed",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkFileViewedRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Mark a file of a pull request as viewed",
+        "tags": [
+          "Pull requests"
+        ]
+      },
+      "delete": {
+        "operationId": "PullRequestsController_unmarkFileViewed",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "path",
+            "required": true,
+            "in": "query",
+            "description": "Path of the file in the diff.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Clear the viewed mark of a pull request file",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
     "/api/repositories/{username}/{repo}/pulls/{number}/patch": {
       "get": {
         "operationId": "PullRequestsController_getPatch",
@@ -6958,6 +7141,36 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "whitespace",
+            "required": false,
+            "in": "query",
+            "description": "ignore leaves out changes that only touch whitespace, as git diff -w does.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ignore"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "The merge base the caller listed the files at. Answered with 409 once the pull request has moved on, so a patch never stands for another version of the file list.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "The head the caller listed the files at, checked as `from` is.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6972,6 +7185,16 @@
             }
           },
           "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "",
             "content": {
               "application/json": {
@@ -29336,6 +29559,61 @@
           "nextSha"
         ]
       },
+      "PullRequestChangedFileDTO": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "`A` added, `M` modified, `D` deleted, `T` changed type, such as a directory replaced by a submodule."
+          },
+          "path": {
+            "type": "string"
+          },
+          "submodule": {
+            "nullable": true,
+            "description": "The pinned commits when either side is a submodule, whose diff is the `Subproject commit` line and nothing else. `null` for any other path.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmoduleChangeDTO"
+              }
+            ]
+          },
+          "additions": {
+            "type": "number"
+          },
+          "deletions": {
+            "type": "number"
+          },
+          "binary": {
+            "type": "boolean",
+            "description": "Line counts are meaningless when true."
+          },
+          "blobs": {
+            "type": "string",
+            "description": "Mode and blob id of the file at the merge base and at the head, `<mode>:<blob>..<mode>:<blob>`; a mark made against other blobs reads as dismissed."
+          },
+          "viewerViewedState": {
+            "type": "string",
+            "enum": [
+              "VIEWED",
+              "DISMISSED",
+              "UNVIEWED"
+            ],
+            "description": "The signed-in viewer's mark: `DISMISSED` when the file changed since they marked it. Always `UNVIEWED` signed out."
+          }
+        },
+        "required": [
+          "status",
+          "path",
+          "submodule",
+          "additions",
+          "deletions",
+          "binary",
+          "blobs",
+          "viewerViewedState"
+        ]
+      },
       "GetPullRequestFilesResponseDTO": {
         "type": "object",
         "properties": {
@@ -29350,7 +29628,7 @@
           "files": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PullRequestFileDTO"
+              "$ref": "#/components/schemas/PullRequestChangedFileDTO"
             }
           }
         },
@@ -29358,6 +29636,47 @@
           "from",
           "to",
           "files"
+        ]
+      },
+      "OutdatedThreadsResponseDTO": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The merge base the threads were placed against, as the file list reports it."
+          },
+          "to": {
+            "type": "string",
+            "description": "The head the threads were placed against; a page listing its files at another head must not use these ids."
+          },
+          "ids": {
+            "description": "Ids of the review threads whose file has changed since the commit each was left on. A thread on a file the head has not touched since stays current, whatever commit it was left on.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "ids"
+        ]
+      },
+      "MarkFileViewedRequestDTO": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the file in the diff."
+          },
+          "blobs": {
+            "type": "string",
+            "description": "The `blobs` the viewer was shown. Left out, the file as it is now is marked."
+          }
+        },
+        "required": [
+          "path"
         ]
       },
       "MergeMethod": {

@@ -316,7 +316,7 @@ export class PullRequestNodesService {
     commentId?: string,
   ) {
     const comment = schema.pullRequestReviewComment;
-    const [rows, headSha, repository, viewerRow] = await Promise.all([
+    const [rows, outdated, repository, viewerRow] = await Promise.all([
       this.db
         .select({
           id: comment.id,
@@ -351,7 +351,9 @@ export class PullRequestNodesService {
           ),
         )
         .orderBy(asc(comment.createdAt), asc(comment.id)),
-      this.headRefOid(pull),
+      this.pulls
+        .getOutdatedThreads(this.ref(pull, viewer))
+        .then(({ ids }) => new Set(ids)),
       this.repositories.load(pull.repositoryGhostId, viewer),
       viewer ? loaders.usersById.load(viewer.userId) : null,
     ]);
@@ -370,7 +372,7 @@ export class PullRequestNodesService {
           resolvedById: thread.resolvedById,
           isResolved: thread.resolvedAt !== null,
           isCollapsed: thread.resolvedAt !== null,
-          isOutdated: thread.commitSha !== headSha,
+          isOutdated: outdated.has(thread.id),
           path: thread.path,
           line: thread.line,
           startLine: thread.startLine,
@@ -471,6 +473,7 @@ export class PullRequestNodesService {
         additions: file.additions,
         deletions: file.deletions,
         changeType: CHANGE_TYPES[file.status] ?? PatchStatus.MODIFIED,
+        viewerViewedState: file.viewerViewedState,
       })),
       { first, after },
     );

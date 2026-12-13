@@ -23,6 +23,7 @@ import { ReviewRequestsService } from './review-requests.service.js';
 import { ReviewThreadsService } from './review-threads.service.js';
 import { ReviewsController } from './reviews.controller.js';
 import { ReviewsService } from './reviews.service.js';
+import { ViewedFilesService } from './viewed-files.service.js';
 import { ViewerPullRequestsController } from './viewer-pull-requests.controller.js';
 
 @Module({
@@ -41,6 +42,7 @@ import { ViewerPullRequestsController } from './viewer-pull-requests.controller.
   ],
   providers: [
     PullRequestsService,
+    ViewedFilesService,
     ReviewsService,
     ReviewRequestsService,
     ReviewThreadsService,

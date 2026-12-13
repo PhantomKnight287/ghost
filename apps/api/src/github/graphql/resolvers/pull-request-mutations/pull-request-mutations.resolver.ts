@@ -31,6 +31,22 @@ export class PullRequestMutationsResolver {
     return this.mutations.updatePullRequest(input, viewer, context.loaders);
   }
 
+  @Mutation(() => M.MarkFileAsViewedPayload, { nullable: true })
+  markFileAsViewed(
+    @Args('input') input: M.MarkFileAsViewedInput,
+    @Viewer() viewer: GithubViewer | null,
+  ) {
+    return this.mutations.markFileAsViewed(input, viewer);
+  }
+
+  @Mutation(() => M.UnmarkFileAsViewedPayload, { nullable: true })
+  unmarkFileAsViewed(
+    @Args('input') input: M.UnmarkFileAsViewedInput,
+    @Viewer() viewer: GithubViewer | null,
+  ) {
+    return this.mutations.unmarkFileAsViewed(input, viewer);
+  }
+
   @Mutation(() => M.ClosePullRequestPayload, { nullable: true })
   closePullRequest(
     @Args('input') input: M.ClosePullRequestInput,

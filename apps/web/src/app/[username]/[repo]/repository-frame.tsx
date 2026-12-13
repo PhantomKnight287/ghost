@@ -225,7 +225,7 @@ export function RepositoryFrame({
         </div>
       </div>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 has-[[data-full-width]]:max-w-[90rem] md:px-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             {activeTab === "code" && !OWN_HEADER_VIEWS.has(view) && rev && (
