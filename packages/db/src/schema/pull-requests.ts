@@ -283,9 +283,7 @@ export const pullRequestViewedFile = pgTable(
       .notNull(),
     path: text().notNull(),
     // A git path can outgrow a B-tree entry, so the unique index takes its digest; the upsert still checks `path` itself.
-    pathKey: text()
-      .notNull()
-      .generatedAlwaysAs(sql`md5(path)`),
+    pathKey: text().notNull().generatedAlwaysAs(sql`md5(path)`),
     blobs: text().notNull(),
     viewedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

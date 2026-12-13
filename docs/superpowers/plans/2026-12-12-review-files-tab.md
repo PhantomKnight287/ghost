@@ -38,11 +38,13 @@
 Already written on `feat/review-file-tree`, uncommitted: `pull_request_viewed_file` in `packages/db/src/schema/pull-requests.ts`, migration `packages/db/drizzle/0089_pull_request_viewed_file.sql` with its snapshot and journal entry, `diffBlobs` in `apps/api/src/lib/git/diff/diff.ts` and its test in `diff.spec.ts`.
 
 **Files:**
+
 - Modify: `packages/db/src/schema/pull-requests.ts`, `packages/db/drizzle/meta/_journal.json`
 - Create: `packages/db/drizzle/0089_pull_request_viewed_file.sql`, `packages/db/drizzle/meta/0089_snapshot.json`
 - Modify: `apps/api/src/lib/git/diff/diff.ts`, `apps/api/src/lib/git/diff/diff.spec.ts`
 
 **Interfaces:**
+
 - Produces: `schema.pullRequestViewedFile` (`id`, `pullRequestId`, `userId`, `path`, `blobs`, `viewedAt`; unique `(pullRequestId, userId, path)`); `diffBlobs(range: DiffRange): Promise<Map<string, string>>`.
 
 - [ ] **Step 1: Run** `GIT_CONFIG_GLOBAL=/dev/null bunx vitest run src/lib/git/diff/diff.spec.ts` in `apps/api`. Expected: 8 passed.
@@ -52,11 +54,13 @@ Already written on `feat/review-file-tree`, uncommitted: `pull_request_viewed_fi
 ### Task 2: Viewed state over REST
 
 **Files:**
+
 - Create: `apps/api/src/resources/pull-requests/viewed-files.service.ts`
 - Modify: `apps/api/src/resources/pull-requests/pull-requests.service.ts` (`getFiles`, new `markFileViewed`, `unmarkFileViewed`), `pull-requests.controller.ts`, `pull-requests.module.ts`, `dto/pull-request-changes.dto.ts`, `apps/api/src/lib/pull-requests/pull-requests.errors.ts`
 - Test: `apps/api/test/pull-request-viewed-files.e2e-spec.ts`
 
 **Interfaces:**
+
 - Consumes: Task 1.
 - Produces:
   - `ViewedFilesService` (database only): `marks(pullRequestId: string, userId: string): Promise<Map<string, string>>`, `mark({ pullRequestId, userId, path, blobs }): Promise<void>` (upsert on the unique index, refreshing `blobs` and `viewedAt`), `unmark({ pullRequestId, userId, path }): Promise<void>`.
@@ -77,7 +81,7 @@ Already written on `feat/review-file-tree`, uncommitted: `pull_request_viewed_fi
   - `another reviewer sees their own state` — a second user's `GET …/files` shows `UNVIEWED` everywhere.
   - `refuses a path not in the diff with 422`, `refuses a signed-out mark with 401`.
   - `refuses a mark once the head branch is deleted with 422` — push `:feature`, `PUT viewed-files { path: 'keep.txt' }` → 422.
-  Run it; expected FAIL (route missing).
+    Run it; expected FAIL (route missing).
 - [ ] **Step 4: Implement** the error, `ViewedFilesService` (register in the module), the service methods (`markFileViewed` uses `open(ref)`, `diffBlobs` from the merge base to the head, refuses a path absent from it, stores `blobs ?? current`), the DTOs, and the two routes. `getFiles` calls `diffBlobs` alongside `listDiffFiles` and `marks()` only when `requesterId` is set.
 - [ ] **Step 5: Run** the e2e and `bun run check-types`, `bun run lint`. Expected: all pass, no new lint warnings.
 - [ ] **Step 6: Commit** `feat(api): mark pull request files as viewed`.
@@ -85,10 +89,12 @@ Already written on `feat/review-file-tree`, uncommitted: `pull_request_viewed_fi
 ### Task 3: Hide whitespace on the patch route
 
 **Files:**
+
 - Modify: `apps/api/src/resources/pull-requests/dto/pull-request-changes.dto.ts` (`GetPullRequestPatchQueryDTO`), `pull-requests.controller.ts` (`getPatch`), `pull-requests.service.ts` (`streamPatch`), `apps/api/src/lib/git/diff/diff.ts` (`patchArgs`, the per-path patch stream)
 - Test: `apps/api/test/pull-request-viewed-files.e2e-spec.ts` (same suite), `apps/api/src/lib/git/diff/diff.spec.ts`
 
 **Interfaces:**
+
 - Produces: `GetPullRequestPatchQueryDTO.whitespace?: 'ignore'` (validated `@IsIn(['ignore'])`); `streamPatch(params & { ignoreWhitespace?: boolean })`; the patch stream function in `diff.ts` takes `ignoreWhitespace?: boolean` and adds `-w`.
 
 - [ ] **Step 1: Write the tests**: in `diff.spec.ts`, `ignoring whitespace drops a whitespace-only change from the patch` (a commit that only re-indents `keep.txt` streams an empty patch with `ignoreWhitespace`, a non-empty one without). In the e2e, `whitespace=ignore leaves a whitespace-only file out of the patch` and `rejects another whitespace value with 400`. Run; expected FAIL.
@@ -98,10 +104,12 @@ Already written on `feat/review-file-tree`, uncommitted: `pull_request_viewed_fi
 ### Task 4: GitHub's viewed-file GraphQL
 
 **Files:**
+
 - Modify: `apps/api/src/github/graphql/enums.ts` (`FileViewedState`), `types/pull-request.type.ts` (`PullRequestChangedFileNode.viewerViewedState`), `types/mutations.type.ts` (`MarkFileAsViewedInput`, `UnmarkFileAsViewedInput`, `MarkFileAsViewedPayload`, `UnmarkFileAsViewedPayload`), `resolvers/pull-request/pull-request-nodes.service.ts` (`files`), `resolvers/pull-request-mutations/pull-request-mutations.resolver.ts` and `.service.ts`, `apps/api/src/lib/apps/graphql-permissions.ts`, `apps/api/github.schema.gql` (regenerated)
 - Test: `apps/api/src/github/graphql/schema-conformance.spec.ts` (existing), `apps/api/test/github-graphql.e2e-spec.ts`
 
 **Interfaces:**
+
 - Consumes: Task 2's `markFileViewed` / `unmarkFileViewed` / `getFiles`.
 - Produces: GraphQL exactly as GitHub: `enum FileViewedState { DISMISSED UNVIEWED VIEWED }`; `PullRequestChangedFile.viewerViewedState: FileViewedState!`; `markFileAsViewed(input: MarkFileAsViewedInput!): MarkFileAsViewedPayload`, `unmarkFileAsViewed(input: UnmarkFileAsViewedInput!): UnmarkFileAsViewedPayload`; inputs extend the existing `PullRequestIdInput` with `path: String!`; payloads extend `PullRequestPayload`.
 
@@ -113,9 +121,11 @@ Already written on `feat/review-file-tree`, uncommitted: `pull_request_viewed_fi
 ### Task 5: Web API types and server actions
 
 **Files:**
+
 - Modify: `apps/api/openapi.json` (regenerated with `bun run openapi` in `apps/api`), `apps/web/src/lib/api/v1.d.ts` (`bun run generate` in `apps/web`), `apps/web/src/components/pull-requests/actions.ts`, `apps/web/src/types/pull-request.ts` if `PullRequestFile` is declared there
 
 **Interfaces:**
+
 - Produces: `markFileViewed({ username, repo, number, path, blobs })` and `unmarkFileViewed({ username, repo, number, path })` server actions (`actionClient`, `callApi`, no `revalidatePath`: the page updates its own state). `PullRequestFile` gains `blobs` and `viewerViewedState`.
 
 - [ ] **Step 1: Regenerate** both files; `bun run check-types` in `apps/web`. Expected: exit 0.
@@ -124,10 +134,12 @@ Already written on `feat/review-file-tree`, uncommitted: `pull_request_viewed_fi
 ### Task 6: Diff view options for the review tab
 
 **Files:**
+
 - Modify: `apps/web/src/components/pull-requests/diff-view.tsx`, `apps/web/src/components/diffs/file-diffs.tsx`, `apps/web/src/types/diffs.ts` (`LazyFileDiffsProps`, `DiffViewProps` in `types/pull-request.ts`)
 - Test: `apps/web/src/components/diffs/file-diffs.test.tsx`
 
 **Interfaces:**
+
 - Produces, all optional so the compare page (`pulls/new`) renders as today: `diffStyle?: 'split' | 'unified'` (default `'split'`), `collapsed?: Record<string, boolean>` keyed by path, `headerActions?: Record<string, ReactNode>` rendered after `headers` in each file header, `ignoreWhitespace?: boolean` (adds `whitespace=ignore` to each file's patch URL), and `fileRef?: (path: string) => (element: HTMLElement | null) => void` so the tree can scroll to and observe a file.
 - A file whose fetched patch is empty renders its header and "Whitespace-only change" in place of the skeleton.
 
@@ -137,9 +149,11 @@ Already written on `feat/review-file-tree`, uncommitted: `pull_request_viewed_fi
 ### Task 7: File tree
 
 **Files:**
+
 - Create: `apps/web/src/lib/pull-requests/file-tree.ts`, `apps/web/src/lib/pull-requests/file-tree.test.ts`, `apps/web/src/app/[username]/[repo]/pull/[number]/files/file-tree.tsx`, `file-tree.test.tsx`
 
 **Interfaces:**
+
 - Produces: `buildFileTree(files: Pick<PullRequestFile, 'path' | 'additions' | 'deletions'>[], filter: string): FileTreeFolder[]` where `FileTreeFolder = { path: string; files: { path: string; name: string; additions: number; deletions: number }[] }` — folders sorted by path, files by name, `filter` a case-insensitive substring of the path, empty folders dropped. `FileTree` component props: `{ files: PullRequestFile[]; viewed: Record<string, FileViewedState>; current: string | null; onToggleViewed?: (path: string) => void; onSelect: (path: string) => void }` — no checkboxes when `onToggleViewed` is unset (signed out).
 
 - [ ] **Step 1: Write `file-tree.test.ts`**: groups `a/x.ts`, `a/y.ts`, `b.ts` into folders `''` and `'a'`; filter `'Y'` keeps only `a/y.ts`; a filter matching nothing returns `[]`. And `file-tree.test.tsx`: a `VIEWED` file renders a checked "Viewed" checkbox; a `DISMISSED` one renders unchecked; without `onToggleViewed` no checkbox renders; the filter input narrows the list. Run; expected FAIL.
@@ -148,10 +162,12 @@ Already written on `feat/review-file-tree`, uncommitted: `pull_request_viewed_fi
 ### Task 8: Review bar and the rebuilt tab
 
 **Files:**
+
 - Create: `apps/web/src/app/[username]/[repo]/pull/[number]/files/review-bar.tsx`, `review-bar.test.tsx`
 - Modify: `files/review-diff.tsx`, `files/page.tsx`, `apps/web/src/app/[username]/[repo]/repository-frame.tsx`
 
 **Interfaces:**
+
 - Consumes: Tasks 5–7.
 - Produces: `ReviewBar` props `{ viewedCount: number; total: number; diffStyle: 'split' | 'unified'; onDiffStyle: (style) => void; ignoreWhitespace: boolean; whitespaceHref: string; review: ReactNode | null; pendingCount: number }` — `review` is the existing `SubmitReviewForm`, shown in a `Popover` from "Review changes" (button hidden when `null`); the count and progress hidden when `total === 0` or signed out.
 - `ReviewDiff` owns viewed state: initialised from each file's `viewerViewedState`, toggled optimistically through Task 5's actions (sending the file's `blobs`), reverted with `toast.error` on failure; `collapsed` = files `VIEWED`; `DISMISSED` files show "Changed since last view" in their header.

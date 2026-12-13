@@ -110,7 +110,9 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
     );
     for (const file of rows) {
       expect(file.viewerViewedState).toBe('UNVIEWED');
-      expect(file.blobs).toMatch(/^[0-7]{6}:[0-9a-f]{40}\.\.[0-7]{6}:[0-9a-f]{40}$/);
+      expect(file.blobs).toMatch(
+        /^[0-7]{6}:[0-9a-f]{40}\.\.[0-7]{6}:[0-9a-f]{40}$/,
+      );
     }
   });
 
