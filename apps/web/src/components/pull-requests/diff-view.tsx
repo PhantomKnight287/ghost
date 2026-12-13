@@ -10,6 +10,7 @@ export function DiffView({
   annotations,
   headers,
   onLineComment,
+  selected,
   diffStyle,
   collapsed,
   headerActions,
@@ -45,6 +46,7 @@ export function DiffView({
           annotations={annotations}
           headers={headers}
           onLineComment={onLineComment}
+          selected={selected}
           diffStyle={diffStyle}
           collapsed={collapsed}
           headerActions={headerActions}

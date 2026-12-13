@@ -6,6 +6,7 @@ import {
   isTypingTarget,
   nextViewedState,
   readDiffStyle,
+  selectionOf,
   topmostFile,
   viewedToggleFailed,
 } from "./review-state";
@@ -144,6 +145,32 @@ describe("isTypingTarget", () => {
   test("is not typing anywhere else", () => {
     expect(isTypingTarget({ tagName: "BUTTON" })).toBe(false);
     expect(isTypingTarget(null)).toBe(false);
+  });
+});
+
+describe("selectionOf", () => {
+  test("selects nothing while no form is open", () => {
+    expect(selectionOf(null)).toEqual({});
+  });
+
+  test("selects the one line a form is on", () => {
+    expect(selectionOf({ path: "a.ts", side: "additions", line: 4 })).toEqual({
+      "a.ts": { start: 4, side: "additions", end: 4, endSide: "additions" },
+    });
+  });
+
+  test("selects a range from its first line", () => {
+    expect(
+      selectionOf({
+        path: "a.ts",
+        side: "additions",
+        line: 9,
+        startSide: "deletions",
+        startLine: 7,
+      }),
+    ).toEqual({
+      "a.ts": { start: 7, side: "deletions", end: 9, endSide: "additions" },
+    });
   });
 });
 

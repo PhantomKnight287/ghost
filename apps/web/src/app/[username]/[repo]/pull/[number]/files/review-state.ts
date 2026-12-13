@@ -64,6 +64,29 @@ export const isFilterShortcut = (event: {
   !event.ctrlKey &&
   !event.altKey;
 
+type Side = "additions" | "deletions";
+
+/** The lines a comment form is open on, as the diff highlights them; nothing while no form is open. */
+export const selectionOf = (
+  target: {
+    path: string;
+    side: Side;
+    line: number;
+    startSide?: Side | null;
+    startLine?: number | null;
+  } | null,
+) =>
+  target
+    ? {
+        [target.path]: {
+          start: target.startLine ?? target.line,
+          side: target.startSide ?? target.side,
+          end: target.line,
+          endSide: target.side,
+        },
+      }
+    : {};
+
 export const readDiffStyle = (stored: string | null): DiffStyle =>
   stored === "unified" ? "unified" : "split";
 

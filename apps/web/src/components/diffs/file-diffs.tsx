@@ -50,6 +50,7 @@ export function FileDiffs({
   annotations,
   headers,
   onLineComment,
+  selected,
   diffStyle,
   collapsed,
   headerActions,
@@ -78,6 +79,7 @@ export function FileDiffs({
               annotations={annotations?.[file.path]}
               header={headers?.[file.path]}
               onLineComment={onLineComment}
+              selected={selected?.[file.path]}
               diffStyle={diffStyle}
               collapsed={collapsed?.[file.path]}
               headerActions={headerActions?.[file.path]}
@@ -98,6 +100,7 @@ function LazyFileDiff({
   annotations,
   header,
   onLineComment,
+  selected,
   diffStyle = "split",
   collapsed,
   headerActions,
@@ -187,6 +190,8 @@ function LazyFileDiff({
         patch={patch}
         failed={failed}
         options={options}
+        // the diff keeps a selection until told otherwise, so a commentable file clears it once its form closes
+        selectedLines={onLineComment ? (selected ?? null) : undefined}
         annotations={annotations}
         header={header}
         headerActions={headerActions}
@@ -202,6 +207,7 @@ export function FileDiff({
   patch,
   failed,
   options,
+  selectedLines,
   annotations,
   header,
   headerActions,
@@ -212,12 +218,14 @@ export function FileDiff({
 > & {
   patch?: string;
   failed?: PatchFailure;
+  selectedLines?: SelectedLineRange | null;
   options: PatchDiffProps<ReactNode, undefined>["options"];
 }) {
   return patch ? (
     <PatchDiff
       patch={patch}
       options={options}
+      selectedLines={selectedLines}
       // the diff keeps its last annotations when handed none, so a file whose last one went away gets an empty list
       lineAnnotations={annotations ?? NO_ANNOTATIONS}
       renderAnnotation={(annotation) => annotation.metadata}

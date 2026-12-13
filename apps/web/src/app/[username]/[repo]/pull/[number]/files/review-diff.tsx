@@ -24,7 +24,10 @@ import {
 } from "@/components/pull-requests/actions";
 import { CheckAnnotation } from "@/components/pull-requests/check-annotation";
 import { DiffView } from "@/components/pull-requests/diff-view";
-import { InlineReviewThread } from "@/components/pull-requests/review";
+import {
+  DiffInset,
+  InlineReviewThread,
+} from "@/components/pull-requests/review";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -47,6 +50,7 @@ import { type DiffStyle, ReviewBar } from "./review-bar";
 import {
   createViewedQueue,
   isFilterShortcut,
+  selectionOf,
   isTypingTarget,
   nextViewedState,
   readDiffStyle,
@@ -313,6 +317,7 @@ export function ReviewDiff({
             annotations={annotations}
             headers={headers}
             onLineComment={canReview ? onLineComment : undefined}
+            selected={selectionOf(target)}
             diffStyle={phone ? "unified" : diffStyle}
             collapsed={collapsed}
             headerActions={headerActions}
@@ -527,9 +532,9 @@ function LineCommentForm({
   }
 
   return (
-    <div className="px-3 py-2 font-sans">
+    <DiffInset>
       <form
-        className="flex flex-col gap-2 rounded-lg border border-l-[3px] border-l-primary/70 bg-card p-3 shadow-md"
+        className="flex flex-col gap-2 p-3"
         onSubmit={(event) => {
           event.preventDefault();
           add.execute({ username, repo, number, comment });
@@ -592,7 +597,7 @@ function LineCommentForm({
           </Button>
         </div>
       </form>
-    </div>
+    </DiffInset>
   );
 }
 

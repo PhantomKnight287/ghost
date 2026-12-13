@@ -18,6 +18,7 @@ export type DiffViewProps = Pick<
   | "annotations"
   | "headers"
   | "onLineComment"
+  | "selected"
   | "diffStyle"
   | "collapsed"
   | "headerActions"

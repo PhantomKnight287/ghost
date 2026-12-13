@@ -3,7 +3,7 @@
 import { CircleCheck, CircleX, MessageSquare } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "cn";
 
@@ -178,14 +178,23 @@ export function ThreadCard({
   );
 }
 
-/** A line comment thread as it sits inside a diff: a raised card set in from the code around it, so it cannot be mistaken for more of the file. */
-export function InlineReviewThread(props: ComponentProps<typeof ReviewThread>) {
+/** What sits between a diff's lines: a muted band across the file holding a plain box, so it never reads as more of the code. */
+export function DiffInset({ children }: { children: ReactNode }) {
   return (
-    <div className="px-3 py-2 font-sans">
-      <div className="overflow-hidden rounded-lg border border-l-[3px] border-l-primary/70 bg-card shadow-md">
-        <ReviewThread {...props} />
+    <div className="border-y bg-muted/60 px-4 py-3 font-sans">
+      <div className="overflow-hidden rounded-md border bg-background">
+        {children}
       </div>
     </div>
+  );
+}
+
+/** A line comment thread as it sits inside a diff. */
+export function InlineReviewThread(props: ComponentProps<typeof ReviewThread>) {
+  return (
+    <DiffInset>
+      <ReviewThread {...props} />
+    </DiffInset>
   );
 }
 

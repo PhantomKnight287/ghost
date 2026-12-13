@@ -31,6 +31,8 @@ export type LazyFileDiffsProps = {
   headers?: Record<string, ReactNode>;
   /** Shows a comment button in the gutter and receives the lines it picked. */
   onLineComment?: LineCommentHandler;
+  /** The lines being commented on, keyed by path; every other file of a commentable diff shows no selection. */
+  selected?: Record<string, SelectedLineRange>;
   diffStyle?: "split" | "unified";
   /** Files whose diff is folded to its header, keyed by path. */
   collapsed?: Record<string, boolean>;
@@ -48,6 +50,7 @@ export type LazyFileDiffProps = {
   annotations?: LineAnnotations;
   header?: ReactNode;
   onLineComment?: LineCommentHandler;
+  selected?: SelectedLineRange;
   diffStyle?: "split" | "unified";
   collapsed?: boolean;
   headerActions?: ReactNode;
