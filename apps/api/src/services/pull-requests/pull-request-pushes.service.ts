@@ -16,8 +16,11 @@ import {
 } from '../../lib/pull-requests/commit-events.js';
 import { RepositoryMaterializerService } from '../git/materializer/repository-materializer.service.js';
 import { errorMessage } from '../../lib/error-message.js';
+import { landingCommit } from '../../lib/git/merge/landing-commit.js';
+import { closeIssue } from '../../lib/issues/close-issue.js';
+import { PullRequestRangesService } from './pull-request-ranges.service.js';
 
-/** Puts what a push did to an open pull request's head into its timeline. Every writer of a branch calls it once the push has landed: git pushes, applied suggestions, and merges into a branch another request is from. */
+/** Puts what a push did to open pull requests into their timelines: commits added to a head, and a head brought into its base, which merges the request. Every writer of a branch calls it once the push has landed: git pushes, applied suggestions, and merges into a branch another request is from. */
 @Injectable()
 export class PullRequestPushesService {
   private readonly logger = new Logger(PullRequestPushesService.name);
@@ -25,6 +28,7 @@ export class PullRequestPushesService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly materializer: RepositoryMaterializerService,
+    private readonly ranges: PullRequestRangesService,
   ) {}
 
   /** Never rejects: the push it follows has already landed, and a missing timeline entry must not fail it. */
@@ -33,14 +37,22 @@ export class PullRequestPushesService {
     transitions: RefTransition[];
     pushedBy: string | null;
   }) {
-    await this.record(push).catch((error: unknown) =>
-      this.logger.warn(
-        `Pull request commits were not recorded for ${push.repositoryId}: ${errorMessage(error)}`,
+    await Promise.all([
+      this.recordHeads(push).catch((error: unknown) =>
+        this.logger.warn(
+          `Pull request commits were not recorded for ${push.repositoryId}: ${errorMessage(error)}`,
+        ),
       ),
-    );
+      this.recordMerges(push).catch((error: unknown) =>
+        this.logger.warn(
+          `Pull requests merged by a push were not recorded for ${push.repositoryId}: ${errorMessage(error)}`,
+        ),
+      ),
+    ]);
   }
 
-  private async record({
+  /** Marks merged each open request whose head this push brought into its base, as GitHub does for a merge made outside it. The base just before the push is kept, so the request still reads as the change it was. */
+  private async recordMerges({
     repositoryId,
     transitions,
     pushedBy,
@@ -49,21 +61,90 @@ export class PullRequestPushesService {
     transitions: RefTransition[];
     pushedBy: string | null;
   }) {
-    // a deleted branch adds nothing; its request shows the head as gone
+    // a new branch was no request's base before it existed
     const moved = new Map(
-      transitions
-        .filter(
-          ({ ref, newOid }) =>
-            ref.startsWith(BRANCH_PREFIX) && !newOid.equals(ZERO_OID),
-        )
-        .map(({ ref, oldOid, newOid }) => [
-          ref.slice(BRANCH_PREFIX.length),
-          {
-            before: oldOid.equals(ZERO_OID) ? null : oldOid.toString('hex'),
-            after: newOid.toString('hex'),
-          },
-        ]),
+      [...branchMoves(transitions)].filter(([, { before }]) => before !== null),
     );
+    if (moved.size === 0) return;
+
+    const candidates = await this.db
+      .select({
+        id: schema.pullRequest.id,
+        issueId: schema.pullRequest.issueId,
+        baseRef: schema.pullRequest.baseRef,
+        headRepositoryId: schema.pullRequest.headRepositoryId,
+        headRef: schema.pullRequest.headRef,
+      })
+      .from(schema.pullRequest)
+      .where(
+        and(
+          eq(schema.pullRequest.state, 'open'),
+          eq(schema.pullRequest.baseRepositoryId, repositoryId),
+          inArray(schema.pullRequest.baseRef, [...moved.keys()]),
+        ),
+      );
+    if (candidates.length === 0) return;
+
+    const [repository] = await this.db
+      .select()
+      .from(schema.repository)
+      .where(eq(schema.repository.id, repositoryId));
+    if (!repository) return;
+    const baseDirectory = await this.materializer.open(repository);
+
+    for (const pull of candidates) {
+      const head = await this.ranges.branchTip(
+        pull.headRepositoryId,
+        pull.headRef,
+      );
+      if (!head) continue;
+      const { before, after } = moved.get(pull.baseRef)!;
+      const landing = await landingCommit({
+        gitDir: baseDirectory,
+        head,
+        tip: after,
+        since: before,
+      });
+      if (!landing) continue;
+
+      await this.db.transaction(async (tx) => {
+        const [merged] = await tx
+          .update(schema.pullRequest)
+          .set({
+            state: 'merged',
+            mergeCommitSha: landing,
+            headSha: head,
+            closedBaseSha: before,
+            mergedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(schema.pullRequest.id, pull.id),
+              eq(schema.pullRequest.state, 'open'),
+            ),
+          )
+          .returning({ id: schema.pullRequest.id });
+        if (!merged) return;
+        await closeIssue(tx, {
+          issueId: pull.issueId,
+          actorId: pushedBy,
+          type: 'merged',
+          commitSha: landing,
+        });
+      });
+    }
+  }
+
+  private async recordHeads({
+    repositoryId,
+    transitions,
+    pushedBy,
+  }: {
+    repositoryId: string;
+    transitions: RefTransition[];
+    pushedBy: string | null;
+  }) {
+    const moved = branchMoves(transitions);
     if (moved.size === 0) return;
 
     const affected = await this.db
@@ -156,4 +237,22 @@ export class PullRequestPushesService {
       });
     }
   }
+}
+
+/** Each branch the push moved, by name, with where it was and where it is now. A deleted branch is left out: it adds nothing, and its requests show the branch as gone. */
+function branchMoves(transitions: RefTransition[]) {
+  return new Map(
+    transitions
+      .filter(
+        ({ ref, newOid }) =>
+          ref.startsWith(BRANCH_PREFIX) && !newOid.equals(ZERO_OID),
+      )
+      .map(({ ref, oldOid, newOid }) => [
+        ref.slice(BRANCH_PREFIX.length),
+        {
+          before: oldOid.equals(ZERO_OID) ? null : oldOid.toString('hex'),
+          after: newOid.toString('hex'),
+        },
+      ]),
+  );
 }

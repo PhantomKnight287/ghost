@@ -53,6 +53,7 @@ rejected, and the consequences — including the bad ones.
 - [0039 — A pull request's commits are recorded in its timeline as each push lands](0039-pull-request-commits-are-recorded-per-push.md)
 - [0040 — A release's source archives are stored, and billed like its assets](0040-release-source-archives-are-stored-and-billed.md)
 - [0041 — Review requests keep their history, and ownership is read from the base branch](0041-review-requests-keep-their-history.md)
+- [0043 — A closed pull request keeps its range, and a push that brings a head into its base merges it](0043-closed-pull-requests-keep-their-range.md)
 
 ## Open
 
