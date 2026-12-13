@@ -11,6 +11,7 @@ export function DiffView({
   headers,
   onLineComment,
   selected,
+  loadContents,
   diffStyle,
   collapsed,
   headerActions,
@@ -47,6 +48,7 @@ export function DiffView({
           headers={headers}
           onLineComment={onLineComment}
           selected={selected}
+          loadContents={loadContents}
           diffStyle={diffStyle}
           collapsed={collapsed}
           headerActions={headerActions}

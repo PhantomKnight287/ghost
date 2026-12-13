@@ -131,6 +131,7 @@ export default async function PullRequestFilesPage({
       checkAnnotations={checkAnnotations}
       canReview={viewer !== null && pull.data.state === "open"}
       isAuthor={viewer === pull.data.authorUsername}
+      baseBlobUrl={`${API_URL}/api/repositories/${username}/${repo}/blob`}
       blobUrl={
         pull.data.head.username &&
         `${API_URL}/api/repositories/${pull.data.head.username}/${pull.data.head.slug}/blob`

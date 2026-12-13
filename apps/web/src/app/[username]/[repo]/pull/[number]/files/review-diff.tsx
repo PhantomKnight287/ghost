@@ -36,11 +36,15 @@ import { Spinner } from "@/components/ui/spinner";
 import { MarkdownEditor } from "@/components/markdown-editor/markdown-editor";
 import { SideDrawer } from "@/components/side-drawer";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { LineAnnotations, LineCommentHandler } from "@/types/diffs";
+import { readTextBlob } from "@/lib/pull-requests/text-blob";
+import type {
+  FileContentsLoader,
+  LineAnnotations,
+  LineCommentHandler,
+} from "@/types/diffs";
 import type {
   FileViewedState,
   PullRequestFile,
-  RepositoryBlob,
   PullRequestReview,
   ReviewComment,
 } from "@/types/pull-request";
@@ -81,6 +85,7 @@ export function ReviewDiff({
   canReview,
   isAuthor,
   blobUrl,
+  baseBlobUrl,
   headers,
   checkAnnotations,
   ignoreWhitespace,
@@ -93,6 +98,8 @@ export function ReviewDiff({
   to: string;
   /** Blob endpoint of the head repository, which a suggestion is prefilled from; null once that repository is gone. */
   blobUrl: string | null;
+  /** Blob endpoint of the base repository, which the unchanged lines before the diff are read from. */
+  baseBlobUrl: string;
   patchUrl: string;
   files: PullRequestFile[];
   /** Shown in each file's header, keyed by path. */
@@ -139,6 +146,20 @@ export function ReviewDiff({
   }, [phone]);
   const signedIn = viewing.viewer !== null;
   const onToggleViewed = signedIn ? toggleViewed : undefined;
+
+  const loadContents = useCallback<FileContentsLoader>(
+    async (path) => {
+      if (!blobUrl) return null;
+      const [oldContents, newContents] = await Promise.all([
+        readTextBlob(baseBlobUrl, path, from),
+        readTextBlob(blobUrl, path, to),
+      ]);
+      return oldContents === null || newContents === null
+        ? null
+        : { oldContents, newContents };
+    },
+    [baseBlobUrl, blobUrl, from, to],
+  );
 
   const onLineComment = useCallback<LineCommentHandler>((path, range) => {
     const startSide = range.side ?? "additions";
@@ -194,10 +215,7 @@ export function ReviewDiff({
         {...viewing}
         target={target}
         hasPending={pending !== null}
-        fileUrl={
-          blobUrl &&
-          `${blobUrl}?${new URLSearchParams({ path: target.path, ref: to })}`
-        }
+        readFile={blobUrl ? () => readTextBlob(blobUrl, target.path, to) : null}
         onDone={() => setTarget(null)}
       />,
     );
@@ -318,6 +336,7 @@ export function ReviewDiff({
             headers={headers}
             onLineComment={canReview ? onLineComment : undefined}
             selected={selectionOf(target)}
+            loadContents={blobUrl ? loadContents : undefined}
             diffStyle={phone ? "unified" : diffStyle}
             collapsed={collapsed}
             headerActions={headerActions}
@@ -484,13 +503,13 @@ function LineCommentForm({
   number,
   target,
   hasPending,
-  fileUrl,
+  readFile,
   onDone,
 }: Viewing & {
   target: LineTarget;
   hasPending: boolean;
-  /** The file at the head, for prefilling a suggestion with the lines it replaces. */
-  fileUrl: string | null;
+  /** Reads the file at the head, for prefilling a suggestion with the lines it replaces. */
+  readFile: (() => Promise<string | null>) | null;
   onDone: () => void;
 }) {
   const router = useRouter();
@@ -509,25 +528,18 @@ function LineCommentForm({
   const comment = { ...target, body };
   const first = target.startLine ?? target.line;
   const suggestable =
-    fileUrl !== null &&
+    readFile !== null &&
     target.side === "additions" &&
     (target.startSide ?? target.side) === "additions";
 
   // Starts from the lines being replaced, so the reviewer edits them rather than retyping; an empty block still works if the file cannot be read.
   async function suggest() {
-    const lines = fileUrl
-      ? await fetch(fileUrl, { credentials: "include" })
-          .then((response) => (response.ok ? response.json() : null))
-          .then((blob: RepositoryBlob | null) =>
-            blob?.encoding === "utf-8" && blob.content !== null
-              ? blob.content
-                  .split(/\r?\n/)
-                  .slice(first - 1, target.line)
-                  .join("\n")
-              : "",
-          )
-          .catch(() => "")
-      : "";
+    const content = readFile ? await readFile() : null;
+    const lines =
+      content
+        ?.split(/\r?\n/)
+        .slice(first - 1, target.line)
+        .join("\n") ?? "";
     setBody(`${body}${body ? "\n" : ""}\`\`\`suggestion\n${lines}\n\`\`\`\n`);
   }
 

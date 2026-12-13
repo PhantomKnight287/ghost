@@ -28,6 +28,9 @@ const NO_ANNOTATIONS: NonNullable<LazyFileDiffProps["annotations"]> = [];
 /** `moved` when the pull request no longer has the range the page listed its files at. */
 type PatchFailure = "moved" | "error";
 
+const selectionKey = (range: SelectedLineRange) =>
+  `${range.side}:${range.start}-${range.endSide}:${range.end}`;
+
 /** More than one line, which a plain click on a line number never is. */
 export const isMultiLine = (range: SelectedLineRange) =>
   range.start !== range.end ||
@@ -51,6 +54,7 @@ export function FileDiffs({
   headers,
   onLineComment,
   selected,
+  loadContents,
   diffStyle,
   collapsed,
   headerActions,
@@ -80,6 +84,7 @@ export function FileDiffs({
               header={headers?.[file.path]}
               onLineComment={onLineComment}
               selected={selected?.[file.path]}
+              loadContents={loadContents}
               diffStyle={diffStyle}
               collapsed={collapsed?.[file.path]}
               headerActions={headerActions?.[file.path]}
@@ -101,6 +106,7 @@ function LazyFileDiff({
   header,
   onLineComment,
   selected,
+  loadContents,
   diffStyle = "split",
   collapsed,
   headerActions,
@@ -117,6 +123,16 @@ function LazyFileDiff({
   }>();
   const patch = loaded?.request === request ? loaded.patch : undefined;
   const failed = loaded?.request === request ? loaded.failed : undefined;
+  // the lines picked so far, held here so a render mid-drag hands the diff the selection it is making rather than none
+  const [picked, setPicked] = useState<SelectedLineRange | null>(null);
+  const openOn = selected && selectionKey(selected);
+  const [lastOpenOn, setLastOpenOn] = useState(openOn);
+  if (openOn !== lastOpenOn) {
+    setLastOpenOn(openOn);
+    // a form closing clears the lines it was opened on
+    if (!openOn) setPicked(null);
+  }
+
   const options = useMemo(
     () =>
       ({
@@ -129,12 +145,25 @@ function LazyFileDiff({
             onLineComment(file.path, range),
           // dragging across line numbers, or a click and a shift-click, picks lines to comment on together
           enableLineSelection: true,
+          onLineSelectionChange: setPicked,
+          onLineSelected: setPicked,
           onLineSelectionEnd: (range: SelectedLineRange | null) => {
             if (range && isMultiLine(range)) onLineComment(file.path, range);
           },
         }),
+        ...(loadContents && {
+          loadDiffFiles: async () => {
+            const contents = await loadContents(file.path);
+            if (!contents)
+              throw new Error(`Could not read ${file.path} to expand it.`);
+            return {
+              oldFile: { name: file.path, contents: contents.oldContents },
+              newFile: { name: file.path, contents: contents.newContents },
+            };
+          },
+        }),
       }) as const,
-    [diffStyle, collapsed, onLineComment, file.path],
+    [diffStyle, collapsed, onLineComment, loadContents, file.path],
   );
 
   // a submodule's patch is its "Subproject commit" line, which the placeholder states without a fetch
@@ -190,8 +219,8 @@ function LazyFileDiff({
         patch={patch}
         failed={failed}
         options={options}
-        // the diff keeps a selection until told otherwise, so a commentable file clears it once its form closes
-        selectedLines={onLineComment ? (selected ?? null) : undefined}
+        // the diff keeps a selection until told otherwise: the open form's lines, else those being picked, else none
+        selectedLines={onLineComment ? (selected ?? picked) : undefined}
         annotations={annotations}
         header={header}
         headerActions={headerActions}

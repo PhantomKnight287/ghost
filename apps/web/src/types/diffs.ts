@@ -21,6 +21,11 @@ export type LineCommentHandler = (
   range: SelectedLineRange,
 ) => void;
 
+/** Both sides of a file in full, which lets a diff open the unchanged lines between its hunks; null when either cannot be read. */
+export type FileContentsLoader = (
+  path: string,
+) => Promise<{ oldContents: string; newContents: string } | null>;
+
 export type LazyFileDiffsProps = {
   /** Patch endpoint of the commit or request, queried one `path` at a time. */
   patchUrl: string;
@@ -33,6 +38,8 @@ export type LazyFileDiffsProps = {
   onLineComment?: LineCommentHandler;
   /** The lines being commented on, keyed by path; every other file of a commentable diff shows no selection. */
   selected?: Record<string, SelectedLineRange>;
+  /** Shows a button on each run of unchanged lines that opens them. */
+  loadContents?: FileContentsLoader;
   diffStyle?: "split" | "unified";
   /** Files whose diff is folded to its header, keyed by path. */
   collapsed?: Record<string, boolean>;
@@ -51,6 +58,7 @@ export type LazyFileDiffProps = {
   header?: ReactNode;
   onLineComment?: LineCommentHandler;
   selected?: SelectedLineRange;
+  loadContents?: FileContentsLoader;
   diffStyle?: "split" | "unified";
   collapsed?: boolean;
   headerActions?: ReactNode;
