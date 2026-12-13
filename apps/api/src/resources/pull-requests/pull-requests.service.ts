@@ -1385,16 +1385,25 @@ export class PullRequestsService {
           ),
         );
       if (open) throw new PullRequestAlreadyOpenError(open.number);
+      // issue before request, as the closed-request backfill locks them, so the two cannot deadlock
+      await tx
+        .select({ id: schema.issue.id })
+        .from(schema.issue)
+        .where(eq(schema.issue.id, pullRequest.issueId))
+        .for('update');
+      const [current] = await tx
+        .select({ state: schema.pullRequest.state })
+        .from(schema.pullRequest)
+        .where(eq(schema.pullRequest.id, pullRequest.id))
+        .for('update');
+      // the backfill may have found it merged since it was read
+      if (current?.state !== 'closed')
+        throw new PullRequestNotOpenError(current?.state ?? 'closed');
       await tx
         .update(schema.pullRequest)
         // open again, it follows its branches rather than the range it closed on
         .set({ state: 'open', closedBaseSha: null })
-        .where(
-          and(
-            eq(schema.pullRequest.id, pullRequest.id),
-            eq(schema.pullRequest.state, 'closed'),
-          ),
-        );
+        .where(eq(schema.pullRequest.id, pullRequest.id));
     });
     // Closing stopped the pull refs following the branches; they pick up again from here.
     this.pullRefs.syncInBackground(pullRequest.id);
@@ -1554,26 +1563,35 @@ export class PullRequestsService {
         (error.branch === pullRequest.headRef ||
           error.branch === pullRequest.baseRef)
       )
-        return this.openDeleted(pullRequest, base);
+        return this.openDeleted(
+          pullRequest,
+          base,
+          await this.branchTip(
+            pullRequest.headRepositoryId,
+            pullRequest.headRef,
+          ),
+        );
       throw error;
     }
   }
 
-  /** A request whose head is gone: its last known tip, with nothing left to diff or merge. */
+  /** A request whose head or base is gone: the head where it stands, or its last known tip once it is gone too, with nothing left to diff or merge. */
   private async openDeleted(
     pullRequest: PullRequest,
     base: AuthorizedRepository,
+    liveHead: string | null = null,
   ) {
+    const headSha = liveHead ?? pullRequest.headSha;
     return {
       pullRequest,
       base,
       baseDirectory: await this.materializer.open(base),
       alternates: [],
       env: undefined,
-      baseSha: pullRequest.headSha,
-      headSha: pullRequest.headSha,
+      baseSha: headSha,
+      headSha,
       mergeBase: null,
-      headDeleted: true,
+      headDeleted: !liveHead,
     };
   }
 

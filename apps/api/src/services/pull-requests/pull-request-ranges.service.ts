@@ -12,6 +12,8 @@ import { resolveCommit, toBranchRef } from '../../lib/git/tree/resolve-ref.js';
 import { CommitNotFoundError } from '../../lib/repositories/repositories.errors.js';
 import { RepositoryMaterializerService } from '../git/materializer/repository-materializer.service.js';
 
+type Tips = { baseSha?: string; baseBefore?: string; headSha?: string };
+
 /** Where a request's branches stand: what a closing request keeps, so its diff outlives them. */
 @Injectable()
 export class PullRequestRangesService {
@@ -36,7 +38,7 @@ export class PullRequestRangesService {
     );
   }
 
-  /** What closing the request records: the range it closed on, or, when its base already holds its head through a merge commit, the merge it really is, as a push whose merge is still being recorded leaves it. `tips` stands in for a branch a push just deleted. Null when either branch is gone, the base cannot read the head because its pull ref was never copied, or the base took the head by a fast-forward whose earlier base is not known here; the request then keeps no range and is read as before. A git that fails is null too, so a close never waits on storage: the request is left for the backfill to pin. */
+  /** What closing the request records: the range it closed on, or, when its base already holds its head through a merge commit, the merge it really is, as a push whose merge is still being recorded leaves it. `tips` stands in for a branch a push just deleted or moved; with `baseBefore`, the base that push replaced, a head the push brought in is merged by it, a fast-forward included. Null when either branch is gone, the base cannot read the head because its pull ref was never copied, or the base took the head by a fast-forward whose earlier base is not known here; the request then keeps no range and is read as before. A git that fails is null too, so a close never waits on storage: the request is left for the backfill to pin. */
   async atClose(
     pullRequest: {
       id: string;
@@ -45,7 +47,7 @@ export class PullRequestRangesService {
       headRepositoryId: string | null;
       headRef: string;
     },
-    tips: { baseSha?: string; headSha?: string } = {},
+    tips: Tips = {},
   ): Promise<Closing | null> {
     try {
       return await this.capture(pullRequest, tips);
@@ -64,7 +66,7 @@ export class PullRequestRangesService {
       headRepositoryId: string | null;
       headRef: string;
     },
-    tips: { baseSha?: string; headSha?: string },
+    tips: Tips,
   ): Promise<Closing | null> {
     const [repository] = await this.db
       .select()
@@ -79,6 +81,22 @@ export class PullRequestRangesService {
     ]);
     if (!baseTip || !headSha || !(await hasObject(gitDir, headSha)))
       return null;
+
+    if (tips.baseBefore) {
+      const landing = await landingCommit({
+        gitDir,
+        head: headSha,
+        tip: baseTip,
+        since: tips.baseBefore,
+      });
+      if (landing)
+        return {
+          state: 'merged' as const,
+          mergeCommitSha: landing,
+          closedBaseSha: tips.baseBefore,
+          headSha,
+        };
+    }
 
     const landing = await this.landingOf(gitDir, headSha, baseTip);
     if (landing.kind === 'merged')

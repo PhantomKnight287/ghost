@@ -1,6 +1,6 @@
 import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, inArray, or } from 'drizzle-orm';
+import { and, eq, inArray, lte, or, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import { MAX_PUSH_COMMITS, publishEvent } from '../../lib/events/events.js';
@@ -15,6 +15,7 @@ import {
   recordCommitEvents,
 } from '../../lib/pull-requests/commit-events.js';
 import { RepositoryMaterializerService } from '../git/materializer/repository-materializer.service.js';
+import { PullRefsService } from '../git/pull-refs/pull-refs.service.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { landingCommit } from '../../lib/git/merge/landing-commit.js';
 import { closePullRequest } from '../../lib/pull-requests/close-pull-request.js';
@@ -29,6 +30,7 @@ export class PullRequestPushesService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly materializer: RepositoryMaterializerService,
     private readonly ranges: PullRequestRangesService,
+    private readonly pullRefs: PullRefsService,
   ) {}
 
   /** Never rejects: the push it follows has already landed, and a missing timeline entry must not fail it. */
@@ -37,8 +39,10 @@ export class PullRequestPushesService {
     transitions: RefTransition[];
     pushedBy: string | null;
   }) {
+    // a request opened after the push, on a branch restored since, is not the deleted branch's
+    const receivedAt = new Date();
     await Promise.all([
-      this.recordDeletions(push).catch((error: unknown) =>
+      this.recordDeletions({ ...push, receivedAt }).catch((error: unknown) =>
         this.logger.warn(
           `Pull requests on deleted branches were not closed for ${push.repositoryId}: ${errorMessage(error)}`,
         ),
@@ -56,18 +60,21 @@ export class PullRequestPushesService {
     ]);
   }
 
-  /** Closes each open request whose head or base branch this push deleted, as GitHub does, read from where the branches stood. A deleted head is recorded on the timeline. A head its base already holds through a merge commit is the merge it really is: Ghost Sync deletes a branch GitHub merged right after pushing the merge. */
+  /** Closes each open request whose head or base branch this push deleted, as GitHub does, read from where the branches stood. A deleted head is recorded on the timeline, and copied into the base first so the closed request can still be read. A head its base already holds is the merge it really is: through a merge commit, as Ghost Sync deletes a branch GitHub merged right after pushing the merge, or through this same push moving the base. One request failing leaves the others to close. */
   private async recordDeletions({
     repositoryId,
     transitions,
     pushedBy,
+    receivedAt,
   }: {
     repositoryId: string;
     transitions: RefTransition[];
     pushedBy: string | null;
+    receivedAt: Date;
   }) {
     const deleted = branchDeletions(transitions);
     if (deleted.size === 0) return;
+    const moved = branchMoves(transitions);
 
     const affected = await this.db
       .select({
@@ -79,9 +86,11 @@ export class PullRequestPushesService {
         headRef: schema.pullRequest.headRef,
       })
       .from(schema.pullRequest)
+      .innerJoin(schema.issue, eq(schema.issue.id, schema.pullRequest.issueId))
       .where(
         and(
           eq(schema.pullRequest.state, 'open'),
+          lte(schema.issue.createdAt, receivedAt),
           or(
             and(
               eq(schema.pullRequest.headRepositoryId, repositoryId),
@@ -104,25 +113,74 @@ export class PullRequestPushesService {
         pull.baseRepositoryId === repositoryId
           ? deleted.get(pull.baseRef)
           : undefined;
-      const closing = await this.ranges.atClose(pull, {
-        headSha: headDeleted,
-        baseSha: baseDeleted,
+      const baseMoved =
+        pull.baseRepositoryId === repositoryId
+          ? moved.get(pull.baseRef)
+          : undefined;
+      await this.closeDeleted(pull, {
+        pushedBy,
+        headDeleted,
+        baseSha: baseDeleted ?? baseMoved?.after,
+        baseBefore: baseMoved?.before ?? undefined,
+      }).catch((error: unknown) =>
+        this.logger.warn(
+          `Pull request ${pull.id} was not closed for its deleted branch: ${errorMessage(error)}`,
+        ),
+      );
+    }
+  }
+
+  private async closeDeleted(
+    pull: {
+      id: string;
+      issueId: string;
+      baseRepositoryId: string;
+      baseRef: string;
+      headRepositoryId: string | null;
+      headRef: string;
+    },
+    {
+      pushedBy,
+      headDeleted,
+      baseSha,
+      baseBefore,
+    }: {
+      pushedBy: string | null;
+      headDeleted?: string;
+      baseSha?: string;
+      baseBefore?: string;
+    },
+  ) {
+    if (headDeleted)
+      // a copy that fails or is over quota leaves the request closing with no range
+      await this.pullRefs
+        .sync(pull.id, headDeleted)
+        .catch((error: unknown) =>
+          this.logger.warn(
+            `Pull request ${pull.id} head ${headDeleted} was not kept: ${errorMessage(error)}`,
+          ),
+        );
+    const closing = await this.ranges.atClose(pull, {
+      headSha: headDeleted,
+      baseSha,
+      baseBefore,
+    });
+    await this.db.transaction(async (tx) => {
+      const closed = await closePullRequest(tx, {
+        issueId: pull.issueId,
+        actorId: pushedBy,
+        closing,
       });
-      await this.db.transaction(async (tx) => {
-        if (headDeleted)
-          await tx.insert(schema.issueEvent).values({
-            issueId: pull.issueId,
-            actorId: pushedBy,
-            type: 'head_ref_deleted',
-            commitSha: headDeleted,
-          });
-        await closePullRequest(tx, {
+      if (closed && headDeleted)
+        await tx.insert(schema.issueEvent).values({
           issueId: pull.issueId,
           actorId: pushedBy,
-          closing,
+          type: 'head_ref_deleted',
+          commitSha: headDeleted,
+          // the close was written at the same now(); the deletion that caused it reads first
+          createdAt: sql`now() - interval '1 millisecond'`,
         });
-      });
-    }
+    });
   }
 
   /** Marks merged each open request whose head this push brought into its base, as GitHub does for a merge made outside it. The base just before the push is kept, so the request still reads as the change it was. */

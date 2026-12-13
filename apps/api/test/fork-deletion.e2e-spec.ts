@@ -5,7 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { hasBackends, signUp, startApp } from './harness.js';
 
@@ -105,6 +105,24 @@ describe.skipIf(!hasBackends)(
 
     it('deletes the fork once its pull requests are merged or closed, and keeps them', async () => {
       const abandoned = await openPull('abandoned');
+      // the close keeps a range only once the base holds the fork's head
+      const pullHead = async () =>
+        (
+          await promisify(execFile)(
+            'git',
+            [
+              'ls-remote',
+              `${origin}/${owner}/${repo}.git`,
+              `refs/pull/${abandoned}/head`,
+            ],
+            { cwd: work, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
+          )
+        ).stdout.split('\t')[0];
+      const abandonedHead = git('rev-parse', 'abandoned');
+      await vi.waitFor(
+        async () => expect(await pullHead()).toBe(abandonedHead),
+        { timeout: 15_000, interval: 200 },
+      );
       await api()
         .post(pull('1/merge'))
         .set('cookie', upstream.cookie)

@@ -8,7 +8,9 @@ A push that deletes a branch closes every open pull request whose head or base i
 
 This applies to a fork's head branch too: the push that deletes it lands in the fork, and the requests it heads close the same way.
 
-A request whose deleted head its base already holds through a merge commit is recorded as merged instead, as a close is. Ghost Sync deletes a branch GitHub merged right after mirroring the merge, and either push can be recorded first.
+A request whose deleted head its base already holds through a merge commit is recorded as merged instead, as a close is. Ghost Sync deletes a branch GitHub merged right after mirroring the merge, and either push can be recorded first. When the same push moves the base and deletes the head, the base before that push is known, so a head it brought in is merged by it, a fast-forward included.
+
+A deleted fork head is copied into the base's pull refs before the close, under the same quota as any pull ref write, so the range it keeps can be read. If the copy fails, the request closes with no range.
 
 Restoring the branch lets the request be reopened; reopening already requires its head branch to exist.
 
@@ -24,3 +26,4 @@ GitHub closes a request whose base branch is deleted too, unless it retargets it
 
 - A request opened while its head or base branch is missing, before the push that deleted it is recorded or from before this decision, still reads at its last known head with nothing to merge rather than answering 404.
 - Restoring a deleted head branch records no event and reopens nothing by itself.
+- Only requests opened before the deleting push was received are closed by it; one opened on a branch restored since stays open.

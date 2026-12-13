@@ -150,6 +150,19 @@ describe.skipIf(!hasBackends)('pull requests merged by a push', () => {
     expect(await changed(number)).toEqual(['fast.txt']);
   });
 
+  it('marks a request merged by a fast-forward of the base in the push that deletes its head', async () => {
+    const head = await branch('fast-gone');
+    const number = await open('fast-gone');
+    git('merge', '-q', '--ff-only', 'fast-gone');
+    await push('main', ':fast-gone');
+
+    expect(await settled(number, 'merged')).toMatchObject({
+      state: 'merged',
+      mergeCommitSha: head,
+    });
+    expect(await changed(number)).toEqual(['fast-gone.txt']);
+  });
+
   it('records a close that arrives before the merging push is recorded as the merge', async () => {
     await branch('raced');
     const number = await open('raced');
