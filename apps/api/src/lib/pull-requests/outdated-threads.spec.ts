@@ -38,8 +38,21 @@ describe('outdatedThreads', () => {
 
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  const check = (threads: { id: string; path: string; commitSha: string }[]) =>
-    outdatedThreads({ gitDir, baseSha, mergeBase: baseSha, headSha, threads });
+  const check = (
+    threads: {
+      id: string;
+      path: string;
+      commitSha: string;
+      baseSha?: string;
+    }[],
+  ) =>
+    outdatedThreads({
+      gitDir,
+      baseSha,
+      mergeBase: baseSha,
+      headSha,
+      threads: threads.map((thread) => ({ baseSha: null, ...thread })),
+    });
 
   it('outdates a thread whose file changed since its commit', async () => {
     expect(await check([{ id: 'a', path: 'a.txt', commitSha: first }])).toEqual(
@@ -59,6 +72,18 @@ describe('outdatedThreads', () => {
     ).toEqual(new Set());
   });
 
+  it('measures a thread from the base its diff was taken from', async () => {
+    expect(
+      await check([{ id: 'b', path: 'b.txt', commitSha: first, baseSha }]),
+    ).toEqual(new Set());
+    // From `first` itself the file showed no change, so the diff that holds it now is not the one commented on.
+    expect(
+      await check([
+        { id: 'b', path: 'b.txt', commitSha: first, baseSha: first },
+      ]),
+    ).toEqual(new Set(['b']));
+  });
+
   it('outdates a thread on a commit that cannot be read', async () => {
     expect(
       await check([{ id: 'x', path: 'b.txt', commitSha: 'f'.repeat(40) }]),
@@ -72,7 +97,7 @@ describe('outdatedThreads', () => {
         baseSha,
         mergeBase: null,
         headSha,
-        threads: [{ id: 'b', path: 'b.txt', commitSha: first }],
+        threads: [{ id: 'b', path: 'b.txt', commitSha: first, baseSha }],
       }),
     ).toEqual(new Set(['b']));
   });

@@ -47,5 +47,8 @@ describe("readTextBlob", () => {
 
     answer(new Error("offline"));
     expect(await readTextBlob("https://api/blob", "a.ts", "abc")).toBeNull();
+
+    answer(new Response('{"encoding":"utf-8","con', { status: 200 }));
+    expect(await readTextBlob("https://api/blob", "a.ts", "abc")).toBeNull();
   });
 });

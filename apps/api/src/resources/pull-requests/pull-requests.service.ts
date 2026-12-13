@@ -655,13 +655,21 @@ export class PullRequestsService {
 
   /** The request's threads, of those the requester can see, whose file has changed since they were left, so their lines no longer point at what was commented. */
   async getOutdatedThreads(params: PullRequestRef) {
-    const git = await this.open(params);
+    const git = await this.open(params).catch(async (error: unknown) => {
+      // A closed request can lose its base branch; its threads then have no diff left to sit in and read as its last head left them.
+      if (!(error instanceof BranchNotFoundError)) throw error;
+      const { pullRequest, base } = await this.load(params);
+      if (pullRequest.state === 'open' || error.branch !== pullRequest.baseRef)
+        throw error;
+      return this.openDeleted(pullRequest, base);
+    });
     const comment = schema.pullRequestReviewComment;
     const threads = await this.db
       .select({
         id: comment.id,
         path: comment.path,
         commitSha: comment.commitSha,
+        baseSha: comment.baseSha,
       })
       .from(comment)
       .innerJoin(
@@ -680,7 +688,11 @@ export class PullRequestsService {
           ),
         ),
       );
-    return { ids: [...(await this.outdatedOf(git, threads))] };
+    return {
+      from: git.mergeBase ?? git.baseSha,
+      to: git.headSha,
+      ids: [...(await this.outdatedOf(git, threads))],
+    };
   }
 
   /** Which of `threads` the head has moved past: one rule for the conversation, the diff, and whether a suggestion still applies. */

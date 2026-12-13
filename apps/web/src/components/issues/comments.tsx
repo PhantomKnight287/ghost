@@ -12,7 +12,7 @@ import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -211,6 +211,7 @@ export function CommentItem({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const actionsButton = useRef<HTMLButtonElement>(null);
 
   // Only the author edits a comment; a moderator may only take it down.
   const canEdit = viewer === authorUsername;
@@ -268,6 +269,7 @@ export function CommentItem({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
+                ref={actionsButton}
                 variant="ghost"
                 size="icon-sm"
                 className="ml-auto"
@@ -310,7 +312,13 @@ export function CommentItem({
           </DropdownMenu>
         )}
         <AlertDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
-          <AlertDialogContent>
+          <AlertDialogContent
+            // opened from a menu item, so there is no trigger for the dialog to hand focus back to
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              actionsButton.current?.focus();
+            }}
+          >
             <AlertDialogHeader>
               <AlertDialogTitle>Delete this comment?</AlertDialogTitle>
               <AlertDialogDescription>

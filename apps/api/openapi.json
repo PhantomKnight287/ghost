@@ -29641,6 +29641,14 @@
       "OutdatedThreadsResponseDTO": {
         "type": "object",
         "properties": {
+          "from": {
+            "type": "string",
+            "description": "The merge base the threads were placed against, as the file list reports it."
+          },
+          "to": {
+            "type": "string",
+            "description": "The head the threads were placed against; a page listing its files at another head must not use these ids."
+          },
           "ids": {
             "description": "Ids of the review threads whose file has changed since the commit each was left on. A thread on a file the head has not touched since stays current, whatever commit it was left on.",
             "type": "array",
@@ -29650,6 +29658,8 @@
           }
         },
         "required": [
+          "from",
+          "to",
           "ids"
         ]
       },

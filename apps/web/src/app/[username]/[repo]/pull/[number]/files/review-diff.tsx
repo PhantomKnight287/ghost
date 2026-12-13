@@ -52,6 +52,7 @@ import type {
 import { FileTree } from "./file-tree";
 import { type DiffStyle, ReviewBar } from "./review-bar";
 import {
+  byPath,
   createViewedQueue,
   isFilterShortcut,
   selectionOf,
@@ -106,8 +107,8 @@ export function ReviewDiff({
   headers: Record<string, ReactNode>;
   /** Submitted reviews. Their outdated threads stay in the conversation. */
   reviews: PullRequestReview[];
-  /** Ids of the threads a later push has outdated, whose lines this diff no longer shows. */
-  outdatedThreads: string[];
+  /** Ids of the threads a later push has outdated, whose lines this diff no longer shows; null when that is unknown for the range shown, which places no thread at all. */
+  outdatedThreads: string[] | null;
   /** The viewer's unsubmitted review. */
   pending: PullRequestReview | null;
   /** Signed in, and the request is still open. */
@@ -120,7 +121,16 @@ export function ReviewDiff({
   const [verdict, setVerdict] = useState<Verdict>("commented");
   const { viewed, toggleViewed } = useViewed(viewing, files);
   // a file folds while viewed unless the reviewer opened or closed it by hand
-  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const [folded, setFolded] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const toggleViewedAndFold = (path: string) => {
+    // marking a file starts it folded again, unmarking opens it
+    setFolded((state) => {
+      const next = new Map(state);
+      next.delete(path);
+      return next;
+    });
+    toggleViewed(path);
+  };
   const { diffStyle, setDiffStyle } = useDiffStyle();
   const root = useRef<HTMLDivElement>(null);
   const { current, fileRef, select } = useCurrentFile(files, root);
@@ -145,7 +155,7 @@ export function ReviewDiff({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [phone]);
   const signedIn = viewing.viewer !== null;
-  const onToggleViewed = signedIn ? toggleViewed : undefined;
+  const onToggleViewed = signedIn ? toggleViewedAndFold : undefined;
 
   const loadContents = useCallback<FileContentsLoader>(
     async (path) => {
@@ -176,7 +186,7 @@ export function ReviewDiff({
     );
   }, []);
 
-  const annotations: Record<string, LineAnnotations> = {};
+  const annotations = byPath<LineAnnotations>();
   const annotate = (at: LineAnchor, node: ReactNode) => {
     annotations[at.path] ??= [];
     annotations[at.path].push({
@@ -191,7 +201,10 @@ export function ReviewDiff({
       <CheckAnnotation annotation={annotation} run={run} />,
     );
   const outdated = new Set(outdatedThreads);
-  for (const review of [...reviews, ...(pending ? [pending] : [])]) {
+  const placed = outdatedThreads
+    ? [...reviews, ...(pending ? [pending] : [])]
+    : [];
+  for (const review of placed) {
     for (const thread of review.comments) {
       if (outdated.has(thread.id)) continue;
       annotate(
@@ -221,31 +234,23 @@ export function ReviewDiff({
     );
   }
 
-  const collapsed: Record<string, boolean> = {};
-  const headerActions: Record<string, ReactNode> = {};
+  const collapsed = byPath<boolean>();
+  const headerActions = byPath<ReactNode>();
   for (const { path } of files) {
-    collapsed[path] = folded[path] ?? viewed[path] === "VIEWED";
+    collapsed[path] = folded.get(path) ?? viewed[path] === "VIEWED";
     headerActions[path] = (
       <span className="flex items-center gap-3">
         {signedIn && (
           <ViewedToggle
             state={viewed[path]}
-            onToggle={() => {
-              // marking a file starts it folded again, unmarking opens it
-              setFolded((state) => {
-                const next = { ...state };
-                delete next[path];
-                return next;
-              });
-              toggleViewed(path);
-            }}
+            onToggle={() => toggleViewedAndFold(path)}
           />
         )}
         <FoldToggle
           path={path}
           folded={collapsed[path]}
           onToggle={() =>
-            setFolded((state) => ({ ...state, [path]: !collapsed[path] }))
+            setFolded((state) => new Map(state).set(path, !collapsed[path]))
           }
         />
       </span>
@@ -326,7 +331,16 @@ export function ReviewDiff({
             requestAnimationFrame(() => select(path));
           })}
         </SideDrawer>
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          {!outdatedThreads && (
+            <p
+              role="status"
+              className="rounded-lg border px-4 py-2.5 text-sm text-muted-foreground"
+            >
+              Review comments could not be placed on this diff. Reload the page
+              to see them.
+            </p>
+          )}
           <DiffView
             from={from}
             to={to}

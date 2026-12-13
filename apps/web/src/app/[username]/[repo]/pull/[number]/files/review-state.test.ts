@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  byPath,
   createViewedQueue,
   isFilterShortcut,
   isTypingTarget,
@@ -171,6 +172,16 @@ describe("selectionOf", () => {
     ).toEqual({
       "a.ts": { start: 7, side: "deletions", end: 9, endSide: "additions" },
     });
+  });
+});
+
+describe("byPath", () => {
+  test("keeps a file named after an object property as an ordinary key", () => {
+    const folded = byPath<boolean>();
+    expect(folded.__proto__).toBeUndefined();
+    folded.__proto__ = false;
+    expect(folded.__proto__).toBe(false);
+    expect(Object.keys(folded)).toEqual(["__proto__"]);
   });
 });
 

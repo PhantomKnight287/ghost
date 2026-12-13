@@ -3,7 +3,13 @@
 import { CircleCheck, CircleX, MessageSquare } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
 import { cn } from "cn";
 
@@ -214,9 +220,19 @@ export function ReviewThread({
   const canResolve =
     Boolean(viewer) && !pending && (viewing.canResolve ?? viewing.canModerate);
   const canReply = Boolean(viewer) && !pending;
-  // null follows the thread: open while unresolved, folded once resolved
+  // a resolved thread folds unless the reviewer opened it, or a link points at one of its comments
   const [opened, setOpened] = useState<boolean | null>(null);
-  const shown = opened ?? !thread.resolved;
+  const hash = useLocationHash();
+  const linked = [thread, ...thread.replies]
+    .map((comment) => `${commentAnchor["review-comment"]}${comment.id}`)
+    .find((anchor) => hash === `#${anchor}`);
+  const shown = !thread.resolved || (opened ?? Boolean(linked));
+
+  // the browser looked for the anchor while the thread was folded, so it is scrolled to once the thread opens for it
+  useEffect(() => {
+    if (thread.resolved && linked)
+      document.getElementById(linked)?.scrollIntoView({ block: "center" });
+  }, [thread.resolved, linked]);
   const resolve = canResolve && <ResolveButton {...viewing} thread={thread} />;
 
   return (
@@ -243,45 +259,58 @@ export function ReviewThread({
           {resolve}
         </div>
       )}
-      {shown && (
-        <>
-          <div className={cn(thread.resolved && "border-t")}>
-            {[thread, ...thread.replies].map((comment) => (
-              <div key={comment.id} className="border-b last:border-b-0">
-                <CommentItem
-                  kind="review-comment"
-                  {...viewing}
-                  commentId={comment.id}
-                  authorUsername={comment.authorUsername}
-                  body={comment.body}
-                  header={
-                    <>
-                      <UserLink
-                        username={comment.authorUsername}
-                        image={comment.authorImage}
-                        avatar="sm"
-                        via={comment.viaApp}
-                      />
-                      <FromNowHoverCard date={comment.createdAt} />
-                      {pending && <Badge variant="outline">Pending</Badge>}
-                    </>
-                  }
-                />
-                {canApply && viewer && /^```suggestion/m.test(comment.body) && (
-                  <ApplySuggestion {...viewing} commentId={comment.id} />
-                )}
-              </div>
-            ))}
-          </div>
-          {(canReply || (resolve && !thread.resolved)) && (
-            <div className="flex items-start gap-2 border-t bg-muted/30 px-4 py-2">
-              {canReply && <ReplyBox {...viewing} commentId={thread.id} />}
-              {!thread.resolved && resolve}
+      {/* folded rather than unmounted, so a link to one of its comments still has a target */}
+      <div hidden={!shown}>
+        <div className={cn(thread.resolved && "border-t")}>
+          {[thread, ...thread.replies].map((comment) => (
+            <div key={comment.id} className="border-b last:border-b-0">
+              <CommentItem
+                kind="review-comment"
+                {...viewing}
+                commentId={comment.id}
+                authorUsername={comment.authorUsername}
+                body={comment.body}
+                header={
+                  <>
+                    <UserLink
+                      username={comment.authorUsername}
+                      image={comment.authorImage}
+                      avatar="sm"
+                      via={comment.viaApp}
+                    />
+                    <FromNowHoverCard date={comment.createdAt} />
+                    {pending && <Badge variant="outline">Pending</Badge>}
+                  </>
+                }
+              />
+              {canApply && viewer && /^```suggestion/m.test(comment.body) && (
+                <ApplySuggestion {...viewing} commentId={comment.id} />
+              )}
             </div>
-          )}
-        </>
-      )}
+          ))}
+        </div>
+        {(canReply || (resolve && !thread.resolved)) && (
+          <div className="flex items-start gap-2 border-t bg-muted/30 px-4 py-2">
+            {canReply && <ReplyBox {...viewing} commentId={thread.id} />}
+            {!thread.resolved && resolve}
+          </div>
+        )}
+      </div>
     </div>
+  );
+}
+
+const subscribeToHash = (notify: () => void) => {
+  window.addEventListener("hashchange", notify);
+  return () => window.removeEventListener("hashchange", notify);
+};
+
+/** The page's `#fragment`; empty on the server, which never sees it. */
+function useLocationHash() {
+  return useSyncExternalStore(
+    subscribeToHash,
+    () => window.location.hash,
+    () => "",
   );
 }
 

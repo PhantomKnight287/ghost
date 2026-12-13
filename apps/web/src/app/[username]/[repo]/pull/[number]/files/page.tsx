@@ -127,7 +127,13 @@ export default async function PullRequestFilesPage({
         (item): item is PullRequestReview => item.kind === "review",
       )}
       pending={pending?.data?.review ?? null}
-      outdatedThreads={outdated.data?.ids ?? []}
+      // ids classified at another head would place threads on the wrong lines, so a mismatch places none
+      outdatedThreads={
+        outdated.data?.from === summary.data.from &&
+        outdated.data.to === summary.data.to
+          ? outdated.data.ids
+          : null
+      }
       checkAnnotations={checkAnnotations}
       canReview={viewer !== null && pull.data.state === "open"}
       isAuthor={viewer === pull.data.authorUsername}

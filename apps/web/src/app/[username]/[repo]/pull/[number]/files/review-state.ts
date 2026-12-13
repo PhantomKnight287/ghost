@@ -87,6 +87,9 @@ export const selectionOf = (
       }
     : {};
 
+/** A record keyed by file path with no prototype, so a file named `__proto__` or `constructor` is a key like any other. */
+export const byPath = <T>() => Object.create(null) as Record<string, T>;
+
 export const readDiffStyle = (stored: string | null): DiffStyle =>
   stored === "unified" ? "unified" : "split";
 

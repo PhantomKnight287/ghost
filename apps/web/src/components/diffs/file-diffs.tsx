@@ -28,6 +28,12 @@ const NO_ANNOTATIONS: NonNullable<LazyFileDiffProps["annotations"]> = [];
 /** `moved` when the pull request no longer has the range the page listed its files at. */
 type PatchFailure = "moved" | "error";
 
+/** A path's entry, never one inherited: a file may be named `__proto__`. */
+export const ownEntry = <T,>(
+  record: Record<string, T> | undefined,
+  path: string,
+) => (record && Object.hasOwn(record, path) ? record[path] : undefined);
+
 const selectionKey = (range: SelectedLineRange) =>
   `${range.side}:${range.start}-${range.endSide}:${range.end}`;
 
@@ -80,14 +86,14 @@ export function FileDiffs({
               key={file.path}
               patchUrl={patchUrl}
               file={file}
-              annotations={annotations?.[file.path]}
-              header={headers?.[file.path]}
+              annotations={ownEntry(annotations, file.path)}
+              header={ownEntry(headers, file.path)}
               onLineComment={onLineComment}
-              selected={selected?.[file.path]}
+              selected={ownEntry(selected, file.path)}
               loadContents={loadContents}
               diffStyle={diffStyle}
-              collapsed={collapsed?.[file.path]}
-              headerActions={headerActions?.[file.path]}
+              collapsed={ownEntry(collapsed, file.path)}
+              headerActions={ownEntry(headerActions, file.path)}
               ignoreWhitespace={ignoreWhitespace}
               fileRef={fileRef}
             />

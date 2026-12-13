@@ -6775,6 +6775,10 @@ export interface components {
             files: components["schemas"]["PullRequestChangedFileDTO"][];
         };
         OutdatedThreadsResponseDTO: {
+            /** @description The merge base the threads were placed against, as the file list reports it. */
+            from: string;
+            /** @description The head the threads were placed against; a page listing its files at another head must not use these ids. */
+            to: string;
             /** @description Ids of the review threads whose file has changed since the commit each was left on. A thread on a file the head has not touched since stays current, whatever commit it was left on. */
             ids: string[];
         };

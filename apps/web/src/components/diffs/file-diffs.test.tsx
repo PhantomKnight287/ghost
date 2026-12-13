@@ -13,9 +13,8 @@ mock.module("@pierre/diffs/react", () => ({
   },
 }));
 
-const { FileDiff, FileDiffs, isMultiLine, patchRequestUrl } = await import(
-  "./file-diffs"
-);
+const { FileDiff, FileDiffs, isMultiLine, ownEntry, patchRequestUrl } =
+  await import("./file-diffs");
 
 const before = "a".repeat(40);
 const after = "b".repeat(40);
@@ -45,6 +44,18 @@ describe("FileDiffs", () => {
     expect(render({ from: before, to: null })).toContain(
       "Subproject commit aaaaaaa removed",
     );
+  });
+});
+
+describe("ownEntry", () => {
+  test("reads a path's own entry", () => {
+    expect(ownEntry({ "a.ts": 1 }, "a.ts")).toBe(1);
+    expect(ownEntry(undefined, "a.ts")).toBeUndefined();
+  });
+
+  test("never reads an inherited one", () => {
+    expect(ownEntry({}, "__proto__")).toBeUndefined();
+    expect(ownEntry({}, "constructor")).toBeUndefined();
   });
 });
 

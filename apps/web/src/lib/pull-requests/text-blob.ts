@@ -11,8 +11,11 @@ export async function readTextBlob(
     { credentials: "include" },
   ).catch(() => null);
   if (!response?.ok) return null;
-  const blob = (await response.json()) as RepositoryBlob;
-  return blob.encoding === "utf-8" && blob.content !== null
+  // a body cut off mid-transfer fails here rather than at the fetch
+  const blob = (await response
+    .json()
+    .catch(() => null)) as RepositoryBlob | null;
+  return blob?.encoding === "utf-8" && blob.content !== null
     ? blob.content
     : null;
 }

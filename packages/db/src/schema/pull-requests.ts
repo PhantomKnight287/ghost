@@ -216,6 +216,8 @@ export const pullRequestReviewComment = pgTable(
     startSide: diffSide(),
     startLine: integer(),
     commitSha: text().notNull(),
+    // The merge base the diff was taken from when the comment was made, so a later push can tell whether the lines it points at still read the same; null on comments older than the column.
+    baseSha: text(),
     // The rows of the diff the comment points at, kept as written: the conversation shows them long after the head has moved on.
     diffHunk: text(),
     body: text().notNull(),
