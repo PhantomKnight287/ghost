@@ -3,20 +3,24 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { type Database, schema } from '@ghost/db';
 import type { INestApplication } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { DATABASE } from '../src/database/database.module.js';
 import { hasBackends, signUp, startApp } from './harness.js';
 
 describe.skipIf(!hasBackends)(
-  'an open pull request whose head branch is deleted',
+  'a pull request whose head branch is deleted',
   () => {
     let app: INestApplication;
     let origin: string;
     let user: { cookie: string; key: string };
     let work: string;
     let repo: string;
+    let repositoryId: string;
     let number: number;
     const owner = `headless${Date.now()}`;
 
@@ -44,13 +48,13 @@ describe.skipIf(!hasBackends)(
     beforeAll(async () => {
       ({ app, origin } = await startApp());
       user = await signUp(app, owner);
-      repo = (
+      ({ slug: repo, id: repositoryId } = (
         await api()
           .post('/api/repositories')
           .set('cookie', user.cookie)
           .send({ name: 'headless', visibility: 'public' })
           .expect(201)
-      ).body.slug;
+      ).body);
       work = mkdtempSync(path.join(tmpdir(), 'ghost-e2e-headless-'));
       git('init', '-q', '-b', 'main');
       git('commit', '-q', '--allow-empty', '-m', 'first');
@@ -72,29 +76,55 @@ describe.skipIf(!hasBackends)(
       if (work) rmSync(work, { recursive: true, force: true });
     });
 
-    it('still opens, at its last known head, with nothing to merge', async () => {
-      const pull = await api()
-        .get(`${pulls()}/${number}`)
-        .set('cookie', user.cookie)
-        .expect(200);
-      expect(pull.body).toMatchObject({
+    const read = () =>
+      api().get(`${pulls()}/${number}`).set('cookie', user.cookie).expect(200);
+    const listed = async (state: string) =>
+      (
+        await api()
+          .get(pulls())
+          .query({ state })
+          .set('cookie', user.cookie)
+          .expect(200)
+      ).body.pullRequests.map((pull: { number: number }) => pull.number);
+
+    it('closes, and still opens at its last known head', async () => {
+      // the push that deleted the branch closes the request once it is recorded
+      for (let attempt = 0; attempt < 50; attempt++) {
+        if ((await read()).body.state === 'closed') break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      expect((await read()).body).toMatchObject({
+        number,
+        state: 'closed',
+        headSha: git('rev-parse', 'feature'),
+      });
+    });
+
+    it('leaves the open pull requests for the closed ones', async () => {
+      expect(await listed('open')).not.toContain(number);
+      expect(await listed('closed')).toContain(number);
+    });
+
+    it('still opens one left open without its head, with nothing to merge', async () => {
+      // as requests whose head was deleted before deleting one closed them were left
+      const db = app.get<Database>(DATABASE);
+      const [{ issueId }] = await db
+        .update(schema.pullRequest)
+        .set({ state: 'open', closedBaseSha: null })
+        .where(eq(schema.pullRequest.baseRepositoryId, repositoryId))
+        .returning({ issueId: schema.pullRequest.issueId });
+      await db
+        .update(schema.issue)
+        .set({ state: 'open', closedAt: null, closedById: null })
+        .where(eq(schema.issue.id, issueId));
+
+      expect((await read()).body).toMatchObject({
         number,
         state: 'open',
         mergeable: false,
         changedFiles: 0,
         headSha: git('rev-parse', 'feature'),
       });
-    });
-
-    it('stays in the list of open pull requests', async () => {
-      const list = await api()
-        .get(pulls())
-        .query({ state: 'open' })
-        .set('cookie', user.cookie)
-        .expect(200);
-      expect(
-        list.body.pullRequests.map((pull: { number: number }) => pull.number),
-      ).toContain(number);
     });
   },
 );

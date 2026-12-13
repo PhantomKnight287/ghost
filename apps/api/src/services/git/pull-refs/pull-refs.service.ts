@@ -149,10 +149,11 @@ export class PullRefsService {
       );
   }
 
-  async sync(pullRequestId: string) {
+  /** `deletedHead` is the tip a push just deleted the head branch at, copied as the head while the request is still open, so closing it can keep a range its base can read. */
+  async sync(pullRequestId: string, deletedHead?: string) {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await this.write(pullRequestId);
+        return await this.write(pullRequestId, deletedHead);
       } catch (error) {
         if (!(error instanceof NonFastForwardError) || attempt === MAX_ATTEMPTS)
           throw error;
@@ -160,7 +161,7 @@ export class PullRefsService {
     }
   }
 
-  private async write(pullRequestId: string) {
+  private async write(pullRequestId: string, deletedHead?: string) {
     const [pullRequest] = await this.db
       .select({
         number: schema.issue.number,
@@ -194,7 +195,14 @@ export class PullRefsService {
             head: pullRequest.headSha,
             merge: refs.get(mergeRef) ?? null,
           }
-        : await this.liveTarget(pullRequest, baseDirectory);
+        : ((await this.liveTarget(pullRequest, baseDirectory)) ??
+          (deletedHead &&
+            (await this.deletedTarget(
+              pullRequest,
+              baseDirectory,
+              deletedHead,
+              refs.get(mergeRef) ?? null,
+            ))));
     if (!target) return;
 
     const transitions = [
@@ -369,6 +377,21 @@ export class PullRefsService {
           })
         : null,
     };
+  }
+
+  /** The tip the head branch was deleted at, read through the head repository, which still holds it. The merge ref stays where it was: there is no branch left to test a merge of. */
+  private async deletedTarget(
+    pullRequest: { headRepositoryId: string | null; baseRepositoryId: string },
+    baseDirectory: string,
+    head: string,
+    merge: string | null,
+  ) {
+    if (!pullRequest.headRepositoryId) return null;
+    const alternates =
+      pullRequest.headRepositoryId === pullRequest.baseRepositoryId
+        ? []
+        : [await this.open(pullRequest.headRepositoryId)];
+    return { alternates, head, merge };
   }
 
   private async open(repositoryId: string) {

@@ -1,0 +1,453 @@
+import { execFile, execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { type Database, schema } from '@ghost/db';
+import type { INestApplication } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { DATABASE } from '../src/database/database.module.js';
+import { PullRequestRangesService } from '../src/services/pull-requests/pull-request-ranges.service.js';
+import { hasBackends, signUp, startApp } from './harness.js';
+
+type Pull = { state: string; mergeCommitSha: string | null };
+
+describe.skipIf(!hasBackends)('pull requests merged by a push', () => {
+  let app: INestApplication;
+  let origin: string;
+  let user: { cookie: string; key: string };
+  let work: string;
+  let repo: string;
+  let repositoryId: string;
+  const owner = `mergedpush${Date.now()}`;
+
+  const api = () => request(app.getHttpServer());
+  const pulls = () => `/api/repositories/${owner}/${repo}/pulls`;
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.com', ...args],
+      { cwd: work, encoding: 'utf8' },
+    ).trim();
+  // The server runs in this process, so anything that talks to it must not block the event loop.
+  const push = (...refs: string[]) =>
+    promisify(execFile)(
+      'git',
+      [
+        'push',
+        '-q',
+        `${origin.replace('://', `://${owner}:${user.key}@`)}/${owner}/${repo}.git`,
+        ...refs,
+      ],
+      { cwd: work, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
+    );
+  const commit = (file: string, message: string) => {
+    writeFileSync(path.join(work, file), `${message}\n`);
+    git('add', file);
+    git('commit', '-q', '-m', message);
+    return git('rev-parse', 'HEAD');
+  };
+  const open = async (head: string) =>
+    (
+      await api()
+        .post(pulls())
+        .set('cookie', user.cookie)
+        .send({ title: head, base: 'main', head })
+        .expect(201)
+    ).body.number as number;
+  const pull = async (number: number) =>
+    (
+      await api()
+        .get(`${pulls()}/${number}`)
+        .set('cookie', user.cookie)
+        .expect(200)
+    ).body as Pull;
+  const changed = async (number: number) =>
+    (
+      (
+        await api()
+          .get(`${pulls()}/${number}/files`)
+          .set('cookie', user.cookie)
+          .expect(200)
+      ).body.files as { path: string }[]
+    ).map((file) => file.path);
+  // A push records what it merged after it lands, so the request is read until it says so.
+  const settled = async (number: number, state: string) => {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const current = await pull(number);
+      if (current.state === state) return current;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return pull(number);
+  };
+  /** A branch off main with one file of its own, pushed. */
+  const branch = async (name: string) => {
+    git('checkout', '-q', '-B', name, 'main');
+    const head = commit(`${name}.txt`, name);
+    await push(name);
+    git('checkout', '-q', 'main');
+    return head;
+  };
+
+  beforeAll(async () => {
+    ({ app, origin } = await startApp());
+    user = await signUp(app, owner);
+    ({ slug: repo, id: repositoryId } = (
+      await api()
+        .post('/api/repositories')
+        .set('cookie', user.cookie)
+        .send({ name: 'merged-by-push', visibility: 'public' })
+        .expect(201)
+    ).body);
+    work = mkdtempSync(path.join(tmpdir(), 'ghost-e2e-merged-push-'));
+    git('init', '-q', '-b', 'main');
+    commit('readme.txt', 'first');
+    await push('main');
+  }, 120_000);
+
+  afterAll(async () => {
+    await app?.close();
+    if (work) rmSync(work, { recursive: true, force: true });
+  });
+
+  it('marks a request merged when a merge commit brings its head into the base', async () => {
+    await branch('merged');
+    const number = await open('merged');
+    commit('elsewhere.txt', 'elsewhere');
+    git('merge', '-q', '--no-ff', '-m', 'merge merged', 'merged');
+    const mergeCommit = git('rev-parse', 'HEAD');
+    await push('main');
+
+    expect(await settled(number, 'merged')).toMatchObject({
+      state: 'merged',
+      mergeCommitSha: mergeCommit,
+    });
+    expect(await changed(number)).toEqual(['merged.txt']);
+    const { body } = await api()
+      .get(`/api/repositories/${owner}/${repo}/issues/${number}/timeline`)
+      .expect(200);
+    expect(
+      body.timeline.some(
+        (item: { kind: string; event?: { type: string; commitSha: string } }) =>
+          item.event?.type === 'merged' && item.event.commitSha === mergeCommit,
+      ),
+    ).toBe(true);
+  });
+
+  it('marks a request merged by a fast-forward of the base', async () => {
+    const head = await branch('fast');
+    const number = await open('fast');
+    git('merge', '-q', '--ff-only', 'fast');
+    await push('main');
+
+    expect(await settled(number, 'merged')).toMatchObject({
+      state: 'merged',
+      mergeCommitSha: head,
+    });
+    expect(await changed(number)).toEqual(['fast.txt']);
+  });
+
+  it('marks a request merged by a fast-forward of the base in the push that deletes its head', async () => {
+    const head = await branch('fast-gone');
+    const number = await open('fast-gone');
+    git('merge', '-q', '--ff-only', 'fast-gone');
+    await push('main', ':fast-gone');
+
+    expect(await settled(number, 'merged')).toMatchObject({
+      state: 'merged',
+      mergeCommitSha: head,
+    });
+    expect(await changed(number)).toEqual(['fast-gone.txt']);
+  });
+
+  it('records a close that arrives before the merging push is recorded as the merge', async () => {
+    await branch('raced');
+    const number = await open('raced');
+    git('merge', '-q', '--no-ff', '-m', 'merge raced', 'raced');
+    const mergeCommit = git('rev-parse', 'HEAD');
+    await push('main');
+    await settled(number, 'merged');
+    // as if Ghost Sync closed the request before the push's merge was recorded
+    const db = app.get<Database>(DATABASE);
+    const [{ issueId }] = await db
+      .update(schema.pullRequest)
+      .set({
+        state: 'open',
+        mergeCommitSha: null,
+        closedBaseSha: null,
+        mergedAt: null,
+      })
+      .where(
+        and(
+          eq(schema.pullRequest.baseRepositoryId, repositoryId),
+          eq(schema.pullRequest.headRef, 'raced'),
+        ),
+      )
+      .returning({ issueId: schema.pullRequest.issueId });
+    await db
+      .update(schema.issue)
+      .set({ state: 'open', closedAt: null, closedById: null })
+      .where(eq(schema.issue.id, issueId));
+
+    await api()
+      .patch(`/api/v3/repos/${owner}/${repo}/pulls/${number}`)
+      .set('authorization', `token ${user.key}`)
+      .send({ state: 'closed' })
+      .expect(200);
+
+    expect(await pull(number)).toMatchObject({
+      state: 'merged',
+      mergeCommitSha: mergeCommit,
+    });
+    expect(await changed(number)).toEqual(['raced.txt']);
+  });
+
+  it('leaves a request open while the base has not taken its head', async () => {
+    await branch('waiting');
+    const number = await open('waiting');
+    commit('unrelated.txt', 'unrelated');
+    await push('main');
+
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect((await pull(number)).state).toBe('open');
+    expect(await changed(number)).toEqual(['waiting.txt']);
+  });
+
+  it('keeps the diff a closed request closed with once its head lands in the base', async () => {
+    await branch('closed');
+    const number = await open('closed');
+    await api()
+      .post(`/api/repositories/${owner}/${repo}/issues/${number}/close`)
+      .set('cookie', user.cookie)
+      .expect(201);
+    git('merge', '-q', '--no-ff', '-m', 'merge closed', 'closed');
+    await push('main');
+
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect((await pull(number)).state).toBe('closed');
+    expect(await changed(number)).toEqual(['closed.txt']);
+  });
+
+  it('follows the branches again once reopened', async () => {
+    await branch('reopened');
+    const number = await open('reopened');
+    await api()
+      .post(`/api/repositories/${owner}/${repo}/issues/${number}/close`)
+      .set('cookie', user.cookie)
+      .expect(201);
+    git('checkout', '-q', 'reopened');
+    commit('reopened-more.txt', 'more');
+    await push('reopened');
+    git('checkout', '-q', 'main');
+    expect(await changed(number)).toEqual(['reopened.txt']);
+
+    await api()
+      .patch(`/api/v3/repos/${owner}/${repo}/pulls/${number}`)
+      .set('authorization', `token ${user.key}`)
+      .send({ state: 'open' })
+      .expect(200);
+    expect((await changed(number)).sort()).toEqual([
+      'reopened-more.txt',
+      'reopened.txt',
+    ]);
+  });
+
+  describe('repairing a request closed before its range was kept', () => {
+    const repair = (id: string, apply: boolean) =>
+      app.get(PullRequestRangesService).repairClosed(id, { apply });
+    /** Opens and closes a request on `name`, then forgets the range it closed on, as a request closed before Ghost kept one. */
+    const closedLongAgo = async (name: string) => {
+      const head = await branch(name);
+      const number = await open(name);
+      await api()
+        .post(`/api/repositories/${owner}/${repo}/issues/${number}/close`)
+        .set('cookie', user.cookie)
+        .expect(201);
+      const db = app.get<Database>(DATABASE);
+      const [{ id }] = await db
+        .select({ id: schema.pullRequest.id })
+        .from(schema.pullRequest)
+        .innerJoin(
+          schema.issue,
+          eq(schema.issue.id, schema.pullRequest.issueId),
+        )
+        .where(
+          and(
+            eq(schema.issue.number, number),
+            eq(schema.issue.repositoryId, repositoryId),
+          ),
+        );
+      await db
+        .update(schema.pullRequest)
+        .set({ closedBaseSha: null })
+        .where(eq(schema.pullRequest.id, id));
+      return { id, number, head };
+    };
+
+    it('makes a request merged by the merge commit that took its head', async () => {
+      const { id, number } = await closedLongAgo('legacy-merged');
+      git('merge', '-q', '--no-ff', '-m', 'merge legacy', 'legacy-merged');
+      const mergeCommit = git('rev-parse', 'HEAD');
+      await push('main');
+      expect(await changed(number)).toEqual([]);
+
+      expect(await repair(id, false)).toEqual({
+        outcome: 'merged',
+        mergeCommitSha: mergeCommit,
+      });
+      expect((await pull(number)).state).toBe('closed');
+
+      await repair(id, true);
+      expect(await pull(number)).toMatchObject({
+        state: 'merged',
+        mergeCommitSha: mergeCommit,
+      });
+      expect(await changed(number)).toEqual(['legacy-merged.txt']);
+      const { body } = await api()
+        .get(`/api/repositories/${owner}/${repo}/issues/${number}/timeline`)
+        .expect(200);
+      const events = body.timeline
+        .filter((item: { kind: string }) => item.kind === 'event')
+        .map((item: { event: { type: string } }) => item.event.type);
+      expect(events).toContain('merged');
+      expect(events).not.toContain('closed');
+      expect(await repair(id, true)).toEqual({ outcome: 'kept' });
+    });
+
+    it('pins a request whose head never reached the base', async () => {
+      const { id, number, head } = await closedLongAgo('legacy-open');
+      const baseTip = git('rev-parse', 'main');
+
+      expect(await repair(id, true)).toEqual({
+        outcome: 'pinned',
+        closedBaseSha: baseTip,
+        head,
+      });
+      commit('later.txt', 'later');
+      await push('main');
+      expect(await changed(number)).toEqual(['legacy-open.txt']);
+    });
+
+    it('only reports a request its base fast-forwarded to', async () => {
+      const { id, number, head } = await closedLongAgo('legacy-fast');
+      git('merge', '-q', '--ff-only', 'legacy-fast');
+      await push('main');
+
+      expect(await repair(id, true)).toEqual({ outcome: 'fast-forward', head });
+      expect((await pull(number)).state).toBe('closed');
+    });
+
+    it('reports a request whose base branch is gone', async () => {
+      git('checkout', '-q', '-B', 'side', 'main');
+      await push('side');
+      git('checkout', '-q', '-B', 'legacy-gone', 'side');
+      commit('legacy-gone.txt', 'gone');
+      await push('legacy-gone');
+      git('checkout', '-q', 'main');
+      const number = (
+        await api()
+          .post(pulls())
+          .set('cookie', user.cookie)
+          .send({ title: 'gone', base: 'side', head: 'legacy-gone' })
+          .expect(201)
+      ).body.number as number;
+      await api()
+        .post(`/api/repositories/${owner}/${repo}/issues/${number}/close`)
+        .set('cookie', user.cookie)
+        .expect(201);
+      const db = app.get<Database>(DATABASE);
+      const [{ id }] = await db
+        .select({ id: schema.pullRequest.id })
+        .from(schema.pullRequest)
+        .innerJoin(
+          schema.issue,
+          eq(schema.issue.id, schema.pullRequest.issueId),
+        )
+        .where(
+          and(
+            eq(schema.pullRequest.headRef, 'legacy-gone'),
+            eq(schema.pullRequest.baseRepositoryId, repositoryId),
+          ),
+        );
+      await db
+        .update(schema.pullRequest)
+        .set({ closedBaseSha: null })
+        .where(eq(schema.pullRequest.id, id));
+      await push(':side');
+
+      expect(await repair(id, true)).toEqual({ outcome: 'base-gone' });
+    });
+  });
+
+  describe('deleting a branch a request compares', () => {
+    const events = async (number: number) =>
+      (
+        await api()
+          .get(`/api/repositories/${owner}/${repo}/issues/${number}/timeline`)
+          .expect(200)
+      ).body.timeline
+        .filter((item: { kind: string }) => item.kind === 'event')
+        .map((item: { event: { type: string; commitSha: string | null } }) => ({
+          type: item.event.type,
+          commitSha: item.event.commitSha,
+        }));
+
+    it('closes a request whose head branch is deleted, and lets it reopen once restored', async () => {
+      const head = await branch('dropped');
+      const number = await open('dropped');
+      await push(':dropped');
+
+      expect((await settled(number, 'closed')).state).toBe('closed');
+      expect(await events(number)).toContainEqual({
+        type: 'head_ref_deleted',
+        commitSha: head,
+      });
+      expect(await changed(number)).toEqual(['dropped.txt']);
+
+      await push('dropped');
+      await api()
+        .patch(`/api/v3/repos/${owner}/${repo}/pulls/${number}`)
+        .set('authorization', `token ${user.key}`)
+        .send({ state: 'open' })
+        .expect(200);
+      expect((await pull(number)).state).toBe('open');
+    });
+
+    it('closes a request whose base branch is deleted', async () => {
+      git('checkout', '-q', '-B', 'release', 'main');
+      await push('release');
+      git('checkout', '-q', '-B', 'onto-release', 'release');
+      commit('onto-release.txt', 'onto release');
+      await push('onto-release');
+      git('checkout', '-q', 'main');
+      const number = (
+        await api()
+          .post(pulls())
+          .set('cookie', user.cookie)
+          .send({ title: 'release', base: 'release', head: 'onto-release' })
+          .expect(201)
+      ).body.number as number;
+      await push(':release');
+
+      expect((await settled(number, 'closed')).state).toBe('closed');
+      expect(await changed(number)).toEqual(['onto-release.txt']);
+    });
+
+    it('records a head deleted in the push that merged it as the merge', async () => {
+      await branch('landed');
+      const number = await open('landed');
+      git('merge', '-q', '--no-ff', '-m', 'merge landed', 'landed');
+      const mergeCommit = git('rev-parse', 'HEAD');
+      await push('main', ':landed');
+
+      expect(await settled(number, 'merged')).toMatchObject({
+        state: 'merged',
+        mergeCommitSha: mergeCommit,
+      });
+      expect(await changed(number)).toEqual(['landed.txt']);
+    });
+  });
+});

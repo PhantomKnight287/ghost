@@ -1,10 +1,10 @@
 import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, lte, or, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import { MAX_PUSH_COMMITS, publishEvent } from '../../lib/events/events.js';
-import { isAncestor } from '../../lib/git/diff/diff.js';
+import { hasObject, isAncestor } from '../../lib/git/diff/diff.js';
 import {
   BRANCH_PREFIX,
   resolveCommit,
@@ -15,9 +15,13 @@ import {
   recordCommitEvents,
 } from '../../lib/pull-requests/commit-events.js';
 import { RepositoryMaterializerService } from '../git/materializer/repository-materializer.service.js';
+import { PullRefsService } from '../git/pull-refs/pull-refs.service.js';
 import { errorMessage } from '../../lib/error-message.js';
+import { landingCommit } from '../../lib/git/merge/landing-commit.js';
+import { closePullRequest } from '../../lib/pull-requests/close-pull-request.js';
+import { PullRequestRangesService } from './pull-request-ranges.service.js';
 
-/** Puts what a push did to an open pull request's head into its timeline. Every writer of a branch calls it once the push has landed: git pushes, applied suggestions, and merges into a branch another request is from. */
+/** Puts what a push did to open pull requests into their timelines: commits added to a head, and a head brought into its base, which merges the request. Every writer of a branch calls it once the push has landed: git pushes, applied suggestions, and merges into a branch another request is from. */
 @Injectable()
 export class PullRequestPushesService {
   private readonly logger = new Logger(PullRequestPushesService.name);
@@ -25,6 +29,8 @@ export class PullRequestPushesService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly materializer: RepositoryMaterializerService,
+    private readonly ranges: PullRequestRangesService,
+    private readonly pullRefs: PullRefsService,
   ) {}
 
   /** Never rejects: the push it follows has already landed, and a missing timeline entry must not fail it. */
@@ -33,14 +39,152 @@ export class PullRequestPushesService {
     transitions: RefTransition[];
     pushedBy: string | null;
   }) {
-    await this.record(push).catch((error: unknown) =>
-      this.logger.warn(
-        `Pull request commits were not recorded for ${push.repositoryId}: ${errorMessage(error)}`,
+    // a request opened after the push, on a branch restored since, is not the deleted branch's
+    const receivedAt = new Date();
+    await Promise.all([
+      this.recordDeletions({ ...push, receivedAt }).catch((error: unknown) =>
+        this.logger.warn(
+          `Pull requests on deleted branches were not closed for ${push.repositoryId}: ${errorMessage(error)}`,
+        ),
       ),
-    );
+      this.recordHeads(push).catch((error: unknown) =>
+        this.logger.warn(
+          `Pull request commits were not recorded for ${push.repositoryId}: ${errorMessage(error)}`,
+        ),
+      ),
+      this.recordMerges(push).catch((error: unknown) =>
+        this.logger.warn(
+          `Pull requests merged by a push were not recorded for ${push.repositoryId}: ${errorMessage(error)}`,
+        ),
+      ),
+    ]);
   }
 
-  private async record({
+  /** Closes each open request whose head or base branch this push deleted, as GitHub does, read from where the branches stood. A deleted head is recorded on the timeline, and copied into the base first so the closed request can still be read. A head its base already holds is the merge it really is: through a merge commit, as Ghost Sync deletes a branch GitHub merged right after pushing the merge, or through this same push moving the base. One request failing leaves the others to close. */
+  private async recordDeletions({
+    repositoryId,
+    transitions,
+    pushedBy,
+    receivedAt,
+  }: {
+    repositoryId: string;
+    transitions: RefTransition[];
+    pushedBy: string | null;
+    receivedAt: Date;
+  }) {
+    const deleted = branchDeletions(transitions);
+    if (deleted.size === 0) return;
+    const moved = branchMoves(transitions);
+
+    const affected = await this.db
+      .select({
+        id: schema.pullRequest.id,
+        issueId: schema.pullRequest.issueId,
+        baseRepositoryId: schema.pullRequest.baseRepositoryId,
+        baseRef: schema.pullRequest.baseRef,
+        headRepositoryId: schema.pullRequest.headRepositoryId,
+        headRef: schema.pullRequest.headRef,
+      })
+      .from(schema.pullRequest)
+      .innerJoin(schema.issue, eq(schema.issue.id, schema.pullRequest.issueId))
+      .where(
+        and(
+          eq(schema.pullRequest.state, 'open'),
+          lte(schema.issue.createdAt, receivedAt),
+          or(
+            and(
+              eq(schema.pullRequest.headRepositoryId, repositoryId),
+              inArray(schema.pullRequest.headRef, [...deleted.keys()]),
+            ),
+            and(
+              eq(schema.pullRequest.baseRepositoryId, repositoryId),
+              inArray(schema.pullRequest.baseRef, [...deleted.keys()]),
+            ),
+          ),
+        ),
+      );
+
+    for (const pull of affected) {
+      const headDeleted =
+        pull.headRepositoryId === repositoryId
+          ? deleted.get(pull.headRef)
+          : undefined;
+      const baseDeleted =
+        pull.baseRepositoryId === repositoryId
+          ? deleted.get(pull.baseRef)
+          : undefined;
+      const baseMoved =
+        pull.baseRepositoryId === repositoryId
+          ? moved.get(pull.baseRef)
+          : undefined;
+      await this.closeDeleted(pull, {
+        pushedBy,
+        headDeleted,
+        baseSha: baseDeleted ?? baseMoved?.after,
+        baseBefore: baseMoved?.before ?? undefined,
+      }).catch((error: unknown) =>
+        this.logger.warn(
+          `Pull request ${pull.id} was not closed for its deleted branch: ${errorMessage(error)}`,
+        ),
+      );
+    }
+  }
+
+  private async closeDeleted(
+    pull: {
+      id: string;
+      issueId: string;
+      baseRepositoryId: string;
+      baseRef: string;
+      headRepositoryId: string | null;
+      headRef: string;
+    },
+    {
+      pushedBy,
+      headDeleted,
+      baseSha,
+      baseBefore,
+    }: {
+      pushedBy: string | null;
+      headDeleted?: string;
+      baseSha?: string;
+      baseBefore?: string;
+    },
+  ) {
+    if (headDeleted)
+      // a copy that fails or is over quota leaves the request closing with no range
+      await this.pullRefs
+        .sync(pull.id, headDeleted)
+        .catch((error: unknown) =>
+          this.logger.warn(
+            `Pull request ${pull.id} head ${headDeleted} was not kept: ${errorMessage(error)}`,
+          ),
+        );
+    const closing = await this.ranges.atClose(pull, {
+      headSha: headDeleted,
+      baseSha,
+      baseBefore,
+    });
+    await this.db.transaction(async (tx) => {
+      const closed = await closePullRequest(tx, {
+        issueId: pull.issueId,
+        actorId: pushedBy,
+        closing,
+      });
+      if (closed && headDeleted)
+        await tx.insert(schema.issueEvent).values({
+          issueId: pull.issueId,
+          actorId: pushedBy,
+          type: 'head_ref_deleted',
+          commitSha: headDeleted,
+          // the close was written at the same now(); the deletion that caused it reads first
+          createdAt: sql`now() - interval '1 millisecond'`,
+        });
+    });
+  }
+
+  /** Marks merged each open request whose head this push brought into its base, as GitHub does for a merge made outside it. The base just before the push is kept, so the request still reads as the change it was. */
+  private async recordMerges({
     repositoryId,
     transitions,
     pushedBy,
@@ -49,21 +193,80 @@ export class PullRequestPushesService {
     transitions: RefTransition[];
     pushedBy: string | null;
   }) {
-    // a deleted branch adds nothing; its request shows the head as gone
+    // a new branch was no request's base before it existed
     const moved = new Map(
-      transitions
-        .filter(
-          ({ ref, newOid }) =>
-            ref.startsWith(BRANCH_PREFIX) && !newOid.equals(ZERO_OID),
-        )
-        .map(({ ref, oldOid, newOid }) => [
-          ref.slice(BRANCH_PREFIX.length),
-          {
-            before: oldOid.equals(ZERO_OID) ? null : oldOid.toString('hex'),
-            after: newOid.toString('hex'),
-          },
-        ]),
+      [...branchMoves(transitions)].flatMap(([branch, { before, after }]) =>
+        before ? [[branch, { before, after }] as const] : [],
+      ),
     );
+    if (moved.size === 0) return;
+
+    const candidates = await this.db
+      .select({
+        id: schema.pullRequest.id,
+        issueId: schema.pullRequest.issueId,
+        baseRef: schema.pullRequest.baseRef,
+        headRepositoryId: schema.pullRequest.headRepositoryId,
+        headRef: schema.pullRequest.headRef,
+      })
+      .from(schema.pullRequest)
+      .where(
+        and(
+          eq(schema.pullRequest.state, 'open'),
+          eq(schema.pullRequest.baseRepositoryId, repositoryId),
+          inArray(schema.pullRequest.baseRef, [...moved.keys()]),
+        ),
+      );
+    if (candidates.length === 0) return;
+
+    const [repository] = await this.db
+      .select()
+      .from(schema.repository)
+      .where(eq(schema.repository.id, repositoryId));
+    if (!repository) return;
+    const baseDirectory = await this.materializer.open(repository);
+
+    for (const pull of candidates) {
+      const head = await this.ranges.branchTip(
+        pull.headRepositoryId,
+        pull.headRef,
+      );
+      // a head the base cannot read, its pull ref never copied, cannot have landed in it
+      if (!head || !(await hasObject(baseDirectory, head))) continue;
+      const { before, after } = moved.get(pull.baseRef)!;
+      const landing = await landingCommit({
+        gitDir: baseDirectory,
+        head,
+        tip: after,
+        since: before,
+      });
+      if (!landing) continue;
+
+      await this.db.transaction((tx) =>
+        closePullRequest(tx, {
+          issueId: pull.issueId,
+          actorId: pushedBy,
+          closing: {
+            state: 'merged',
+            mergeCommitSha: landing,
+            closedBaseSha: before,
+            headSha: head,
+          },
+        }),
+      );
+    }
+  }
+
+  private async recordHeads({
+    repositoryId,
+    transitions,
+    pushedBy,
+  }: {
+    repositoryId: string;
+    transitions: RefTransition[];
+    pushedBy: string | null;
+  }) {
+    const moved = branchMoves(transitions);
     if (moved.size === 0) return;
 
     const affected = await this.db
@@ -156,4 +359,37 @@ export class PullRequestPushesService {
       });
     }
   }
+}
+
+/** Each branch the push moved, by name, with where it was and where it is now. A deleted branch is left out: it adds nothing, and its requests show the branch as gone. */
+function branchMoves(transitions: RefTransition[]) {
+  return new Map(
+    transitions
+      .filter(
+        ({ ref, newOid }) =>
+          ref.startsWith(BRANCH_PREFIX) && !newOid.equals(ZERO_OID),
+      )
+      .map(({ ref, oldOid, newOid }) => [
+        ref.slice(BRANCH_PREFIX.length),
+        {
+          before: oldOid.equals(ZERO_OID) ? null : oldOid.toString('hex'),
+          after: newOid.toString('hex'),
+        },
+      ]),
+  );
+}
+
+/** Each branch the push deleted, by name, with the commit it pointed at. */
+function branchDeletions(transitions: RefTransition[]) {
+  return new Map(
+    transitions
+      .filter(
+        ({ ref, newOid }) =>
+          ref.startsWith(BRANCH_PREFIX) && newOid.equals(ZERO_OID),
+      )
+      .map(({ ref, oldOid }) => [
+        ref.slice(BRANCH_PREFIX.length),
+        oldOid.toString('hex'),
+      ]),
+  );
 }

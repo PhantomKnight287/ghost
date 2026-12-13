@@ -244,9 +244,18 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
     await patch().expect(409);
   });
 
-  it('refuses a mark once the head branch is deleted with 422', async () => {
+  it('keeps its files markable once deleting the head branch closes it', async () => {
     await push(':feature');
-    expect(await files()).toEqual([]);
-    await mark({ path: 'keep.txt' }).expect(422);
+    // the push closes the request once it is recorded, at the head it deleted
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const { body } = await api()
+        .get(`${pulls()}/${number}`)
+        .set('cookie', user.cookie)
+        .expect(200);
+      if (body.state === 'closed') break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect((await files()).map((file) => file.path)).toContain('keep.txt');
+    await mark({ path: 'keep.txt' }).expect(204);
   });
 });

@@ -4,6 +4,7 @@ import { MaterializerModule } from '../materializer/materializer.module.js';
 import { StorageModule } from '../resources/storage/storage.module.js';
 import { PullRefsService } from '../services/git/pull-refs/pull-refs.service.js';
 import { PullRequestPushesService } from '../services/pull-requests/pull-request-pushes.service.js';
+import { PullRequestRangesService } from '../services/pull-requests/pull-request-ranges.service.js';
 import { PushTransactionService } from '../services/git/wal/push-transaction.service.js';
 import { WalStoreService } from '../services/git/wal/wal-store.service.js';
 
@@ -13,9 +14,14 @@ import { WalStoreService } from '../services/git/wal/wal-store.service.js';
   providers: [
     PullRefsService,
     PullRequestPushesService,
+    PullRequestRangesService,
     PushTransactionService,
     WalStoreService,
   ],
-  exports: [PullRefsService, PullRequestPushesService],
+  exports: [
+    PullRefsService,
+    PullRequestPushesService,
+    PullRequestRangesService,
+  ],
 })
 export class PullRefsModule {}

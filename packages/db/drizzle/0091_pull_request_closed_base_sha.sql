@@ -1,0 +1,1 @@
+ALTER TABLE "pull_request" ADD COLUMN "closed_base_sha" text;

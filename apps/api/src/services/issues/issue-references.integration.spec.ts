@@ -10,6 +10,12 @@ import { IssuesService } from '../../resources/issues/issues.service.js';
 import { RepositoryAccessService } from '../git/repository-access/repository-access.service.js';
 import { UsersService } from '../users/users.service.js';
 import { IssueReferencesService } from './issue-references.service.js';
+import type { PullRequestRangesService } from '../pull-requests/pull-request-ranges.service.js';
+
+// These issues never close a pull request, so no branch range is kept.
+const noRanges = {
+  atClose: async () => null,
+} as unknown as PullRequestRangesService;
 
 const CONNECTION = process.env.TEST_DATABASE_URL;
 const MIGRATIONS = path.resolve(
@@ -51,6 +57,7 @@ describe.skipIf(!CONNECTION)('issue references', () => {
       new UsersService(db),
       new RepositoryAccessService(db),
       references,
+      noRanges,
     );
   });
 

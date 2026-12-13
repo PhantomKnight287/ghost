@@ -25,6 +25,12 @@ import { IssueReferencesService } from '../issues/issue-references.service.js';
 import { UsersService } from '../users/users.service.js';
 import { NotifierService } from './notifier.service.js';
 import type { WebhookFanoutService } from '../webhooks/webhook-fanout.service.js';
+import type { PullRequestRangesService } from '../pull-requests/pull-request-ranges.service.js';
+
+// These issues never close a pull request, so no branch range is kept.
+const noRanges = {
+  atClose: async () => null,
+} as unknown as PullRequestRangesService;
 
 const CONNECTION = process.env.TEST_DATABASE_URL;
 const noWebhooks = {
@@ -108,6 +114,7 @@ describe.skipIf(!CONNECTION)('notifications', () => {
       new UsersService(db),
       access,
       new IssueReferencesService(db),
+      noRanges,
     );
     sendThreadEmail = vi.fn();
     notifier = new NotifierService(db, access, {

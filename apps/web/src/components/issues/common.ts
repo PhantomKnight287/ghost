@@ -78,6 +78,8 @@ export function eventDescription(
       return `marked this ${noun} as ready for review`;
     case "converted_to_draft":
       return `marked this ${noun} as a draft`;
+    case "head_ref_deleted":
+      return "deleted the head branch";
     case "renamed":
       return `renamed this ${noun}`;
     case "edited":

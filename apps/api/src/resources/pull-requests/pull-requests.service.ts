@@ -85,6 +85,7 @@ import { LfsService } from '../../services/git/lfs/lfs.service.js';
 import { lfsPointersIn } from '../../lib/git/lfs/lfs-pointer.js';
 import { PullRefsService } from '../../services/git/pull-refs/pull-refs.service.js';
 import { PullRequestPushesService } from '../../services/pull-requests/pull-request-pushes.service.js';
+import { PullRequestRangesService } from '../../services/pull-requests/pull-request-ranges.service.js';
 import {
   commitsAdded,
   recordCommitEvents,
@@ -158,6 +159,7 @@ const pullRequestColumns = {
   headSha: schema.pullRequest.headSha,
   headPushedById: schema.pullRequest.headPushedById,
   mergeCommitSha: schema.pullRequest.mergeCommitSha,
+  closedBaseSha: schema.pullRequest.closedBaseSha,
   pullRefsBlocked: schema.pullRequest.pullRefsBlocked,
   createdAt: schema.issue.createdAt,
   updatedAt: schema.issue.updatedAt,
@@ -188,6 +190,7 @@ export class PullRequestsService {
     private readonly references: IssueReferencesService,
     private readonly pullRefs: PullRefsService,
     private readonly pullRequestPushes: PullRequestPushesService,
+    private readonly ranges: PullRequestRangesService,
     private readonly quota: StorageQuotaService,
     private readonly lfs: LfsService,
     private readonly commitChecks: CommitChecksService,
@@ -1382,15 +1385,25 @@ export class PullRequestsService {
           ),
         );
       if (open) throw new PullRequestAlreadyOpenError(open.number);
+      // issue before request, as the closed-request backfill locks them, so the two cannot deadlock
+      await tx
+        .select({ id: schema.issue.id })
+        .from(schema.issue)
+        .where(eq(schema.issue.id, pullRequest.issueId))
+        .for('update');
+      const [current] = await tx
+        .select({ state: schema.pullRequest.state })
+        .from(schema.pullRequest)
+        .where(eq(schema.pullRequest.id, pullRequest.id))
+        .for('update');
+      // the backfill may have found it merged since it was read
+      if (current?.state !== 'closed')
+        throw new PullRequestNotOpenError(current?.state ?? 'closed');
       await tx
         .update(schema.pullRequest)
-        .set({ state: 'open' })
-        .where(
-          and(
-            eq(schema.pullRequest.id, pullRequest.id),
-            eq(schema.pullRequest.state, 'closed'),
-          ),
-        );
+        // open again, it follows its branches rather than the range it closed on
+        .set({ state: 'open', closedBaseSha: null })
+        .where(eq(schema.pullRequest.id, pullRequest.id));
     });
     // Closing stopped the pull refs following the branches; they pick up again from here.
     this.pullRefs.syncInBackground(pullRequest.id);
@@ -1452,17 +1465,8 @@ export class PullRequestsService {
   }
 
   /** A side's branch tip as it stands now, without the merge base and test merge `open` works out; null once its repository or branch is gone. */
-  async branchTip(repositoryId: string | null, branch: string) {
-    if (!repositoryId) return null;
-    const [repository] = await this.db
-      .select()
-      .from(schema.repository)
-      .where(eq(schema.repository.id, repositoryId));
-    if (!repository) return null;
-    return resolveCommit(
-      await this.materializer.open(repository),
-      toBranchRef(branch),
-    );
+  branchTip(repositoryId: string | null, branch: string) {
+    return this.ranges.branchTip(repositoryId, branch);
   }
 
   /** The test merge `refs/pull/<n>/merge` holds in the base, or null when there is none, as while the request conflicts. */
@@ -1474,15 +1478,20 @@ export class PullRequestsService {
     );
   }
 
-  /** The base as the request last saw it, without reading the head: the merge commit's first parent once merged, else the branch, else the base its last test merge was made on, as a closed request keeps its pull refs. */
+  /** The base as the request last saw it, without reading the head: the base it closed on or was merged over when kept, else the merge commit's first parent once merged, else the branch, else the base its last test merge was made on, as a closed request keeps its pull refs. */
   async baseSha(params: PullRequestRef) {
     const { pullRequest, base } = await this.load(params);
     const gitDir = await this.materializer.open(base);
-    // ponytail: a request whose base branch is gone and that never had a test merge has no base left to name; store the base tip on close if that case matters.
-    const sha = pullRequest.mergeCommitSha
-      ? await resolveCommit(gitDir, `${pullRequest.mergeCommitSha}^1`)
-      : ((await resolveCommit(gitDir, toBranchRef(pullRequest.baseRef))) ??
-        (await resolveCommit(gitDir, `${pullMergeRef(pullRequest.number)}^1`)));
+    // ponytail: a request closed after its base branch was already gone kept no range, and without a test merge it has no base left to name.
+    const sha =
+      pullRequest.closedBaseSha ??
+      (pullRequest.mergeCommitSha
+        ? await resolveCommit(gitDir, `${pullRequest.mergeCommitSha}^1`)
+        : ((await resolveCommit(gitDir, toBranchRef(pullRequest.baseRef))) ??
+          (await resolveCommit(
+            gitDir,
+            `${pullMergeRef(pullRequest.number)}^1`,
+          ))));
     if (!sha) throw new BranchNotFoundError(pullRequest.baseRef);
     return sha;
   }
@@ -1533,6 +1542,9 @@ export class PullRequestsService {
   /** Resolves the range the request covers. A merged request reads only the base, which has held its commits since the merge, so it outlives its head branch and repository. */
   async open(params: PullRequestRef) {
     const { pullRequest, base } = await this.load(params);
+    if (pullRequest.state !== 'open' && pullRequest.closedBaseSha) {
+      return this.openClosed(pullRequest, base, pullRequest.closedBaseSha);
+    }
     if (pullRequest.mergeCommitSha) {
       return this.openMerged(pullRequest, base, pullRequest.mergeCommitSha);
     }
@@ -1545,31 +1557,66 @@ export class PullRequestsService {
         pullRequest.headRepositoryId,
       );
     } catch (error) {
-      // A head branch deleted under an open request reads as a deleted head repository does, rather than hiding the request behind a 404.
+      // A head or base branch deleted under an open request reads as a deleted head repository does, rather than hiding the request behind a 404; the push that deleted it closes the request.
       if (
         error instanceof BranchNotFoundError &&
-        error.branch === pullRequest.headRef
+        (error.branch === pullRequest.headRef ||
+          error.branch === pullRequest.baseRef)
       )
-        return this.openDeleted(pullRequest, base);
+        return this.openDeleted(
+          pullRequest,
+          base,
+          await this.branchTip(
+            pullRequest.headRepositoryId,
+            pullRequest.headRef,
+          ),
+        );
       throw error;
     }
   }
 
-  /** A request whose head is gone: its last known tip, with nothing left to diff or merge. */
+  /** A request whose head or base is gone: the head where it stands, or its last known tip once it is gone too, with nothing left to diff or merge. */
   private async openDeleted(
     pullRequest: PullRequest,
     base: AuthorizedRepository,
+    liveHead: string | null = null,
   ) {
+    const headSha = liveHead ?? pullRequest.headSha;
     return {
       pullRequest,
       base,
       baseDirectory: await this.materializer.open(base),
       alternates: [],
       env: undefined,
-      baseSha: pullRequest.headSha,
-      headSha: pullRequest.headSha,
+      baseSha: headSha,
+      headSha,
       mergeBase: null,
-      headDeleted: true,
+      headDeleted: !liveHead,
+    };
+  }
+
+  /** A request read as it stood when it closed, or just before the push that merged it: the base kept then against its head, both held in the base's log by its pull refs. */
+  private async openClosed(
+    pullRequest: PullRequest,
+    base: AuthorizedRepository,
+    closedBaseSha: string,
+  ) {
+    const baseDirectory = await this.materializer.open(base);
+    return {
+      pullRequest,
+      base,
+      baseDirectory,
+      alternates: [],
+      env: undefined,
+      baseSha: closedBaseSha,
+      headSha: pullRequest.headSha,
+      mergeBase: await mergeBase({
+        gitDir: baseDirectory,
+        alternates: [],
+        a: closedBaseSha,
+        b: pullRequest.headSha,
+      }),
+      headDeleted: false,
     };
   }
 

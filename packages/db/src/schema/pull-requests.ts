@@ -55,6 +55,8 @@ export const pullRequest = pgTable(
     headSha: text().notNull(),
 
     mergeCommitSha: text(),
+    // The base tip when the request closed without Ghost merging it, or just before the push that merged it; with `headSha` it pins the diff once the branches move on, as they do when the head lands in the base. Null while open, and on requests Ghost merged itself or closed before this was kept.
+    closedBaseSha: text(),
     // Why `refs/pull/<n>/*` stopped following the branches: the size limit that refused the last update. Cleared by the next update that lands.
     pullRefsBlocked: text(),
 

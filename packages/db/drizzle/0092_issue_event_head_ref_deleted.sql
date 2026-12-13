@@ -1,0 +1,1 @@
+ALTER TYPE "public"."issue_event_type" ADD VALUE 'head_ref_deleted' BEFORE 'review_requested';
