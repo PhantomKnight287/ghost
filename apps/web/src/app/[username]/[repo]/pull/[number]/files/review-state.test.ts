@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  createToggleTickets,
+  createViewedQueue,
   nextViewedState,
   readDiffStyle,
   topmostFile,
@@ -46,22 +46,65 @@ describe("viewedToggleFailed", () => {
   });
 });
 
-describe("createToggleTickets", () => {
-  test("only the latest toggle of a file is the latest", () => {
-    const tickets = createToggleTickets();
-    const first = tickets.start("a.ts");
-    const second = tickets.start("a.ts");
+describe("createViewedQueue", () => {
+  const deferred = () => {
+    let settle!: (failed: boolean) => void;
+    const promise = new Promise<boolean>((resolve) => (settle = resolve));
+    return { promise, settle };
+  };
 
-    expect(tickets.isLatest("a.ts", first)).toBe(false);
-    expect(tickets.isLatest("a.ts", second)).toBe(true);
+  test("sends a file's toggles one after another", async () => {
+    const send = createViewedQueue(new Map([["a.ts", "UNVIEWED"]]));
+    const first = deferred();
+    const sent: string[] = [];
+    const one = send("a.ts", "VIEWED", () => {
+      sent.push("mark");
+      return first.promise;
+    });
+    const two = send("a.ts", "UNVIEWED", async () => {
+      sent.push("unmark");
+      return false;
+    });
+    await Promise.resolve();
+    expect(sent).toEqual(["mark"]);
+
+    first.settle(false);
+    await Promise.all([one, two]);
+    expect(sent).toEqual(["mark", "unmark"]);
   });
 
-  test("files are counted apart", () => {
-    const tickets = createToggleTickets();
-    const a = tickets.start("a.ts");
-    tickets.start("b.ts");
+  test("puts back the confirmed state when two pending toggles both fail", async () => {
+    const send = createViewedQueue(new Map([["a.ts", "UNVIEWED"]]));
+    const one = send("a.ts", "VIEWED", async () => true);
+    const two = send("a.ts", "UNVIEWED", async () => true);
 
-    expect(tickets.isLatest("a.ts", a)).toBe(true);
+    expect(await one).toEqual({ failed: true, restore: undefined });
+    expect(await two).toEqual({ failed: true, restore: "UNVIEWED" });
+  });
+
+  test("puts back what an earlier toggle confirmed", async () => {
+    const send = createViewedQueue(new Map([["a.ts", "UNVIEWED"]]));
+    send("a.ts", "VIEWED", async () => false);
+
+    expect(await send("a.ts", "UNVIEWED", async () => true)).toEqual({
+      failed: true,
+      restore: "VIEWED",
+    });
+  });
+
+  test("counts files apart, whatever their names", async () => {
+    const send = createViewedQueue(
+      new Map([
+        ["__proto__", "UNVIEWED"],
+        ["b.ts", "UNVIEWED"],
+      ]),
+    );
+    send("b.ts", "VIEWED", () => new Promise(() => {}));
+
+    expect(await send("__proto__", "VIEWED", async () => true)).toEqual({
+      failed: true,
+      restore: "UNVIEWED",
+    });
   });
 });
 
@@ -75,35 +118,27 @@ describe("readDiffStyle", () => {
 });
 
 describe("topmostFile", () => {
-  const a = {};
-  const b = {};
-  const elements = new Map<string, unknown>([
+  const a = { top: 90 };
+  const b = { top: 10 };
+  const elements = new Map([
     ["a.ts", a],
     ["b.ts", b],
   ]);
-  const entry = (target: unknown, top: number, isIntersecting = true) => ({
-    target,
-    isIntersecting,
-    boundingClientRect: { top },
-  });
+  const topOf = (element: { top: number }) => element.top;
 
   test("keeps the current file while none is in the band", () => {
-    expect(topmostFile([], elements)).toBeUndefined();
-    expect(topmostFile([entry(a, 0, false)], elements)).toBeUndefined();
+    expect(topmostFile(new Set<{ top: number }>(), elements, topOf)).toBeUndefined();
   });
 
   test("picks the file highest on the page", () => {
-    expect(topmostFile([entry(b, 10), entry(a, 90)], elements)).toBe("b.ts");
-    expect(topmostFile([entry(a, 90), entry(b, 10)], elements)).toBe("b.ts");
+    expect(topmostFile(new Set([a, b]), elements, topOf)).toBe("b.ts");
   });
 
-  test("ignores files outside the band", () => {
-    expect(topmostFile([entry(a, 0, false), entry(b, 50)], elements)).toBe(
-      "b.ts",
-    );
+  test("picks the file left in the band once another leaves it", () => {
+    expect(topmostFile(new Set([a]), elements, topOf)).toBe("a.ts");
   });
 
-  test("is null for an element it does not know", () => {
-    expect(topmostFile([entry({}, 0)], elements)).toBeNull();
+  test("ignores an element it does not know", () => {
+    expect(topmostFile(new Set([{ top: 0 }]), elements, topOf)).toBeUndefined();
   });
 });

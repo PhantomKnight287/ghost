@@ -1,5 +1,5 @@
 {
-  "id": "ae54f6da-34d9-42b9-8722-f4366b0373f8",
+  "id": "3181408f-b8be-44f4-a4fd-4760ef37ab0b",
   "prevId": "2a51fc53-cf8f-4ad4-98ec-abf36e2f9e27",
   "version": "7",
   "dialect": "postgresql",
@@ -8868,6 +8868,16 @@
           "primaryKey": false,
           "notNull": true
         },
+        "path_key": {
+          "name": "path_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "md5(path)",
+            "type": "stored"
+          }
+        },
         "blobs": {
           "name": "blobs",
           "type": "text",
@@ -8883,8 +8893,8 @@
         }
       },
       "indexes": {
-        "pull_request_viewed_file_pull_request_id_user_id_path_index": {
-          "name": "pull_request_viewed_file_pull_request_id_user_id_path_index",
+        "pull_request_viewed_file_pull_request_id_user_id_path_key_index": {
+          "name": "pull_request_viewed_file_pull_request_id_user_id_path_key_index",
           "columns": [
             {
               "expression": "pull_request_id",
@@ -8899,7 +8909,7 @@
               "nulls": "last"
             },
             {
-              "expression": "path",
+              "expression": "path_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

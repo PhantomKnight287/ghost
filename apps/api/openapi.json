@@ -7087,6 +7087,24 @@
                 "ignore"
               ]
             }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "The merge base the caller listed the files at. Answered with 409 once the pull request has moved on, so a patch never stands for another version of the file list.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "The head the caller listed the files at, checked as `from` is.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7101,6 +7119,16 @@
             }
           },
           "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "",
             "content": {
               "application/json": {
@@ -29497,7 +29525,7 @@
           },
           "blobs": {
             "type": "string",
-            "description": "Blob ids of the file at the merge base and at the head, `<from>..<to>`; a mark made against other blobs reads as dismissed."
+            "description": "Mode and blob id of the file at the merge base and at the head, `<mode>:<blob>..<mode>:<blob>`; a mark made against other blobs reads as dismissed."
           },
           "viewerViewedState": {
             "type": "string",

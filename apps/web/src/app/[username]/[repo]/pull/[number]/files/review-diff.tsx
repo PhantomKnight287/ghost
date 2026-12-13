@@ -45,7 +45,7 @@ import type {
 import { FileTree } from "./file-tree";
 import { type DiffStyle, ReviewBar } from "./review-bar";
 import {
-  createToggleTickets,
+  createViewedQueue,
   nextViewedState,
   readDiffStyle,
   topmostFile,
@@ -274,35 +274,35 @@ export function ReviewDiff({
   );
 }
 
-/** Each file's viewed state, flipped at once and put back if the server refuses. */
+/** Each file's viewed state, flipped at once and put back to what the server last confirmed if it refuses. */
 function useViewed(
   { username, repo, number }: Viewing,
   files: PullRequestFile[],
 ) {
-  const tickets = useRef(createToggleTickets());
+  const [initial] = useState(() =>
+    files.map((file) => [file.path, file.viewerViewedState] as const),
+  );
+  const [send] = useState(() => createViewedQueue(new Map(initial)));
   const [viewed, setViewed] = useState<Record<string, FileViewedState>>(() =>
-    Object.fromEntries(
-      files.map((file) => [file.path, file.viewerViewedState]),
-    ),
+    Object.fromEntries(initial),
   );
 
   async function toggleViewed(path: string) {
-    const before = viewed[path];
-    const after = nextViewedState(before);
+    const after = nextViewedState(viewed[path]);
     setViewed((state) => ({ ...state, [path]: after }));
     const target = { username, repo, number, path };
-    const mine = tickets.current.start(path);
-    const failed = await viewedToggleFailed(
-      after === "VIEWED"
-        ? markFileViewed({
-            ...target,
-            blobs: files.find((file) => file.path === path)!.blobs,
-          })
-        : unmarkFileViewed(target),
+    const { failed, restore } = await send(path, after, () =>
+      viewedToggleFailed(
+        after === "VIEWED"
+          ? markFileViewed({
+              ...target,
+              blobs: files.find((file) => file.path === path)!.blobs,
+            })
+          : unmarkFileViewed(target),
+      ),
     );
     if (!failed) return;
-    if (tickets.current.isLatest(path, mine))
-      setViewed((state) => ({ ...state, [path]: before }));
+    if (restore) setViewed((state) => ({ ...state, [path]: restore }));
     toast.error("Could not update viewed state.");
   }
 
@@ -342,10 +342,18 @@ function useCurrentFile(
     const pinned =
       parseFloat(style.getPropertyValue("--header-height")) +
       parseFloat(style.getPropertyValue("--bar-height"));
-    // The band just under the sticky bar: a file counts while any of it is there.
+    // The band just under the sticky bar: a file counts while any of it is there. Each callback reports only the files that crossed its edge, so the band is kept across them.
+    const band = new Set<Element>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const path = topmostFile(entries, elements.current);
+        for (const { target, isIntersecting } of entries)
+          if (isIntersecting) band.add(target);
+          else band.delete(target);
+        const path = topmostFile(
+          band,
+          elements.current,
+          (element) => element.getBoundingClientRect().top,
+        );
         if (path !== undefined) setCurrent(path);
       },
       { rootMargin: `-${pinned}px 0px -70% 0px` },

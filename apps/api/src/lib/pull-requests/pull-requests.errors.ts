@@ -231,3 +231,11 @@ export class FileNotInPullRequestError extends DomainError {
     super(`${path} is not part of this pull request's diff`);
   }
 }
+
+export class PullRequestMovedError extends DomainError {
+  status: number = HttpStatus.CONFLICT;
+
+  constructor() {
+    super('This pull request has changed since its files were listed; list them again');
+  }
+}

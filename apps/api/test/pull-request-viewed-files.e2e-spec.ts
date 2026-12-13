@@ -110,7 +110,7 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
     );
     for (const file of rows) {
       expect(file.viewerViewedState).toBe('UNVIEWED');
-      expect(file.blobs).toMatch(/^[0-9a-f]{40}\.\.[0-9a-f]{40}$/);
+      expect(file.blobs).toMatch(/^[0-7]{6}:[0-9a-f]{40}\.\.[0-7]{6}:[0-9a-f]{40}$/);
     }
   });
 
@@ -221,6 +221,25 @@ describe.skipIf(!hasBackends)('viewed files of a pull request', () => {
       .get(`${pulls()}/${number}/patch?whitespace=all`)
       .set('cookie', user.cookie)
       .expect(400);
+  });
+
+  it('serves a patch pinned to the listed range until the head moves, then 409', async () => {
+    const { from, to } = (
+      await api()
+        .get(`${pulls()}/${number}/files`)
+        .set('cookie', user.cookie)
+        .expect(200)
+    ).body as { from: string; to: string };
+    const patch = () =>
+      api()
+        .get(`${pulls()}/${number}/patch?path=keep.txt&from=${from}&to=${to}`)
+        .set('cookie', user.cookie);
+    expect((await patch().expect(200)).text).toContain('+two');
+
+    write('keep.txt', 'one\ntwo\nthree\nfour\nfive\n');
+    git('commit', '-q', '-am', 'moved');
+    await push('feature');
+    await patch().expect(409);
   });
 
   it('refuses a mark once the head branch is deleted with 422', async () => {

@@ -18,12 +18,30 @@ export async function viewedToggleFailed(
   );
 }
 
-/** Numbers each file's toggles, so only the latest of a file may put its state back. */
-export function createToggleTickets() {
-  const latest: Record<string, number> = {};
-  return {
-    start: (path: string) => (latest[path] = (latest[path] ?? 0) + 1),
-    isLatest: (path: string, ticket: number) => latest[path] === ticket,
+/** Sends each file's toggles one after another, so the server sees them in order, and answers a failed one with the state the server last confirmed; undefined while a later toggle of the file is still to settle. */
+export function createViewedQueue(confirmed: Map<string, FileViewedState>) {
+  const tails = new Map<string, Promise<unknown>>();
+  const latest = new Map<string, number>();
+  return (
+    path: string,
+    after: FileViewedState,
+    send: () => Promise<boolean>,
+  ) => {
+    const ticket = (latest.get(path) ?? 0) + 1;
+    latest.set(path, ticket);
+    const settled = (tails.get(path) ?? Promise.resolve()).then(async () => {
+      const failed = await send();
+      if (!failed) confirmed.set(path, after);
+      return {
+        failed,
+        restore:
+          failed && latest.get(path) === ticket
+            ? confirmed.get(path)
+            : undefined,
+      };
+    });
+    tails.set(path, settled);
+    return settled;
   };
 }
 
@@ -31,20 +49,16 @@ export const readDiffStyle = (stored: string | null): DiffStyle =>
   stored === "unified" ? "unified" : "split";
 
 /** The path of the topmost file in the band under the bar; undefined while none is in it, which keeps the current one. */
-export function topmostFile(
-  entries: {
-    isIntersecting: boolean;
-    boundingClientRect: { top: number };
-    target: unknown;
-  }[],
-  elements: Map<string, unknown>,
+export function topmostFile<Element>(
+  band: Set<Element>,
+  elements: Map<string, Element>,
+  topOf: (element: Element) => number,
 ) {
-  const seen = entries.filter((entry) => entry.isIntersecting);
-  if (seen.length === 0) return undefined;
-  const top = seen.reduce((a, b) =>
-    a.boundingClientRect.top <= b.boundingClientRect.top ? a : b,
-  );
-  return (
-    [...elements].find(([, element]) => element === top.target)?.[0] ?? null
-  );
+  let topmost: { path: string; top: number } | undefined;
+  for (const [path, element] of elements) {
+    if (!band.has(element)) continue;
+    const top = topOf(element);
+    if (!topmost || top < topmost.top) topmost = { path, top };
+  }
+  return topmost?.path;
 }

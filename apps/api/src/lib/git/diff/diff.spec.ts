@@ -133,22 +133,44 @@ describe('listDiffFiles', () => {
 
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  it('names each path by its blob on either side, so the same change reads the same', async () => {
+  it('names each path by its mode and blob on either side, so the same change reads the same', async () => {
     const blob = (spec: string) =>
       execFileSync('git', ['rev-parse', spec], {
         cwd: root,
         encoding: 'utf8',
       }).trim();
-    const none = '0'.repeat(40);
+    const none = `000000:${'0'.repeat(blob(`${to}:added.txt`).length)}`;
 
     const blobs = await diffBlobs({ gitDir, from, to });
 
     expect(blobs.get('keep.txt')).toBe(
-      `${blob(`${from}:keep.txt`)}..${blob(`${to}:keep.txt`)}`,
+      `100644:${blob(`${from}:keep.txt`)}..100644:${blob(`${to}:keep.txt`)}`,
     );
-    expect(blobs.get('added.txt')).toBe(`${none}..${blob(`${to}:added.txt`)}`);
-    expect(blobs.get('gone.txt')).toBe(`${blob(`${from}:gone.txt`)}..${none}`);
+    expect(blobs.get('added.txt')).toBe(
+      `${none}..100644:${blob(`${to}:added.txt`)}`,
+    );
+    expect(blobs.get('gone.txt')).toBe(
+      `100644:${blob(`${from}:gone.txt`)}..${none}`,
+    );
     expect(blobs.size).toBe(4);
+  });
+
+  it('names a file anew when only its mode changes', async () => {
+    const env = { ...process.env };
+    delete env.GIT_DIR;
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: root, encoding: 'utf8', env }).trim();
+    git('update-index', '--chmod=+x', 'keep.txt');
+    git('commit', '-m', 'executable');
+    const executable = git('rev-parse', 'HEAD');
+
+    const before = (await diffBlobs({ gitDir, from, to })).get('keep.txt');
+    const after = (await diffBlobs({ gitDir, from, to: executable })).get(
+      'keep.txt',
+    );
+
+    expect(after).toMatch(/\.\.100755:/);
+    expect(after).not.toBe(before);
   });
 
   it('reports a status and line counts per path', async () => {

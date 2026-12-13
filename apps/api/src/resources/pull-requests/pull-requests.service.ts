@@ -122,6 +122,7 @@ import {
   PullRequestConflictError,
   PullRequestDraftError,
   PullRequestHeadDeletedError,
+  PullRequestMovedError,
   PullRequestNotFoundError,
   PullRequestNotOpenError,
   SameBranchPullRequestError,
@@ -687,16 +688,23 @@ export class PullRequestsService {
     return { pullRequestId: git.pullRequest.id, current };
   }
 
-  /** The diff, or with `mailbox` one patch per commit as `git am` reads it; `path` narrows the diff only. */
+  /** The diff, or with `mailbox` one patch per commit as `git am` reads it; `path` narrows the diff only. `from` and `to` pin the range the caller expects. */
   async streamPatch(
     params: PullRequestRef & {
       path?: string;
       mailbox?: boolean;
       ignoreWhitespace?: boolean;
+      from?: string;
+      to?: string;
     },
   ) {
     const git = await this.open(params);
     if (git.headDeleted) throw new PullRequestHeadDeletedError();
+    if (
+      (params.from && params.from !== (git.mergeBase ?? git.baseSha)) ||
+      (params.to && params.to !== git.headSha)
+    )
+      throw new PullRequestMovedError();
     if (params.mailbox)
       return streamFormatPatch({
         gitDir: git.baseDirectory,

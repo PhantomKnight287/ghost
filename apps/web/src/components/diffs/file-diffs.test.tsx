@@ -70,7 +70,7 @@ describe("FileDiff", () => {
   const show = (props: Partial<React.ComponentProps<typeof FileDiff>> = {}) => {
     diffProps.length = 0;
     return renderToStaticMarkup(
-      <FileDiff file={file} failed={false} options={options} {...props} />,
+      <FileDiff file={file} options={options} {...props} />,
     );
   };
 
@@ -125,7 +125,11 @@ describe("FileDiff", () => {
   });
 
   test("says when the diff could not be loaded", () => {
-    expect(show({ failed: true })).toContain("Could not load this diff.");
+    expect(show({ failed: "error" })).toContain("Could not load this diff.");
+  });
+
+  test("asks for a reload once the pull request has moved on", () => {
+    expect(show({ failed: "moved" })).toContain("Reload the page");
   });
 
   test("calls an empty patch a whitespace-only change when ignoring whitespace", () => {

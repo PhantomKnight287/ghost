@@ -117,7 +117,8 @@ export default async function PullRequestFilesPage({
           />,
         ]),
       )}
-      patchUrl={`${API_URL}/api/repositories/${username}/${repo}/pulls/${number}/patch`}
+      // pinned to the listed range, so a lazy patch never shows a later head than the viewed marks were made against
+      patchUrl={`${API_URL}/api/repositories/${username}/${repo}/pulls/${number}/patch?${new URLSearchParams({ from: summary.data.from, to: summary.data.to })}`}
       reviews={(timeline.data?.timeline ?? []).filter(
         (item): item is PullRequestReview => item.kind === "review",
       )}

@@ -6742,7 +6742,7 @@ export interface components {
             deletions: number;
             /** @description Line counts are meaningless when true. */
             binary: boolean;
-            /** @description Blob ids of the file at the merge base and at the head, `<from>..<to>`; a mark made against other blobs reads as dismissed. */
+            /** @description Mode and blob id of the file at the merge base and at the head, `<mode>:<blob>..<mode>:<blob>`; a mark made against other blobs reads as dismissed. */
             blobs: string;
             /**
              * @description The signed-in viewer's mark: `DISMISSED` when the file changed since they marked it. Always `UNVIEWED` signed out.
@@ -13876,6 +13876,10 @@ export interface operations {
                 path?: string;
                 /** @description ignore leaves out changes that only touch whitespace, as git diff -w does. */
                 whitespace?: "ignore";
+                /** @description The merge base the caller listed the files at. Answered with 409 once the pull request has moved on, so a patch never stands for another version of the file list. */
+                from?: string;
+                /** @description The head the caller listed the files at, checked as `from` is. */
+                to?: string;
             };
             header?: never;
             path: {
@@ -13896,6 +13900,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -23,6 +23,9 @@ import type { LazyFileDiffProps, LazyFileDiffsProps } from "@/types/diffs";
 
 const diffTheme = { light: "pierre-light", dark: "pierre-dark" } as const;
 
+/** `moved` when the pull request no longer has the range the page listed its files at. */
+type PatchFailure = "moved" | "error";
+
 export function patchRequestUrl(
   patchUrl: string,
   path: string,
@@ -95,8 +98,15 @@ function LazyFileDiff({
   fileRef,
 }: LazyFileDiffProps) {
   const container = useRef<HTMLElement | null>(null);
-  const [patch, setPatch] = useState<string>();
-  const [failed, setFailed] = useState(false);
+  const request = patchRequestUrl(patchUrl, file.path, ignoreWhitespace).href;
+  // kept with the request it answers, so a new request shows nothing of the last one's patch or error
+  const [loaded, setLoaded] = useState<{
+    request: string;
+    patch?: string;
+    failed?: PatchFailure;
+  }>();
+  const patch = loaded?.request === request ? loaded.patch : undefined;
+  const failed = loaded?.request === request ? loaded.failed : undefined;
   const options = useMemo(
     () =>
       ({
@@ -125,17 +135,18 @@ function LazyFileDiff({
         if (!entry.isIntersecting) return;
         observer.disconnect();
 
-        fetch(patchRequestUrl(patchUrl, file.path, ignoreWhitespace), {
-          credentials: "include",
-          signal: controller.signal,
-        })
-          .then((response) => {
-            if (!response.ok) throw new Error(String(response.status));
-            return response.text();
+        fetch(request, { credentials: "include", signal: controller.signal })
+          .then(async (response) => {
+            if (response.ok)
+              return setLoaded({ request, patch: await response.text() });
+            setLoaded({
+              request,
+              failed: response.status === 409 ? "moved" : "error",
+            });
           })
-          .then(setPatch)
           .catch(() => {
-            if (!controller.signal.aborted) setFailed(true);
+            if (!controller.signal.aborted)
+              setLoaded({ request, failed: "error" });
           });
       },
       { rootMargin: "800px 0px" },
@@ -146,7 +157,7 @@ function LazyFileDiff({
       observer.disconnect();
       controller.abort();
     };
-  }, [patchUrl, file.path, patchless, ignoreWhitespace]);
+  }, [request, patchless]);
 
   // stable, so a render of the parent does not detach and reattach every file
   const ref = useCallback(
@@ -188,7 +199,7 @@ export function FileDiff({
   "file" | "annotations" | "header" | "headerActions" | "ignoreWhitespace"
 > & {
   patch?: string;
-  failed: boolean;
+  failed?: PatchFailure;
   options: PatchDiffProps<ReactNode, undefined>["options"];
 }) {
   return patch ? (
@@ -222,6 +233,10 @@ export function FileDiff({
       ) : patch === "" ? (
         <span className="text-xs text-muted-foreground">
           {ignoreWhitespace ? "Whitespace-only change" : "No changes to show"}
+        </span>
+      ) : failed === "moved" ? (
+        <span className="text-xs text-muted-foreground">
+          This pull request has changed. Reload the page to see the latest diff.
         </span>
       ) : failed ? (
         <span className="text-xs text-muted-foreground">

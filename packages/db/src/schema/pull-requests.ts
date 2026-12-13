@@ -282,8 +282,12 @@ export const pullRequestViewedFile = pgTable(
       .references(() => user.id, { onDelete: "cascade" })
       .notNull(),
     path: text().notNull(),
+    // A git path can outgrow a B-tree entry, so the unique index takes its digest; the upsert still checks `path` itself.
+    pathKey: text()
+      .notNull()
+      .generatedAlwaysAs(sql`md5(path)`),
     blobs: text().notNull(),
     viewedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex().on(t.pullRequestId, t.userId, t.path)],
+  (t) => [uniqueIndex().on(t.pullRequestId, t.userId, t.pathKey)],
 );

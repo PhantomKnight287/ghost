@@ -52,7 +52,7 @@ export function parseRawChanges(raw: string): ChangedPath[] {
   );
 }
 
-/** Each changed path's `<base blob>..<head blob>`: equal for two ranges exactly when the path's diff is the same in both. */
+/** Each changed path's `<base mode>:<base blob>..<head mode>:<head blob>`: equal for two ranges exactly when the path's diff is the same in both, a mode change included. */
 export async function diffBlobs({ gitDir, alternates, from, to }: DiffRange) {
   const raw = await runGit({
     args: [
@@ -69,9 +69,9 @@ export async function diffBlobs({ gitDir, alternates, from, to }: DiffRange) {
     env: alternatesEnv(alternates),
   });
   return new Map(
-    rawRecords(raw).map(({ srcOid, dstOid, path }) => [
+    rawRecords(raw).map(({ srcMode, dstMode, srcOid, dstOid, path }) => [
       path,
-      `${srcOid}..${dstOid}`,
+      `${srcMode}:${srcOid}..${dstMode}:${dstOid}`,
     ]),
   );
 }

@@ -107,7 +107,7 @@ export class PullRequestFileDTO extends CommitFileDTO {
 export class PullRequestChangedFileDTO extends PullRequestFileDTO {
   @ApiProperty({
     description:
-      'Blob ids of the file at the merge base and at the head, `<from>..<to>`; a mark made against other blobs reads as dismissed.',
+      'Mode and blob id of the file at the merge base and at the head, `<mode>:<blob>..<mode>:<blob>`; a mark made against other blobs reads as dismissed.',
   })
   @IsString()
   blobs: string;
@@ -151,7 +151,7 @@ export class MarkFileViewedRequestDTO {
   })
   @IsString()
   @IsOptional()
-  @Matches(/^[0-9a-f]{40,64}\.\.[0-9a-f]{40,64}$/)
+  @Matches(/^[0-7]{6}:[0-9a-f]{40,64}\.\.[0-7]{6}:[0-9a-f]{40,64}$/)
   blobs?: string;
 }
 
@@ -177,6 +177,20 @@ export class GetPullRequestPatchQueryDTO {
   @IsIn(['ignore'])
   @IsOptional()
   whitespace?: 'ignore';
+
+  @ApiPropertyOptional({
+    description: 'The merge base the caller listed the files at. Answered with 409 once the pull request has moved on, so a patch never stands for another version of the file list.',
+  })
+  @IsOptional()
+  @Matches(/^[0-9a-f]{40,64}$/)
+  from?: string;
+
+  @ApiPropertyOptional({
+    description: 'The head the caller listed the files at, checked as `from` is.',
+  })
+  @IsOptional()
+  @Matches(/^[0-9a-f]{40,64}$/)
+  to?: string;
 }
 
 export const MERGE_METHODS = ['merge', 'squash', 'rebase'] as const;

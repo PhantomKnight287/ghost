@@ -37,9 +37,11 @@ export class ViewedFilesService {
         target: [
           schema.pullRequestViewedFile.pullRequestId,
           schema.pullRequestViewedFile.userId,
-          schema.pullRequestViewedFile.path,
+          schema.pullRequestViewedFile.pathKey,
         ],
         set: { blobs: params.blobs, viewedAt: new Date() },
+        // two paths sharing a digest must not overwrite each other's mark
+        setWhere: eq(schema.pullRequestViewedFile.path, params.path),
       });
   }
 

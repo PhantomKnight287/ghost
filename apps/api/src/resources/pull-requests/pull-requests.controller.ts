@@ -272,6 +272,7 @@ export class PullRequestsController {
   @ApiOperation({ summary: 'The patch itself, as text' })
   @ApiOkResponse({ schema: { type: 'string' } })
   @ApiNotFoundResponse({ type: ErrorResponseDTO })
+  @ApiConflictResponse({ type: ErrorResponseDTO })
   async getPatch(
     @Param('username', TransformToLowercasePipe) username: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
@@ -287,6 +288,8 @@ export class PullRequestsController {
         requesterId: session?.user?.id,
         path: query.path,
         ignoreWhitespace: query.whitespace === 'ignore',
+        from: query.from,
+        to: query.to,
       }),
       { type: 'text/plain; charset=utf-8' },
     );
