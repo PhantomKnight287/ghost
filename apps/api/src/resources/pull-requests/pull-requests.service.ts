@@ -27,7 +27,6 @@ import {
   listCommits,
   readCommit,
 } from '../../lib/git/commits/list-commits.js';
-import { CommitSigningService } from '../../services/gpg/commit-signing.service.js';
 import { CommitVerificationService } from '../../services/gpg/commit-verification.service.js';
 import {
   diffBlobs,
@@ -37,12 +36,7 @@ import {
   streamFormatPatch,
 } from '../../lib/git/diff/diff.js';
 import { RepositoryMaterializerService } from '../../services/git/materializer/repository-materializer.service.js';
-import {
-  commitTree,
-  mergeTree,
-  packRange,
-  rebaseCommits,
-} from '../../lib/git/merge/merge.js';
+import { mergeTree } from '../../lib/git/merge/merge.js';
 import {
   resolveCommit,
   resolveDefaultRef,
@@ -72,18 +66,10 @@ import {
   RulesetBypassRequiredError,
 } from '../../lib/rulesets/rulesets.errors.js';
 import { requiredContexts } from '../../lib/rulesets/evaluate-rulesets.js';
-import { refTargeted } from '../../lib/rulesets/ref-pattern.js';
-import type {
-  PullRequestRuleParameters,
-  RefFacts,
-  Ruleset,
-  RuleType,
-} from '../../lib/rulesets/rulesets.types.js';
-import { addedCommits } from '../../lib/git/refs/added-commits.js';
-import { PullRequestRulesService } from '../../services/rulesets/pull-request-rules.service.js';
+import type { Ruleset } from '../../lib/rulesets/rulesets.types.js';
+import { MergeBuilderService } from '../../services/pull-requests/merge-builder.service.js';
 import { PushTransactionService } from '../../services/git/wal/push-transaction.service.js';
 import { LfsService } from '../../services/git/lfs/lfs.service.js';
-import { lfsPointersIn } from '../../lib/git/lfs/lfs-pointer.js';
 import { PullRefsService } from '../../services/git/pull-refs/pull-refs.service.js';
 import { PullRequestPushesService } from '../../services/pull-requests/pull-request-pushes.service.js';
 import { PullRequestRangesService } from '../../services/pull-requests/pull-request-ranges.service.js';
@@ -96,7 +82,7 @@ import {
   outdatedThreads,
   type ThreadAnchor,
 } from '../../lib/pull-requests/outdated-threads.js';
-import { pullHeadRef, pullMergeRef } from '../../lib/git/refs/pull-refs.js';
+import { pullMergeRef } from '../../lib/git/refs/pull-refs.js';
 import type { RefTransition } from '../../lib/git/wal/wal.types.js';
 import { UsersService } from '../../services/users/users.service.js';
 import { MergeStorageQuotaExceededError } from '../../lib/storage/storage.errors.js';
@@ -128,7 +114,6 @@ import {
   BaseIsHeadError,
   NothingToMergeError,
   PullRequestAlreadyOpenError,
-  PullRequestConflictError,
   PullRequestDraftError,
   PullRequestHeadDeletedError,
   PullRequestMovedError,
@@ -169,8 +154,6 @@ const pullRequestColumns = {
 };
 
 const DEFAULT_PAGE_SIZE = 20;
-// ponytail: a squash message lists at most this many of the head's commits; older ones are left out of the body, not the tree.
-const MAX_SQUASH_MESSAGES = 250;
 
 type PullRequest = {
   [Key in keyof typeof pullRequestColumns]: GetColumnData<
@@ -187,7 +170,6 @@ export class PullRequestsService {
     private readonly materializer: RepositoryMaterializerService,
     private readonly pushTransaction: PushTransactionService,
     private readonly verification: CommitVerificationService,
-    private readonly signing: CommitSigningService,
     private readonly issues: IssuesService,
     private readonly viewedFiles: ViewedFilesService,
     private readonly references: IssueReferencesService,
@@ -199,7 +181,7 @@ export class PullRequestsService {
     private readonly commitChecks: CommitChecksService,
     private readonly verdicts: RulesetVerdictsService,
     private readonly ruleSuites: RuleSuitesService,
-    private readonly rules: PullRequestRulesService,
+    private readonly mergeBuilder: MergeBuilderService,
   ) {}
 
   async createPullRequest({
@@ -491,7 +473,9 @@ export class PullRequestsService {
       ),
       conflicts: merge?.conflicts ?? [],
       pullRefsBlocked: pullRequest.pullRefsBlocked,
-      squash: merge ? await this.squashMessage({ ...git, pullRequest }) : null,
+      squash: merge
+        ? await this.mergeBuilder.squashMessage({ ...git, pullRequest })
+        : null,
       reviewers: await this.reviewers(pullRequest.id),
       checks: checks.get(git.headSha) ?? null,
     };
@@ -822,19 +806,16 @@ export class PullRequestsService {
     const method = params.method ?? 'merge';
     const merger = await this.users.getUserById(params.requesterId);
     const committer = { name: merger.name, email: merger.email };
-    const mergeCommitSha =
-      method === 'rebase'
-        ? await this.rebase(git, committer)
-        : await this.commitMerge(git, {
-            squash: method === 'squash',
-            title: params.title,
-            message: params.message,
-            committer,
-          });
+    const mergeCommitSha = await this.mergeBuilder.build(git, {
+      method,
+      title: params.title,
+      message: params.message,
+      committer,
+    });
     // A rebase drops merge commits, so a head made only of them replays to nothing.
     if (mergeCommitSha === git.baseSha) throw new NothingToMergeError();
     // Judged before anything is copied or packed, so a refused merge leaves nothing behind.
-    const { verdict } = await this.judgeMerge(git, {
+    const { verdict } = await this.mergeBuilder.judge(git, {
       requesterId: params.requesterId,
       method,
       mergeCommitSha,
@@ -866,35 +847,9 @@ export class PullRequestsService {
       },
       () =>
         withTempDir('ghost-merge-', async (directory) => {
-          // The pull head ref is in the base log, so whatever it reaches was already written there by the last sync and only the merge itself is new.
-          const pulledHead = await resolveCommit(
-            git.baseDirectory,
-            pullHeadRef(pullRequest.number),
-          );
-          // ponytail: excludes only the base tip and the pull head, so objects on the base repository's other branches can be packed again. Exclude every base ref if entry size matters.
-          const pack = await packRange({
-            gitDir: git.baseDirectory,
-            alternates: git.alternates,
-            // The head rides along even when a squash or rebase leaves it unreachable: a merged request reads its commits and diff from the base alone.
-            include: [mergeCommitSha, git.headSha],
-            exclude: pulledHead ? [git.baseSha, pulledHead] : [git.baseSha],
-            prefix: path.join(directory, 'merge'),
-          });
-
-          // A fork's LFS objects stay in the fork, so the merge brings along the ones its commits point at. Bytes go first: a merge that fails afterwards leaves only orphans (0010).
-          const lfsObjects =
-            git.head.id === base.id
-              ? []
-              : await this.lfs.missingFrom(
-                  base.id,
-                  git.head.id,
-                  await lfsPointersIn({
-                    gitDir: git.headDirectory,
-                    include: [git.headSha],
-                    exclude: [mergeBase],
-                  }),
-                );
-          await this.lfs.copy(lfsObjects, git.head.id, base.id);
+          const { pack, lfsObjects } = await this.mergeBuilder.pack(directory, [
+            { git, mergeCommitSha },
+          ]);
 
           // The row stays locked until the merge is recorded, so the request cannot be closed or turned into a draft between this check and the push. Nothing that can fail after the push belongs in here: a rollback would leave the branch merged and the request open.
           return this.db.transaction(async (tx) => {
@@ -1039,16 +994,14 @@ export class PullRequestsService {
       base,
       pullRequest.headRepositoryId!,
     );
-    const { verdict, allowedMethods, reviewsRequired } = await this.judgeMerge(
-      git,
-      {
+    const { verdict, allowedMethods, reviewsRequired } =
+      await this.mergeBuilder.judge(git, {
         requesterId: params.requesterId ?? null,
         method: params.method,
         // Nothing is merged yet; the rules only ask whether the base moves.
         mergeCommitSha: git.headSha,
         rulesets,
-      },
-    );
+      });
     return {
       violations: verdict.violations,
       bypassed: verdict.bypassed,
@@ -1060,146 +1013,6 @@ export class PullRequestsService {
         await this.verdicts.defaultBranchOf(base, git.baseDirectory),
       ),
     };
-  }
-
-  /** The verdict on moving the base to `mergeCommitSha`, with the pull request facts the rules need, judged against the head `git` loaded. */
-  private async judgeMerge(
-    git: LiveComparison,
-    {
-      requesterId,
-      method,
-      mergeCommitSha,
-      rulesets,
-    }: {
-      requesterId: string | null;
-      /** Left out, the first method the rules allow is judged, so the answer does not hinge on one they forbid. */
-      method?: MergeMethod;
-      mergeCommitSha: string;
-      rulesets?: Ruleset[];
-    },
-  ) {
-    const ref = `refs/heads/${git.pullRequest.baseRef}`;
-    const applicable = await this.rules.applicable(
-      git.base,
-      git.baseDirectory,
-      git.pullRequest.baseRef,
-      rulesets,
-    );
-    const judged = method ?? applicable.allowedMethods[0] ?? 'merge';
-    const verdict = await this.verdicts.judge({
-      repository: git.base,
-      gitDir: git.baseDirectory,
-      userId: requesterId,
-      write: 'pull_request_merge',
-      transitions: [
-        {
-          ref,
-          oldOid: Buffer.from(git.baseSha, 'hex'),
-          newOid: Buffer.from(mergeCommitSha, 'hex'),
-        },
-      ],
-      facts: new Map([
-        [
-          ref,
-          {
-            isFastForward: true,
-            introducesMergeCommit: judged === 'merge',
-            ...(await this.mergeConditions(git, {
-              rulesets: applicable.rulesets.filter((ruleset) =>
-                refTargeted(ruleset, ref, applicable.defaultBranch),
-              ),
-              method: judged,
-              mergeCommitSha,
-            })),
-          },
-        ],
-      ]),
-      rulesets: applicable.rulesets,
-      pullRequest:
-        applicable.pullRequestRules.length > 0
-          ? await this.rules.factsOf(git, applicable.pullRequestRules, judged)
-          : undefined,
-    });
-    return {
-      verdict,
-      allowedMethods: applicable.allowedMethods,
-      // What GitHub's reviewDecision answers to: a rule that asks for approvals or code owners.
-      reviewsRequired: applicable.pullRequestRules.some(
-        (ruleset) =>
-          ruleset.enforcement === 'active' &&
-          ruleset.rules.some((rule) => {
-            if (rule.type !== 'pull_request') return false;
-            const parameters = rule.parameters as PullRequestRuleParameters;
-            return (
-              parameters.required_approving_review_count > 0 ||
-              parameters.require_code_owner_review
-            );
-          }),
-      ),
-    };
-  }
-
-  /** What status check and signature rules read about a merge: the head's statuses on the base repository, whether the head contains the base tip, and the commits the method lands that do not verify. Ghost writes the merge, squash or rebase commits itself, so they verify only while it can sign. */
-  private async mergeConditions(
-    git: LiveComparison,
-    {
-      rulesets,
-      method,
-      mergeCommitSha,
-    }: { rulesets: Ruleset[]; method: MergeMethod; mergeCommitSha: string },
-  ): Promise<Partial<RefFacts>> {
-    const wants = (type: RuleType) =>
-      rulesets.some(
-        (ruleset) =>
-          ruleset.enforcement !== 'disabled' &&
-          ruleset.rules.some((rule) => rule.type === type),
-      );
-    const conditions: Partial<RefFacts> = {};
-    if (wants('required_status_checks')) {
-      // A fork's statuses never count: its owner can post anything there.
-      conditions.statuses =
-        (
-          await this.commitChecks.requiredChecks(git.base.id, [git.headSha])
-        ).get(git.headSha) ?? [];
-      conditions.upToDate = git.mergeBase === git.baseSha;
-    }
-    if (wants('required_signatures')) {
-      const landed =
-        method === 'merge'
-          ? await addedCommits({
-              gitDir: git.baseDirectory,
-              env: git.env,
-              transition: {
-                ref: `refs/heads/${git.pullRequest.baseRef}`,
-                oldOid: Buffer.from(git.baseSha, 'hex'),
-                newOid: Buffer.from(git.headSha, 'hex'),
-              },
-            })
-          : [];
-      const verdicts = await this.verification.verifyCommits({
-        gitDir: git.baseDirectory,
-        env: git.env,
-        commits: landed,
-      });
-      conditions.unverifiedCommits = [
-        ...landed.flatMap(({ sha }) => {
-          const verdict = verdicts.get(sha);
-          return verdict?.verified
-            ? []
-            : [{ sha, reason: verdict?.reason ?? 'Unsigned' }];
-        }),
-        ...(this.signing.signer
-          ? []
-          : [
-              {
-                sha: mergeCommitSha,
-                reason:
-                  'Ghost cannot sign the commits it writes on this server',
-              },
-            ]),
-      ];
-    }
-    return conditions;
   }
 
   /** The bookkeeping after the API itself pushed to a branch: merges and applied suggestions. */
@@ -1214,112 +1027,6 @@ export class PullRequestsService {
       .update(schema.repository)
       .set({ lastPushedAt: new Date() })
       .where(eq(schema.repository.id, push.repositoryId));
-  }
-
-  /** A merge commit on top of the base tip, or with `squash` the same tree as a single-parent commit credited to the request's author. */
-  private async commitMerge(
-    git: LiveComparison,
-    {
-      squash,
-      title,
-      message,
-      committer,
-    }: {
-      squash: boolean;
-      title?: string;
-      message?: string;
-      committer: { name: string; email: string };
-    },
-  ) {
-    const { tree, clean, conflicts } = await mergeTree({
-      gitDir: git.baseDirectory,
-      alternates: git.alternates,
-      base: git.baseSha,
-      head: git.headSha,
-    });
-    if (!clean) throw new PullRequestConflictError(conflicts);
-
-    const { pullRequest } = git;
-    if (squash) {
-      const author = await this.users.getUserById(pullRequest.authorId);
-      const fallback = await this.squashMessage(git);
-      const body = (message ?? fallback.message).trim();
-      return commitTree({
-        gitDir: git.baseDirectory,
-        alternates: git.alternates,
-        tree,
-        parents: [git.baseSha],
-        message: `${title ?? fallback.title}\n${body && `\n${body}\n`}`,
-        author: { name: author.name, email: author.email },
-        committer,
-        sign: this.signing.signer,
-      });
-    }
-
-    // a fork's branch name is ambiguous on its own, so the merge subject carries the owner exactly as the request was opened with
-    const { head } = await this.expandPullRequest(pullRequest);
-    const headLabel =
-      git.head.id === git.base.id
-        ? pullRequest.headRef
-        : `${head.username}:${pullRequest.headRef}`;
-    return commitTree({
-      gitDir: git.baseDirectory,
-      alternates: git.alternates,
-      tree,
-      parents: [git.baseSha, git.headSha],
-      message: `${title ?? `Merge pull request #${pullRequest.number} from ${headLabel}`}\n`,
-      author: committer,
-      sign: this.signing.signer,
-    });
-  }
-
-  /** What a squash commit says unless the merger rewrites it: the request title, then the head's commit messages oldest first. */
-  private async squashMessage({
-    pullRequest,
-    baseDirectory,
-    env,
-    mergeBase,
-    headSha,
-  }: {
-    pullRequest: PullRequest;
-    baseDirectory: string;
-    env?: Record<string, string>;
-    mergeBase: string | null;
-    headSha: string;
-  }) {
-    const { commits } = await listCommits({
-      gitDir: baseDirectory,
-      env,
-      ref: `${mergeBase}..${headSha}`,
-      limit: MAX_SQUASH_MESSAGES,
-    });
-    return {
-      title: `${pullRequest.title} (#${pullRequest.number})`,
-      message: commits
-        .reverse()
-        .map(
-          (commit) =>
-            `* ${[commit.subject, commit.body].filter(Boolean).join('\n\n')}`,
-        )
-        .join('\n\n'),
-    };
-  }
-
-  private async rebase(
-    git: LiveComparison,
-    committer: { name: string; email: string },
-  ) {
-    const rebased = await rebaseCommits({
-      gitDir: git.baseDirectory,
-      alternates: git.alternates,
-      onto: git.baseSha,
-      from: git.mergeBase!,
-      to: git.headSha,
-      committer,
-      sign: this.signing.signer,
-    });
-    if (!rebased.clean) throw new PullRequestConflictError(rebased.conflicts);
-    return rebased.tip;
   }
 
   async updatePullRequest(
@@ -1760,11 +1467,12 @@ export class PullRequestsService {
     );
   }
 
-  /** Materializes both sides and resolves the branches as they stand now. */
+  /** Materializes both sides and resolves the branches as they stand now. `baseSha` stands in for the base tip, such as the merge commit of the stack entry below, which is not on the branch yet. */
   async openLive<Base extends Repository>(
     pullRequest: PullRequest,
     base: Base,
     headRepositoryId: string,
+    { baseSha: baseOverride }: { baseSha?: string } = {},
   ) {
     const [head] = await this.db
       .select()
@@ -1777,21 +1485,22 @@ export class PullRequestsService {
     ]);
     const alternates = head.id === base.id ? [] : [headDirectory];
 
-    const baseSha = await this.resolveBranch(
-      baseDirectory,
-      pullRequest.baseRef,
-    );
+    const baseSha =
+      baseOverride ??
+      (await this.resolveBranch(baseDirectory, pullRequest.baseRef));
     const headSha = await this.resolveBranch(
       headDirectory,
       pullRequest.headRef,
     );
-    this.pullRefs.reconcileInBackground({
-      pullRequestId: pullRequest.id,
-      number: pullRequest.number,
-      gitDir: baseDirectory,
-      baseSha,
-      headSha,
-    });
+    // The pull refs follow the branch, never a base that has not landed.
+    if (!baseOverride)
+      this.pullRefs.reconcileInBackground({
+        pullRequestId: pullRequest.id,
+        number: pullRequest.number,
+        gitDir: baseDirectory,
+        baseSha,
+        headSha,
+      });
 
     return {
       pullRequest,
@@ -1959,7 +1668,9 @@ export class PullRequestsService {
   }
 }
 
-type LiveComparison = Awaited<ReturnType<PullRequestsService['openLive']>>;
+export type LiveComparison = Awaited<
+  ReturnType<PullRequestsService['openLive']>
+>;
 
 interface CompareParams {
   username: string;

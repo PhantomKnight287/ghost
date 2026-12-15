@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { MaterializerModule } from '../../materializer/materializer.module.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import { CodeownersService } from '../../services/codeowners/codeowners.service.js';
+import { MergeBuilderService } from '../../services/pull-requests/merge-builder.service.js';
 import { PullRequestRulesService } from '../../services/rulesets/pull-request-rules.service.js';
 import { RuleSuitesService } from '../../services/rulesets/rule-suites.service.js';
 import { RulesetVerdictsService } from '../../services/rulesets/ruleset-verdicts.service.js';
@@ -43,6 +44,7 @@ import { ViewerPullRequestsController } from './viewer-pull-requests.controller.
   ],
   providers: [
     PullRequestsService,
+    MergeBuilderService,
     ViewedFilesService,
     ReviewsService,
     ReviewRequestsService,
