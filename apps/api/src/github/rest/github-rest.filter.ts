@@ -33,6 +33,10 @@ import {
   ReviewLineNotInDiffError,
 } from '../../lib/pull-requests/pull-requests.errors.js';
 import {
+  InvalidStackError,
+  StackLockedError,
+} from '../../lib/pull-requests/stacks.errors.js';
+import {
   InvalidRuleParametersError,
   RequiredSignaturesNeedKeyError,
   RulesetNameTakenError,
@@ -108,6 +112,8 @@ const UNPROCESSABLE: (new (...args: never[]) => DomainError)[] = [
   RulesetNameTakenError,
   InvalidRuleParametersError,
   RequiredSignaturesNeedKeyError,
+  InvalidStackError,
+  StackLockedError,
 ];
 
 const DOCUMENTATION_URL = 'https://docs.github.com/rest';

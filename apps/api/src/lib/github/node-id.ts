@@ -7,6 +7,7 @@ const PREFIXES = {
   Repository: 'R',
   Issue: 'I',
   PullRequest: 'PR',
+  PullRequestStack: 'PRS',
   PullRequestReview: 'PRR',
   PullRequestReviewComment: 'PRRC',
   PullRequestReviewThread: 'PRRT',

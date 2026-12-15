@@ -1,6 +1,14 @@
 import { HttpStatus } from '@nestjs/common';
 import { DomainError } from '../../domain/errors.js';
 
+export class StackNotFoundError extends DomainError {
+  status: number = HttpStatus.NOT_FOUND;
+
+  constructor() {
+    super('Stack not found');
+  }
+}
+
 export class InvalidStackError extends DomainError {
   status: number = HttpStatus.UNPROCESSABLE_ENTITY;
 }

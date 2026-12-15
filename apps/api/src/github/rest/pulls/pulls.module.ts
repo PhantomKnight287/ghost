@@ -6,6 +6,8 @@ import { GithubIssuesModule } from '../issues/issues.module.js';
 import { ReposModule } from '../repos/repos.module.js';
 import { PullsController } from './pulls.controller.js';
 import { GithubPullsService } from './pulls.service.js';
+import { StacksController } from './stacks.controller.js';
+import { GithubStacksService } from './stacks.service.js';
 import { RequestedReviewersController } from './requested-reviewers.controller.js';
 import { ReviewCommentsController } from './review-comments.controller.js';
 import { GithubReviewCommentsService } from './review-comments.service.js';
@@ -20,11 +22,13 @@ import { GithubReviewsService } from './reviews.service.js';
     GithubReviewsController,
     RequestedReviewersController,
     PullsController,
+    StacksController,
   ],
   providers: [
     GithubPullsService,
     GithubReviewsService,
     GithubReviewCommentsService,
+    GithubStacksService,
   ],
 })
 export class GithubPullsModule {}

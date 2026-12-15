@@ -19827,6 +19827,372 @@
         ]
       }
     },
+    "/api/v3/repos/{owner}/{repo}/stacks": {
+      "get": {
+        "operationId": "StacksController_list",
+        "parameters": [
+          {
+            "name": "owner",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "string"
+            }
+          },
+          {
+            "name": "per_page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "default": 30,
+              "type": "string"
+            }
+          },
+          {
+            "name": "pull_request",
+            "required": false,
+            "in": "query",
+            "description": "Only the stack holding this pull request.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GithubStackMinimalDTO"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubErrorDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "A repository's pull request stacks",
+        "tags": [
+          "GitHub compatibility"
+        ]
+      },
+      "post": {
+        "operationId": "StacksController_create",
+        "parameters": [
+          {
+            "name": "owner",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GithubStackPullsDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubStackDTO"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubErrorDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Stack pull requests, bottom first",
+        "tags": [
+          "GitHub compatibility"
+        ]
+      }
+    },
+    "/api/v3/repos/{owner}/{repo}/stacks/{stack_number}": {
+      "get": {
+        "operationId": "StacksController_get",
+        "parameters": [
+          {
+            "name": "owner",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stack_number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubStackDTO"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubErrorDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "A pull request stack",
+        "tags": [
+          "GitHub compatibility"
+        ]
+      }
+    },
+    "/api/v3/repos/{owner}/{repo}/stacks/{stack_number}/add": {
+      "post": {
+        "operationId": "StacksController_add",
+        "parameters": [
+          {
+            "name": "owner",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stack_number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GithubStackPullsDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubStackDTO"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubErrorDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add pull requests to the top of a stack",
+        "tags": [
+          "GitHub compatibility"
+        ]
+      }
+    },
+    "/api/v3/repos/{owner}/{repo}/stacks/{stack_number}/unstack": {
+      "post": {
+        "operationId": "StacksController_unstack",
+        "parameters": [
+          {
+            "name": "owner",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stack_number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entries remain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubStackDTO"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "None remain; the stack is gone."
+          },
+          "default": {
+            "description": "GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubErrorDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Remove every pull request that is not merged or being merged",
+        "tags": [
+          "GitHub compatibility"
+        ]
+      }
+    },
     "/api/v3/repos/{owner}/{repo}/releases": {
       "get": {
         "operationId": "GithubReleasesController_list",
@@ -30933,7 +31299,10 @@
           "head_ref_deleted",
           "review_requested",
           "review_request_removed",
-          "rules_bypassed"
+          "rules_bypassed",
+          "added_to_stack",
+          "removed_from_stack",
+          "base_ref_changed"
         ]
       },
       "IssueEventDetailsDTO": {
@@ -36237,6 +36606,274 @@
           "sha",
           "merged",
           "message"
+        ]
+      },
+      "GithubStackBaseDTO": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ]
+      },
+      "GithubStackHeadDTO": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "sha"
+        ]
+      },
+      "GithubStackMinimalEntryDTO": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "merged_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "head": {
+            "$ref": "#/components/schemas/GithubStackHeadDTO"
+          }
+        },
+        "required": [
+          "number",
+          "state",
+          "draft",
+          "merged_at",
+          "head"
+        ]
+      },
+      "GithubStackMinimalDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "number"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "base": {
+            "$ref": "#/components/schemas/GithubStackBaseDTO"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "False once every pull request in it is merged."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "pull_requests": {
+            "description": "Bottom of the stack first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GithubStackMinimalEntryDTO"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "node_id",
+          "url",
+          "base",
+          "open",
+          "created_at",
+          "pull_requests"
+        ]
+      },
+      "GithubStackPullsDTO": {
+        "type": "object",
+        "properties": {
+          "pull_requests": {
+            "description": "Pull request numbers, bottom of the stack first.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "pull_requests"
+        ]
+      },
+      "GithubStackRepoDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "name"
+        ]
+      },
+      "GithubStackBranchDTO": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null once the branch is gone."
+          },
+          "repo": {
+            "$ref": "#/components/schemas/GithubStackRepoDTO"
+          }
+        },
+        "required": [
+          "ref",
+          "sha",
+          "repo"
+        ]
+      },
+      "GithubStackEntryDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "number"
+          },
+          "url": {
+            "type": "string"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "html_url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "merged_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "user": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GithubSimpleUserDTO"
+              }
+            ]
+          },
+          "head": {
+            "$ref": "#/components/schemas/GithubStackBranchDTO"
+          },
+          "base": {
+            "$ref": "#/components/schemas/GithubStackBranchDTO"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "url",
+          "node_id",
+          "html_url",
+          "title",
+          "state",
+          "merged_at",
+          "draft",
+          "user",
+          "head",
+          "base"
+        ]
+      },
+      "GithubStackDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "number"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "base": {
+            "$ref": "#/components/schemas/GithubStackBaseDTO"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "False once every pull request in it is merged."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "pull_requests": {
+            "description": "Bottom of the stack first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GithubStackEntryDTO"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "node_id",
+          "url",
+          "base",
+          "open",
+          "created_at",
+          "pull_requests"
         ]
       },
       "GithubReleaseAssetDTO": {
