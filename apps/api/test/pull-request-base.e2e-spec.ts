@@ -11,6 +11,7 @@ import { type Database, schema } from '@ghost/db';
 import { and, eq, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../src/database/database.module.js';
+import { PullRequestsService } from '../src/resources/pull-requests/pull-requests.service.js';
 import { hasBackends, signUp, startApp } from './harness.js';
 
 /** Changing a pull request's base, and `stack` on the REST pull request, over branches `main ← a ← b ← c`. */
@@ -191,6 +192,35 @@ describe.skipIf(!hasBackends)('Pull request base changes', () => {
       .expect(200);
     expect(body.base.ref).toBe('a');
     expect(await filenames(2)).toEqual(['b.txt']);
+  });
+
+  it('records nothing when the base asked for is the current one', async () => {
+    const changes = async () =>
+      (
+        await db
+          .select({ id: schema.issueEvent.id })
+          .from(schema.issueEvent)
+          .where(
+            and(
+              eq(schema.issueEvent.issueId, await issueIdOf(2)),
+              eq(schema.issueEvent.type, 'base_ref_changed'),
+            ),
+          )
+      ).length;
+    const before = await changes();
+    const { body } = await send('patch', `${repo}/pulls/2`, {
+      base: 'a',
+    }).expect(200);
+    expect(body.base.ref).toBe('a');
+    // Straight to the service, as a PATCH racing another to the same base reaches it.
+    await app.get(PullRequestsService).changeBase({
+      username,
+      repo: 'tower',
+      number: 2,
+      requesterId: owner.userId,
+      base: 'a',
+    });
+    expect(await changes()).toBe(before);
   });
 
   it('changes the base through the updatePullRequest mutation, as gh pr edit --base does', async () => {

@@ -125,8 +125,8 @@ import {
   type MergeMethod,
 } from './dto/pull-request-changes.dto.js';
 import {
-  NothingToMergeError,
   BaseIsHeadError,
+  NothingToMergeError,
   PullRequestAlreadyOpenError,
   PullRequestConflictError,
   PullRequestDraftError,
@@ -1352,7 +1352,13 @@ export class PullRequestsService {
     )
       throw new BaseIsHeadError();
 
-    await this.db.transaction(async (tx) => {
+    const branches = {
+      baseRepositoryId: base.id,
+      baseRef: params.base,
+      headRepositoryId: pullRequest.headRepositoryId!,
+      headRef: pullRequest.headRef,
+    };
+    const changing = this.db.transaction(async (tx) => {
       // Stacking locks the request's row too, so it is read only once the lock is held.
       await tx
         .select({ id: schema.pullRequest.id })
@@ -1377,12 +1383,9 @@ export class PullRequestsService {
       if (current!.stacked) throw new StackedBaseChangeError();
       if (current!.state !== 'open')
         throw new PullRequestNotOpenError(current!.state);
-      await this.refuseDuplicate(tx, {
-        baseRepositoryId: base.id,
-        baseRef: params.base,
-        headRepositoryId: pullRequest.headRepositoryId!,
-        headRef: pullRequest.headRef,
-      });
+      // A concurrent change to the same base got here first; otherwise the duplicate check would find this request itself.
+      if (current!.baseRef === params.base) return false;
+      await this.refuseDuplicate(tx, branches);
       await tx
         .update(schema.pullRequest)
         .set({ baseRef: params.base })
@@ -1399,9 +1402,16 @@ export class PullRequestsService {
         actorId: params.requesterId,
         payload: { issueId: pullRequest.issueId },
       });
+      return true;
+    });
+    const changed = await changing.catch(async (error: unknown) => {
+      // A request opened on these branches since the check trips pull_request_open_branch_idx; drizzle wraps the driver's error as its cause.
+      if ((error as { cause?: { code?: string } }).cause?.code === '23505')
+        await this.refuseDuplicate(this.db, branches);
+      throw error;
     });
     // The diff, commits, mergeability and threads are recomputed against the new base, as after a push.
-    this.pullRefs.syncInBackground(pullRequest.id);
+    if (changed) this.pullRefs.syncInBackground(pullRequest.id);
   }
 
   /** PullRequestAlreadyOpenError when an open request already compares these branches. */
