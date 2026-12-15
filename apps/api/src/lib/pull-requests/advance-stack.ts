@@ -1,20 +1,36 @@
 import { schema } from '@ghost/db';
 import { and, asc, eq, ne } from 'drizzle-orm';
 
+import { publishEvent } from '../events/events.js';
 import type { Executor } from '../db/executor.js';
 
-/** When the merged request is its stack's lowest unmerged entry and its base is the stack's base, retargets the next unmerged entry to the stack base and records base_ref_changed (actor null = Ghost). Returns the retargeted pull request id. */
+/** When the merged request is its stack's lowest unmerged entry and its base is the stack's base, retargets the next unmerged entry to the stack base and records base_ref_changed (actor null = Ghost). Returns the retargeted pull request id. Call it in the merging transaction before the merged request's row is written: it locks the stack row, and StacksService locks the stack before any pull request row. */
 export async function advanceStack(
   tx: Executor,
   { pullRequestId }: { pullRequestId: string },
 ): Promise<string | null> {
+  // Read unlocked: a request in no stack, or folded into the one below, needs no lock at all.
   const [membership] = await tx
-    .select({ stackId: schema.pullRequestStackEntry.stackId })
+    .select({
+      stackId: schema.pullRequestStackEntry.stackId,
+      baseRef: schema.pullRequest.baseRef,
+      stackBaseRef: schema.pullRequestStack.baseRef,
+    })
     .from(schema.pullRequestStackEntry)
+    .innerJoin(
+      schema.pullRequest,
+      eq(schema.pullRequest.id, schema.pullRequestStackEntry.pullRequestId),
+    )
+    .innerJoin(
+      schema.pullRequestStack,
+      eq(schema.pullRequestStack.id, schema.pullRequestStackEntry.stackId),
+    )
     .where(eq(schema.pullRequestStackEntry.pullRequestId, pullRequestId));
-  if (!membership) return null;
+  // Merged into anything but the stack base, it was folded into the request below, whose branch the next one still targets.
+  if (!membership || membership.baseRef !== membership.stackBaseRef)
+    return null;
 
-  // Adding to or unstacking from the stack waits, so the entries read here stay its entries.
+  // Waits out an add or unstack, which take this lock NOWAIT and fail with StackBusyError while it is held.
   const [stack] = await tx
     .select({
       baseRef: schema.pullRequestStack.baseRef,
@@ -25,6 +41,7 @@ export async function advanceStack(
     .for('update');
   if (!stack) return null;
 
+  // Read again under the lock: an unstack that committed meanwhile may have taken the request out.
   const entries = await tx
     .select({
       id: schema.pullRequest.id,
@@ -42,9 +59,7 @@ export async function advanceStack(
     .orderBy(asc(schema.pullRequestStackEntry.position));
 
   const index = entries.findIndex((entry) => entry.id === pullRequestId);
-  const merged = entries[index]!;
-  // Merged into anything but the stack base, it was folded into the request below, whose branch the next one still targets.
-  if (merged.baseRef !== stack.baseRef) return null;
+  if (index === -1 || entries[index]!.baseRef !== stack.baseRef) return null;
   if (entries.slice(0, index).some((entry) => entry.state !== 'merged'))
     return null;
   const next = entries.slice(index + 1).find((e) => e.state !== 'merged');
@@ -77,6 +92,12 @@ export async function advanceStack(
     actorId: null,
     type: 'base_ref_changed',
     details: { from: next.baseRef, to: stack.baseRef },
+  });
+  await publishEvent(tx, {
+    type: 'issue.edited',
+    repositoryId: stack.repositoryId,
+    actorId: null,
+    payload: { issueId: next.issueId },
   });
   return next.id;
 }

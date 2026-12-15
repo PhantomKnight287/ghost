@@ -31,7 +31,16 @@ export async function closePullRequest(
     ...(merged && { type: 'merged', commitSha: merged.mergeCommitSha }),
   });
   if (!row) return null;
-  const [closed] = await tx
+  const [pull] = await tx
+    .select({ id: schema.pullRequest.id, state: schema.pullRequest.state })
+    .from(schema.pullRequest)
+    .where(eq(schema.pullRequest.issueId, issueId));
+  // Before this request's row is written, so the stack is locked ahead of any pull request row, in StacksService's order.
+  const retargeted =
+    merged && pull?.state === 'open'
+      ? await advanceStack(tx, { pullRequestId: pull.id })
+      : null;
+  await tx
     .update(schema.pullRequest)
     .set({
       state: 'closed',
@@ -43,11 +52,6 @@ export async function closePullRequest(
         eq(schema.pullRequest.issueId, issueId),
         eq(schema.pullRequest.state, 'open'),
       ),
-    )
-    .returning({ id: schema.pullRequest.id });
-  const retargeted =
-    merged && closed
-      ? await advanceStack(tx, { pullRequestId: closed.id })
-      : null;
+    );
   return { ...row, retargeted };
 }
