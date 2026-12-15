@@ -68,7 +68,7 @@ Each of these is run against a real Ghost server by the API's end-to-end suite.
 | `gh pr diff` | |
 | `gh pr checks` | Commit statuses only: Ghost has no check runs, and none is required |
 | `gh pr checkout` | |
-| `gh pr comment`, `gh pr edit` | `gh pr edit --base` fails: Ghost cannot retarget a pull request. `--add-reviewer` and `--remove-reviewer` work, see [Known differences](#known-differences) |
+| `gh pr comment`, `gh pr edit` | `gh pr edit --base` changes the base, except on a stacked request. `--add-reviewer` and `--remove-reviewer` work, see [Known differences](#known-differences) |
 | `gh pr ready`, `gh pr ready --undo` | |
 | `gh pr close`, `gh pr reopen` | A closed pull request reopens while its head branch exists |
 | `gh pr merge` | |
@@ -148,9 +148,9 @@ Install the extension with `gh extension install github/gh-stack`, and set `GH_H
 |---|---|
 | `gh stack init`, `gh stack add`, `gh stack rebase`, `gh stack checkout`, `gh stack view` | Local to your clone, or reading the stack from Ghost |
 | `gh stack submit` | Pushes the branches, opens the pull requests and creates the stack |
-| `gh stack link`, `gh stack sync` | |
+| `gh stack link`, `gh stack sync` | Create or extend the stack from existing requests |
 | `gh stack merge` | Merges the chosen request and every unmerged request below it in one push, bottom up, so the base branch moves once. Each method gives the history that merging each request on its own from the bottom would |
-| `gh stack unstack` | Removes the requests that are not merged. Merged requests stay in the stack |
+| `gh stack unstack` | Removes the requests that are not merged and not being merged. Merged requests, and those in a running merge, stay in the stack |
 
 `PUT /pulls/:number/merge-async` works on any request, stacked or not, and is polled at `GET /pulls/:number/merge-async/:uuid`. A merge request is kept for 24 hours.
 
