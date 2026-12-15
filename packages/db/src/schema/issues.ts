@@ -41,6 +41,10 @@ export const issueEventType = pgEnum("issue_event_type", [
   "review_requested",
   "review_request_removed",
   "rules_bypassed",
+  // stack membership changes record `{ stackId, stackNumber }` in `details`, a base change records `{ from, to }`
+  "added_to_stack",
+  "removed_from_stack",
+  "base_ref_changed",
 ]);
 
 export const issueReferenceSource = pgEnum("issue_reference_source", [
@@ -224,7 +228,7 @@ export const issueEvent = pgTable(
     // a `review_requested` or `review_request_removed` event names a user or a team, kept as written since either can be renamed or deleted later
     requestedReviewerUsername: text(),
     requestedTeamSlug: text(),
-    // currently only filled for rules_bypassed, with the ruleset ids and names, rules and requirements.
+    // filled for rules_bypassed (ruleset ids, names, rules and requirements), stack events (`stackId`, `stackNumber`) and base_ref_changed (`from`, `to`)
     details: jsonb(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

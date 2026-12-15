@@ -49,6 +49,8 @@ export const repository = pgTable(
     defaultBranch: text(),
     lastPushedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastIssueNumber: integer().notNull().default(0),
+    // stack numbers are per repository and never reused, so the counter only moves forward
+    lastStackNumber: integer().notNull().default(0),
     // AnyPgColumn breaks the circular inference a self-reference would otherwise cause
     parentRepositoryId: text().references((): AnyPgColumn => repository.id, {
       onDelete: "set null",

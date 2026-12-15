@@ -652,6 +652,13 @@
       "when": 1797142337752,
       "tag": "0092_issue_event_head_ref_deleted",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797354436488,
+      "tag": "0093_pull_request_stacks",
+      "breakpoints": true
     }
   ]
 }
