@@ -1,0 +1,393 @@
+import { type Database, schema } from '@ghost/db';
+import { Inject, Injectable } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+
+import { DATABASE } from '../../database/database.module.js';
+import { publishEvent } from '../../lib/events/events.js';
+import { listCommits } from '../../lib/git/commits/list-commits.js';
+import { fileBody } from '../../lib/git/protocol/git-request-body.js';
+import { resolveDefaultRef } from '../../lib/git/tree/resolve-ref.js';
+import {
+  closeIssue,
+  MAX_CLOSING_COMMITS,
+} from '../../lib/issues/close-issue.js';
+import { advanceStack } from '../../lib/pull-requests/advance-stack.js';
+import {
+  NothingToMergeError,
+  PullRequestDraftError,
+  PullRequestHeadMovedError,
+  PullRequestNotOpenError,
+  UnrelatedHistoriesError,
+} from '../../lib/pull-requests/pull-requests.errors.js';
+import {
+  MergeMethodNotAllowedError,
+  RulesetBypassRequiredError,
+  RulesetViolationError,
+} from '../../lib/rulesets/rulesets.errors.js';
+import type { RulesetVerdict } from '../../lib/rulesets/rulesets.types.js';
+import {
+  billedKindOf,
+  storageAccountOf,
+} from '../../lib/storage/storage-account.js';
+import { MergeStorageQuotaExceededError } from '../../lib/storage/storage.errors.js';
+import { withTempDir } from '../../lib/temp-dir.js';
+import { LfsService } from '../../services/git/lfs/lfs.service.js';
+import { PullRefsService } from '../../services/git/pull-refs/pull-refs.service.js';
+import { PushTransactionService } from '../../services/git/wal/push-transaction.service.js';
+import { IssueReferencesService } from '../../services/issues/issue-references.service.js';
+import { MergeBuilderService } from '../../services/pull-requests/merge-builder.service.js';
+import { RuleSuitesService } from '../../services/rulesets/rule-suites.service.js';
+import { StorageQuotaService } from '../../services/storage/storage-quota.service.js';
+import { UsersService } from '../../services/users/users.service.js';
+import type { MergeMethod } from './dto/pull-request-changes.dto.js';
+import {
+  type LiveComparison,
+  PullRequestsService,
+  type PullRequestRef,
+} from './pull-requests.service.js';
+import { StacksService } from './stacks.service.js';
+
+/** Merges a pull request together with every unmerged stack entry below it, bottom up, moving the base branch once. A request in no stack is a group of one, so this is every merge Ghost makes. */
+@Injectable()
+export class StackMergeService {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly pullRequests: PullRequestsService,
+    private readonly stacks: StacksService,
+    private readonly builder: MergeBuilderService,
+    private readonly users: UsersService,
+    private readonly ruleSuites: RuleSuitesService,
+    private readonly quota: StorageQuotaService,
+    private readonly lfs: LfsService,
+    private readonly pushTransaction: PushTransactionService,
+    private readonly references: IssueReferencesService,
+    private readonly pullRefs: PullRefsService,
+  ) {}
+
+  /** The request and every unmerged entry below it, bottom first, merging into `baseRef`; a request not in a stack is a group of one. `belowHeadSha` is the head of the entry directly below, merged or not, for every member but the first. Throws PullRequestNotOpenError / PullRequestDraftError naming the request at fault. */
+  async group(p: PullRequestRef & { requesterId: string }) {
+    const { pullRequest, base } = await this.pullRequests.load({
+      ...p,
+      operation: 'write',
+    });
+    if (pullRequest.state !== 'open')
+      throw new PullRequestNotOpenError(pullRequest.state);
+    const membership = (await this.stacks.stackOf([pullRequest.id])).get(
+      pullRequest.id,
+    );
+    const stack = membership
+      ? await this.stacks.get({
+          repositoryId: base.id,
+          stackNumber: membership.number,
+        })
+      : null;
+    const entries = stack?.entries ?? [
+      {
+        pullRequestId: pullRequest.id,
+        number: pullRequest.number,
+        state: 'open' as const,
+        merged: false,
+        draft: pullRequest.draft,
+        // A gone branch falls back to the stored head, and opening the request then names the branch.
+        headSha:
+          (await this.pullRequests.branchTip(
+            pullRequest.headRepositoryId,
+            pullRequest.headRef,
+          )) ?? pullRequest.headSha,
+      },
+    ];
+
+    const members = [];
+    for (const [index, entry] of entries.entries()) {
+      if (entry.merged) continue;
+      const named =
+        entry.number === pullRequest.number ? undefined : entry.number;
+      if (entry.state !== 'open')
+        throw new PullRequestNotOpenError(entry.state, named);
+      if (entry.draft) throw new PullRequestDraftError(named);
+      members.push({
+        pullRequestId: entry.pullRequestId,
+        number: entry.number,
+        headSha: entry.headSha,
+        belowHeadSha: members.length > 0 ? entries[index - 1]!.headSha : null,
+        pullRequest:
+          named === undefined
+            ? pullRequest
+            : (
+                await this.pullRequests.load({
+                  ...p,
+                  number: entry.number,
+                  operation: 'write',
+                })
+              ).pullRequest,
+      });
+      if (named === undefined) break;
+    }
+    return {
+      stackId: stack?.id ?? null,
+      base,
+      baseRef: stack?.baseRef ?? pullRequest.baseRef,
+      members,
+    };
+  }
+
+  /** Builds, judges, commits and records the group through one `commitPush`, the same commit point a `git push` uses. `title` and `message` are the target request's; the others merge with their defaults. Returns the target request's merge commit, which the base now points at. */
+  async mergeGroup(
+    p: PullRequestRef & {
+      requesterId: string;
+      method?: MergeMethod;
+      title?: string;
+      message?: string;
+      expectedHeadSha?: string;
+      /** The merger ticked the box to merge over what they may bypass. */
+      bypassRules?: boolean;
+      /** GitHub's APIs merge over bypassable requirements without asking, as GitHub does. */
+      compat?: boolean;
+    },
+  ) {
+    const { stackId, base, baseRef, members } = await this.group(p);
+    const target = members.at(-1)!;
+    if (p.expectedHeadSha && p.expectedHeadSha !== target.headSha)
+      throw new PullRequestHeadMovedError();
+
+    const method = p.method ?? 'merge';
+    const merger = await this.users.getUserById(p.requesterId);
+    const committer = { name: merger.name, email: merger.email };
+    const merges: {
+      member: (typeof members)[number];
+      git: LiveComparison;
+      mergeCommitSha: string;
+      verdict: RulesetVerdict;
+    }[] = [];
+    for (const member of members) {
+      const named = member === target ? undefined : member.number;
+      // An upper entry lands as if it had been retargeted to the stack base, onto the merge of the entry below, so it is built and judged there.
+      const git = await this.pullRequests.openLive(
+        { ...member.pullRequest, baseRef },
+        base,
+        // An open request always has its head: a repository heading one cannot be deleted.
+        member.pullRequest.headRepositoryId!,
+        { baseSha: merges.at(-1)?.mergeCommitSha },
+      );
+      if (git.headSha !== member.headSha)
+        throw new PullRequestHeadMovedError(named);
+      const from = member.belowHeadSha ?? git.mergeBase;
+      if (!from) throw new UnrelatedHistoriesError();
+      if (from === git.headSha) throw new NothingToMergeError(named);
+      const mergeCommitSha = await this.builder.build(git, {
+        method,
+        mergeBase: member.belowHeadSha ?? undefined,
+        title: named === undefined ? p.title : undefined,
+        message: named === undefined ? p.message : undefined,
+        committer,
+      });
+      // A rebase drops merge commits, so a head made only of them replays to nothing.
+      if (mergeCommitSha === git.baseSha) throw new NothingToMergeError(named);
+      // Judged before anything is copied or packed, so a refused merge leaves nothing behind.
+      const { verdict } = await this.builder.judge(git, {
+        requesterId: p.requesterId,
+        method,
+        mergeCommitSha,
+      });
+      merges.push({ member, git, mergeCommitSha, verdict });
+    }
+
+    const first = merges[0]!;
+    const last = merges.at(-1)!;
+    const violations = merges.flatMap(({ verdict }) => verdict.violations);
+    const bypassed = merges.flatMap(({ verdict }) => verdict.bypassed);
+    // Asking the bypasser to opt in decides nothing, so it is not recorded; the retry with bypassRules is.
+    if (
+      violations.length === 0 &&
+      bypassed.length > 0 &&
+      !p.bypassRules &&
+      !p.compat
+    )
+      throw new RulesetBypassRequiredError(bypassed);
+    // The push moves the base once, so it carries one transition, from the tip the bottom request was judged on to the target's merge.
+    const verdict: RulesetVerdict = {
+      write: 'pull_request_merge',
+      transitions: [
+        {
+          ...first.verdict.transitions[0]!,
+          newOid: Buffer.from(last.mergeCommitSha, 'hex'),
+        },
+      ],
+      violations,
+      bypassed,
+      suites: merges.flatMap(({ verdict }) => verdict.suites),
+    };
+
+    // Each request's rules are attempted in its own name, bottom first, so the first refused one is the one reported and recorded, and nothing lands.
+    const land = merges.reduceRight<
+      () => Promise<{ seq: number; retargeted: string | null }>
+    >(
+      (write, { member, verdict }) =>
+        () => {
+          const methodRefused = verdict.violations.find(
+            ({ requirement }) => requirement === 'merge_method',
+          );
+          return this.ruleSuites.attempt(
+            {
+              repositoryId: base.id,
+              actorId: p.requesterId,
+              verdict,
+              pullRequestId: member.pullRequestId,
+              refusal:
+                p.compat && methodRefused
+                  ? new MergeMethodNotAllowedError(methodRefused.message)
+                  : member === target
+                    ? undefined
+                    : new RulesetViolationError(
+                        verdict.violations,
+                        member.number,
+                      ),
+            },
+            write,
+          );
+        },
+      () =>
+        withTempDir('ghost-merge-', async (directory) => {
+          const { pack, lfsObjects } = await this.builder.pack(
+            directory,
+            merges,
+          );
+
+          // The rows stay locked until the merge is recorded, so no request can be closed, turned into a draft or pushed to between these checks and the push. Nothing that can fail after the push belongs in here: a rollback would leave the branch merged and the requests open.
+          return this.db.transaction(async (tx) => {
+            // The stack before any request row, in StacksService's order.
+            if (stackId) await this.stacks.lock(tx, stackId);
+            for (const { member } of merges) {
+              const named = member === target ? undefined : member.number;
+              const [locked] = await tx
+                .select({
+                  state: schema.pullRequest.state,
+                  draft: schema.pullRequest.draft,
+                })
+                .from(schema.pullRequest)
+                .where(eq(schema.pullRequest.id, member.pullRequestId))
+                .for('update');
+              if (locked!.draft) throw new PullRequestDraftError(named);
+              if (locked!.state !== 'open')
+                throw new PullRequestNotOpenError(locked!.state, named);
+              if (
+                (await this.pullRequests.branchTip(
+                  member.pullRequest.headRepositoryId,
+                  member.pullRequest.headRef,
+                )) !== member.headSha
+              )
+                throw new PullRequestHeadMovedError(named);
+            }
+            await this.quota.assertRoom(
+              storageAccountOf(base),
+              billedKindOf(base, 'repository'),
+              MergeStorageQuotaExceededError,
+              tx,
+            );
+            if (lfsObjects.length > 0) {
+              await this.quota.assertRoom(
+                storageAccountOf(base),
+                billedKindOf(base, 'lfs'),
+                MergeStorageQuotaExceededError,
+                tx,
+              );
+              await this.lfs.record(tx, lfsObjects, base.id);
+            }
+
+            const { seq } = await this.pushTransaction.commitPush({
+              repoId: base.id,
+              transitions: verdict.transitions,
+              body: fileBody(pack.path, pack.size),
+              packOffset: 0,
+              actor: { userId: p.requesterId, verdict },
+            });
+
+            for (const { member, git, mergeCommitSha, verdict } of merges) {
+              const { issueId } = member.pullRequest;
+              await tx
+                .update(schema.pullRequest)
+                .set({
+                  state: 'merged',
+                  mergeCommitSha,
+                  headSha: git.headSha,
+                  mergedAt: new Date(),
+                  // After a squash or rebase the merge's first parent is a copy of the request below, without its head, so an upper request is read from that head instead.
+                  closedBaseSha: member.belowHeadSha,
+                })
+                .where(eq(schema.pullRequest.id, member.pullRequestId));
+              await closeIssue(tx, {
+                issueId,
+                actorId: p.requesterId,
+                type: 'merged',
+                commitSha: mergeCommitSha,
+              });
+              if (verdict.bypassed.length > 0) {
+                await tx.insert(schema.issueEvent).values({
+                  issueId,
+                  actorId: p.requesterId,
+                  type: 'rules_bypassed',
+                  details: { violations: verdict.bypassed },
+                });
+                await publishEvent(tx, {
+                  type: 'pull_request.rules_bypassed',
+                  repositoryId: base.id,
+                  actorId: p.requesterId,
+                  payload: { issueId },
+                });
+              }
+            }
+            // From the group's bottom, once every member reads merged: the next unmerged entry is the one above the target.
+            const retargeted = await advanceStack(tx, {
+              pullRequestId: first.member.pullRequestId,
+            });
+            return { seq, retargeted };
+          });
+        }),
+    );
+    const { seq, retargeted } = await land();
+
+    // Only a merge into the default branch closes anything, the same rule GitHub follows.
+    const isDefaultBranch =
+      (await resolveDefaultRef({ gitDir: first.git.baseDirectory })) ===
+      `refs/heads/${baseRef}`;
+    for (const { member, git, mergeCommitSha } of merges) {
+      if (isDefaultBranch) {
+        const { commits } = await listCommits({
+          gitDir: git.baseDirectory,
+          env: git.env,
+          // What landed on the base: the head's own commits, or their squashed or rebased copies.
+          ref: `${git.baseSha}..${method === 'merge' ? git.headSha : mergeCommitSha}`,
+          limit: MAX_CLOSING_COMMITS,
+        });
+        await this.db.transaction(async (tx) => {
+          await this.references.recordCommits(tx, {
+            repository: base,
+            actorId: p.requesterId,
+            commits,
+          });
+          await this.references.closeReferenced(tx, {
+            sources: [
+              { type: 'issue', id: member.pullRequest.issueId },
+              ...commits.map((commit) => ({
+                type: 'commit' as const,
+                id: commit.sha,
+              })),
+            ],
+            actorId: p.requesterId,
+            sourceIssueId: member.pullRequest.issueId,
+          });
+        });
+      }
+      // The base moved, so every other request into it needs a new test merge, and a request from the base branch just gained its commits; this one only needs its head pinned to what merged.
+      this.pullRefs.syncInBackground(member.pullRequestId);
+    }
+    if (retargeted) this.pullRefs.syncInBackground(retargeted);
+    await this.pullRequests.afterPush({
+      repositoryId: base.id,
+      transitions: verdict.transitions,
+      pushedBy: p.requesterId,
+    });
+
+    return { mergeCommitSha: last.mergeCommitSha, seq };
+  }
+}

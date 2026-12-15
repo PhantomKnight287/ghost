@@ -282,7 +282,8 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
       number: stack.number,
       size: 1,
       position: 1,
-      baseRef: 'a',
+      // #1 merged from the stack below, so #2 was retargeted to main
+      baseRef: 'main',
     });
   });
 

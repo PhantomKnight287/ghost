@@ -21,8 +21,14 @@ const listed = (violations: Violation[]) =>
 export class RulesetViolationError extends DomainError {
   status: number = HttpStatus.UNPROCESSABLE_ENTITY;
 
-  constructor(readonly violations: Violation[]) {
-    super(`Repository rule violations found\n\n${listed(violations)}\n\n`);
+  /** `pullRequestNumber` names the request of a merging group the rules refused. */
+  constructor(
+    readonly violations: Violation[],
+    pullRequestNumber?: number,
+  ) {
+    super(
+      `Repository rule violations found${pullRequestNumber ? ` for pull request #${pullRequestNumber}` : ''}\n\n${listed(violations)}\n\n`,
+    );
   }
 }
 

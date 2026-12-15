@@ -37,21 +37,11 @@ import {
 } from '../../lib/git/diff/diff.js';
 import { RepositoryMaterializerService } from '../../services/git/materializer/repository-materializer.service.js';
 import { mergeTree } from '../../lib/git/merge/merge.js';
-import {
-  resolveCommit,
-  resolveDefaultRef,
-  toBranchRef,
-} from '../../lib/git/tree/resolve-ref.js';
-import {
-  closeIssue,
-  MAX_CLOSING_COMMITS,
-} from '../../lib/issues/close-issue.js';
-import { IssueReferencesService } from '../../services/issues/issue-references.service.js';
+import { resolveCommit, toBranchRef } from '../../lib/git/tree/resolve-ref.js';
 import { IssuesService } from '../issues/issues.service.js';
 import { FileNotInPullRequestError } from '../../lib/pull-requests/pull-requests.errors.js';
 import { viewedState } from '../../lib/pull-requests/viewed-state.js';
 import { ViewedFilesService } from './viewed-files.service.js';
-import { fileBody } from '../../lib/git/protocol/git-request-body.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import {
   ownerNameOf,
@@ -59,17 +49,10 @@ import {
   type Repository,
   type RepositoryOperation,
 } from '../../lib/repositories/access/repository-access.js';
-import { RuleSuitesService } from '../../services/rulesets/rule-suites.service.js';
 import { RulesetVerdictsService } from '../../services/rulesets/ruleset-verdicts.service.js';
-import {
-  MergeMethodNotAllowedError,
-  RulesetBypassRequiredError,
-} from '../../lib/rulesets/rulesets.errors.js';
 import { requiredContexts } from '../../lib/rulesets/evaluate-rulesets.js';
 import type { Ruleset } from '../../lib/rulesets/rulesets.types.js';
 import { MergeBuilderService } from '../../services/pull-requests/merge-builder.service.js';
-import { PushTransactionService } from '../../services/git/wal/push-transaction.service.js';
-import { LfsService } from '../../services/git/lfs/lfs.service.js';
 import { PullRefsService } from '../../services/git/pull-refs/pull-refs.service.js';
 import { PullRequestPushesService } from '../../services/pull-requests/pull-request-pushes.service.js';
 import { PullRequestRangesService } from '../../services/pull-requests/pull-request-ranges.service.js';
@@ -85,12 +68,6 @@ import {
 import { pullMergeRef } from '../../lib/git/refs/pull-refs.js';
 import type { RefTransition } from '../../lib/git/wal/wal.types.js';
 import { UsersService } from '../../services/users/users.service.js';
-import { MergeStorageQuotaExceededError } from '../../lib/storage/storage.errors.js';
-import { StorageQuotaService } from '../../services/storage/storage-quota.service.js';
-import {
-  storageAccountOf,
-  billedKindOf,
-} from '../../lib/storage/storage-account.js';
 import { keyset } from '../../lib/db/keyset.js';
 import {
   BranchNotFoundError,
@@ -112,9 +89,7 @@ import {
 } from './dto/pull-request-changes.dto.js';
 import {
   BaseIsHeadError,
-  NothingToMergeError,
   PullRequestAlreadyOpenError,
-  PullRequestDraftError,
   PullRequestHeadDeletedError,
   PullRequestMovedError,
   PullRequestNotFoundError,
@@ -124,7 +99,6 @@ import {
   UnrelatedRepositoriesError,
 } from '../../lib/pull-requests/pull-requests.errors.js';
 import { StackedBaseChangeError } from '../../lib/pull-requests/stacks.errors.js';
-import { withTempDir } from '../../lib/temp-dir.js';
 import { CommitChecksService } from '../checks/commit-checks.service.js';
 import type { AuthorizedRepository } from '../../lib/repositories/access/repository-access.js';
 import { canEditThread } from '../../lib/issues/can-edit-thread.js';
@@ -168,19 +142,14 @@ export class PullRequestsService {
     private readonly users: UsersService,
     private readonly access: RepositoryAccessService,
     private readonly materializer: RepositoryMaterializerService,
-    private readonly pushTransaction: PushTransactionService,
     private readonly verification: CommitVerificationService,
     private readonly issues: IssuesService,
     private readonly viewedFiles: ViewedFilesService,
-    private readonly references: IssueReferencesService,
     private readonly pullRefs: PullRefsService,
     private readonly pullRequestPushes: PullRequestPushesService,
     private readonly ranges: PullRequestRangesService,
-    private readonly quota: StorageQuotaService,
-    private readonly lfs: LfsService,
     private readonly commitChecks: CommitChecksService,
     private readonly verdicts: RulesetVerdictsService,
-    private readonly ruleSuites: RuleSuitesService,
     private readonly mergeBuilder: MergeBuilderService,
   ) {}
 
@@ -771,199 +740,6 @@ export class PullRequestsService {
       path: params.path,
       ignoreWhitespace: params.ignoreWhitespace,
     });
-  }
-
-  /** The result is built in the base cache and then pushed through `commitPush`, the same commit point a `git push` uses. Nothing about a merge is allowed to reach the base repository by another route. */
-  async mergePullRequest(
-    params: PullRequestRef & {
-      requesterId: string;
-      title?: string;
-      message?: string;
-      method?: MergeMethod;
-      /** The merger ticked the box to merge over what they may bypass. */
-      bypassRules?: boolean;
-      /** GitHub's APIs merge over bypassable requirements without asking, as GitHub does. */
-      compat?: boolean;
-    },
-  ) {
-    const { pullRequest, base } = await this.load({
-      ...params,
-      operation: 'write',
-    });
-    if (pullRequest.state !== 'open') {
-      throw new PullRequestNotOpenError(pullRequest.state);
-    }
-    // An open request always has its head: a repository heading one cannot be deleted.
-    const git = await this.openLive(
-      pullRequest,
-      base,
-      pullRequest.headRepositoryId!,
-    );
-    const { mergeBase } = git;
-    if (!mergeBase) throw new UnrelatedHistoriesError();
-    if (mergeBase === git.headSha) throw new NothingToMergeError();
-
-    const method = params.method ?? 'merge';
-    const merger = await this.users.getUserById(params.requesterId);
-    const committer = { name: merger.name, email: merger.email };
-    const mergeCommitSha = await this.mergeBuilder.build(git, {
-      method,
-      title: params.title,
-      message: params.message,
-      committer,
-    });
-    // A rebase drops merge commits, so a head made only of them replays to nothing.
-    if (mergeCommitSha === git.baseSha) throw new NothingToMergeError();
-    // Judged before anything is copied or packed, so a refused merge leaves nothing behind.
-    const { verdict } = await this.mergeBuilder.judge(git, {
-      requesterId: params.requesterId,
-      method,
-      mergeCommitSha,
-    });
-    const { transitions } = verdict;
-    const methodRefused = verdict.violations.find(
-      ({ requirement }) => requirement === 'merge_method',
-    );
-    // Asking the bypasser to opt in decides nothing, so it is not recorded; the retry with bypassRules is.
-    if (
-      verdict.violations.length === 0 &&
-      verdict.bypassed.length > 0 &&
-      !params.bypassRules &&
-      !params.compat
-    )
-      throw new RulesetBypassRequiredError(verdict.bypassed);
-
-    // Only the merge's commit point is the attempt: bookkeeping after it can fail without unmerging the branch, so it must not lose the record.
-    const seq = await this.ruleSuites.attempt(
-      {
-        repositoryId: base.id,
-        actorId: params.requesterId,
-        verdict,
-        pullRequestId: pullRequest.id,
-        refusal:
-          params.compat && methodRefused
-            ? new MergeMethodNotAllowedError(methodRefused.message)
-            : undefined,
-      },
-      () =>
-        withTempDir('ghost-merge-', async (directory) => {
-          const { pack, lfsObjects } = await this.mergeBuilder.pack(directory, [
-            { git, mergeCommitSha },
-          ]);
-
-          // The row stays locked until the merge is recorded, so the request cannot be closed or turned into a draft between this check and the push. Nothing that can fail after the push belongs in here: a rollback would leave the branch merged and the request open.
-          return this.db.transaction(async (tx) => {
-            const [locked] = await tx
-              .select({
-                state: schema.pullRequest.state,
-                draft: schema.pullRequest.draft,
-              })
-              .from(schema.pullRequest)
-              .where(eq(schema.pullRequest.id, pullRequest.id))
-              .for('update');
-            if (locked.draft) throw new PullRequestDraftError();
-            if (locked.state !== 'open') {
-              throw new PullRequestNotOpenError(locked.state);
-            }
-            await this.quota.assertRoom(
-              storageAccountOf(base),
-              billedKindOf(base, 'repository'),
-              MergeStorageQuotaExceededError,
-              tx,
-            );
-            if (lfsObjects.length > 0) {
-              await this.quota.assertRoom(
-                storageAccountOf(base),
-                billedKindOf(base, 'lfs'),
-                MergeStorageQuotaExceededError,
-                tx,
-              );
-              await this.lfs.record(tx, lfsObjects, base.id);
-            }
-
-            const { seq } = await this.pushTransaction.commitPush({
-              repoId: base.id,
-              transitions,
-              body: fileBody(pack.path, pack.size),
-              packOffset: 0,
-              actor: { userId: params.requesterId, verdict },
-            });
-
-            await tx
-              .update(schema.pullRequest)
-              .set({
-                state: 'merged',
-                mergeCommitSha,
-                headSha: git.headSha,
-                mergedAt: new Date(),
-              })
-              .where(eq(schema.pullRequest.id, pullRequest.id));
-            await closeIssue(tx, {
-              issueId: pullRequest.issueId,
-              actorId: params.requesterId,
-              type: 'merged',
-              commitSha: mergeCommitSha,
-            });
-            if (verdict.bypassed.length > 0) {
-              await tx.insert(schema.issueEvent).values({
-                issueId: pullRequest.issueId,
-                actorId: params.requesterId,
-                type: 'rules_bypassed',
-                details: { violations: verdict.bypassed },
-              });
-              await publishEvent(tx, {
-                type: 'pull_request.rules_bypassed',
-                repositoryId: base.id,
-                actorId: params.requesterId,
-                payload: { issueId: pullRequest.issueId },
-              });
-            }
-            return seq;
-          });
-        }),
-    );
-
-    // Only a merge into the default branch closes anything, the same rule GitHub follows.
-    const isDefaultBranch =
-      (await resolveDefaultRef({ gitDir: git.baseDirectory })) ===
-      `refs/heads/${pullRequest.baseRef}`;
-    if (isDefaultBranch) {
-      const { commits } = await listCommits({
-        gitDir: git.baseDirectory,
-        env: git.env,
-        // What landed on the base: the head's own commits, or their squashed or rebased copies.
-        ref: `${git.baseSha}..${method === 'merge' ? git.headSha : mergeCommitSha}`,
-        limit: MAX_CLOSING_COMMITS,
-      });
-      await this.db.transaction(async (tx) => {
-        await this.references.recordCommits(tx, {
-          repository: base,
-          actorId: params.requesterId,
-          commits,
-        });
-        await this.references.closeReferenced(tx, {
-          sources: [
-            { type: 'issue', id: pullRequest.issueId },
-            ...commits.map((commit) => ({
-              type: 'commit' as const,
-              id: commit.sha,
-            })),
-          ],
-          actorId: params.requesterId,
-          sourceIssueId: pullRequest.issueId,
-        });
-      });
-    }
-
-    // The base moved, so every other request into it needs a new test merge, and a request from the base branch just gained its commits; this one only needs its head pinned to what merged.
-    this.pullRefs.syncInBackground(pullRequest.id);
-    await this.afterPush({
-      repositoryId: base.id,
-      transitions,
-      pushedBy: params.requesterId,
-    });
-
-    return { mergeCommitSha, seq };
   }
 
   /** What stands between the viewer and merging with `method`: what they cannot bypass, what they may, and the methods the rulesets allow. */

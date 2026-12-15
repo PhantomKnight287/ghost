@@ -43,6 +43,7 @@ import { IssuesService } from '../../../resources/issues/issues.service.js';
 import { PullRequestsService } from '../../../resources/pull-requests/pull-requests.service.js';
 import { ReviewRequestsService } from '../../../resources/pull-requests/review-requests.service.js';
 import { StacksService } from '../../../resources/pull-requests/stacks.service.js';
+import { StackMergeService } from '../../../resources/pull-requests/stack-merge.service.js';
 import type {
   GithubRepositoryTarget,
   GithubViewer,
@@ -83,6 +84,7 @@ export class GithubPullsService {
     private readonly pulls: PullRequestsService,
     private readonly reviewRequests: ReviewRequestsService,
     private readonly stacks: StacksService,
+    private readonly stackMerge: StackMergeService,
     private readonly repositories: RepositoryNodesService,
     private readonly config: ConfigService,
   ) {}
@@ -377,7 +379,7 @@ export class GithubPullsService {
         );
     }
     try {
-      const { mergeCommitSha } = await this.pulls.mergePullRequest({
+      const { mergeCommitSha } = await this.stackMerge.mergeGroup({
         ...ref,
         method: body.merge_method,
         title: body.commit_title || undefined,

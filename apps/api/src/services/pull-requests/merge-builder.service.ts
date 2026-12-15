@@ -279,15 +279,18 @@ export class MergeBuilderService {
     const lfsObjects: { oid: string; size: number }[] = [];
     for (const { git } of merges) {
       if (git.head.id === git.base.id) continue;
-      const missing = await this.lfs.missingFrom(
-        git.base.id,
-        git.head.id,
-        await lfsPointersIn({
-          gitDir: git.headDirectory,
-          include: [git.headSha],
-          exclude: [git.mergeBase!],
-        }),
-      );
+      // An object two merges point at is copied, and recorded, once.
+      const missing = (
+        await this.lfs.missingFrom(
+          git.base.id,
+          git.head.id,
+          await lfsPointersIn({
+            gitDir: git.headDirectory,
+            include: [git.headSha],
+            exclude: [git.mergeBase!],
+          }),
+        )
+      ).filter(({ oid }) => !lfsObjects.some((copied) => copied.oid === oid));
       await this.lfs.copy(missing, git.head.id, git.base.id);
       lfsObjects.push(...missing);
     }

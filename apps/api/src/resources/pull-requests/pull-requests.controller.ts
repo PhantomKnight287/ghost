@@ -57,12 +57,16 @@ import {
   UnmarkFileViewedQueryDTO,
 } from './dto/pull-request-changes.dto.js';
 import { PullRequestsService } from './pull-requests.service.js';
+import { StackMergeService } from './stack-merge.service.js';
 import { TransformToLowercasePipe } from '../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
 
 @Controller('repositories/:username/:repo/pulls')
 @ApiTags('Pull requests')
 export class PullRequestsController {
-  constructor(private readonly pullRequests: PullRequestsService) {}
+  constructor(
+    private readonly pullRequests: PullRequestsService,
+    private readonly stackMerge: StackMergeService,
+  ) {}
 
   @Post()
   @ApiOperation({ summary: 'Open a pull request' })
@@ -327,7 +331,7 @@ export class PullRequestsController {
     @Body() body: MergePullRequestRequestDTO,
     @Session() session: UserSession,
   ) {
-    return this.pullRequests.mergePullRequest({
+    return this.stackMerge.mergeGroup({
       username,
       repo,
       number,

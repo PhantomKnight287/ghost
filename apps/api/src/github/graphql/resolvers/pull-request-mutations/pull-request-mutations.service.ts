@@ -8,6 +8,7 @@ import {
 } from '../../../../lib/github/node-id.js';
 import { IssuesService } from '../../../../resources/issues/issues.service.js';
 import { PullRequestsService } from '../../../../resources/pull-requests/pull-requests.service.js';
+import { StackMergeService } from '../../../../resources/pull-requests/stack-merge.service.js';
 import { ReviewRequestsService } from '../../../../resources/pull-requests/review-requests.service.js';
 import { ReviewThreadsService } from '../../../../resources/pull-requests/review-threads.service.js';
 import type { GithubViewer } from '../../../auth/github-request.js';
@@ -27,6 +28,7 @@ import { PullRequestNodesService } from '../pull-request/pull-request-nodes.serv
 export class PullRequestMutationsService {
   constructor(
     private readonly pulls: PullRequestsService,
+    private readonly stackMerge: StackMergeService,
     private readonly reviewRequests: ReviewRequestsService,
     private readonly issues: IssuesService,
     private readonly mutations: IssueMutationsService,
@@ -204,7 +206,7 @@ export class PullRequestMutationsService {
               'Head branch was modified. Review and try the merge again.',
             );
         }
-        await this.pulls.mergePullRequest({
+        await this.stackMerge.mergeGroup({
           ...ref,
           method: input.mergeMethod
             ? (input.mergeMethod.toLowerCase() as Lowercase<

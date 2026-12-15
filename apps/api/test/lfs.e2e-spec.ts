@@ -14,6 +14,10 @@ import { eq } from 'drizzle-orm';
 
 import { DATABASE } from '../src/database/database.module.js';
 import { lfsObjectKey } from '../src/lib/git/lfs/lfs-objects.js';
+import { withTempDir } from '../src/lib/temp-dir.js';
+import { PullRequestsModule } from '../src/resources/pull-requests/pull-requests.module.js';
+import { PullRequestsService } from '../src/resources/pull-requests/pull-requests.service.js';
+import { MergeBuilderService } from '../src/services/pull-requests/merge-builder.service.js';
 import { S3Service } from '../src/services/s3/s3.service.js';
 import { hasBackends, signUp, startApp } from './harness.js';
 
@@ -395,6 +399,70 @@ describe.skipIf(!hasBackends)('Git LFS', () => {
         .query({ path: 'asset.bin' }),
     );
     expect(raw.equals(asset)).toBe(true);
+  });
+
+  it('copies an object two merges from one fork point at once', async () => {
+    const main = path.join(work, 'merge');
+    const asset = randomBytes(50);
+    await put(
+      `${forkerName}/lfs`,
+      sha256(asset),
+      asset,
+      basic(forkerName, forker.key),
+    ).expect(200);
+    const numbers: number[] = [];
+    for (const branch of ['twice-x', 'twice-y']) {
+      git(main, 'switch', '-q', '-c', branch, 'main');
+      writeFileSync(
+        path.join(main, `${branch}.bin`),
+        pointer(sha256(asset), 50),
+      );
+      git(main, 'add', '.');
+      git(main, 'commit', '-q', '-m', branch);
+      await run(
+        main,
+        'push',
+        '-q',
+        remote(forkerName, forker.key, 'lfs'),
+        branch,
+      );
+      const { body: pull } = await api()
+        .post(`/api/repositories/${ownerName}/${repo}/pulls`)
+        .set('cookie', forker.cookie)
+        .send({ title: branch, base: 'main', head: `${forkerName}:${branch}` })
+        .expect(201);
+      numbers.push(pull.number);
+    }
+
+    const pulls = app.get(PullRequestsService);
+    const builder = app.select(PullRequestsModule).get(MergeBuilderService);
+    const merges: Parameters<MergeBuilderService['pack']>[1] = [];
+    for (const number of numbers) {
+      const { pullRequest, base } = await pulls.load({
+        username: ownerName,
+        repo,
+        number,
+        requesterId: owner.userId,
+      });
+      const git = await pulls.openLive(
+        pullRequest,
+        base,
+        pullRequest.headRepositoryId!,
+      );
+      merges.push({
+        git,
+        mergeCommitSha: await builder.build(git, {
+          method: 'merge',
+          committer: { name: 'E2E', email: 'e2e@example.com' },
+        }),
+      });
+    }
+    const { lfsObjects } = await withTempDir('ghost-e2e-pack-', (directory) =>
+      builder.pack(directory, merges),
+    );
+    expect(lfsObjects).toEqual([
+      expect.objectContaining({ oid: sha256(asset), size: 50 }),
+    ]);
   });
 
   it.skipIf(!hasGitLfs)(
