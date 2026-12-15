@@ -1052,7 +1052,7 @@ type Repository implements Node & UniformResourceLocatable {
   label(name: String!): Label
   labels(after: String, first: Int, orderBy: LabelOrder, query: String): LabelConnection
   mergeCommitAllowed: Boolean!
-  mergeQueue(branch: String!): MergeQueue
+  mergeQueue(branch: String): MergeQueue
   name: String!
   nameWithOwner: String!
   object(expression: String, oid: GitObjectID): GitObject

@@ -108,7 +108,9 @@ export class RepositoryResolver {
 
   /** Ghost has no merge queue, so no branch has one. */
   @ResolveField(() => MergeQueueNode, { nullable: true })
-  mergeQueue(@Args('branch') _branch: string) {
+  mergeQueue(
+    @Args('branch', { type: () => String, nullable: true }) _branch?: string,
+  ) {
     return null;
   }
 
