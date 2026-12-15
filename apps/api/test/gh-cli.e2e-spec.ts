@@ -813,6 +813,29 @@ describe.skipIf(!hasBackends || !GH_E2E_HOST)('gh CLI', () => {
       ).toEqual({ state: 'OPEN' });
     });
 
+    it('changes a pull request base with gh pr edit --base', async () => {
+      const chore = JSON.parse(
+        await ok([
+          'pr',
+          'list',
+          '-R',
+          repo(),
+          '--head',
+          'chore',
+          '--json',
+          'number',
+        ]),
+      )[0].number.toString();
+      const baseOf = async () =>
+        JSON.parse(
+          await ok(['pr', 'view', chore, '-R', repo(), '--json', 'baseRefName']),
+        );
+      await ok(['pr', 'edit', chore, '-R', repo(), '--base', 'feature']);
+      expect(await baseOf()).toEqual({ baseRefName: 'feature' });
+      await ok(['pr', 'edit', chore, '-R', repo(), '--base', 'main']);
+      expect(await baseOf()).toEqual({ baseRefName: 'main' });
+    });
+
     it('merges a pull request', async () => {
       await ok(['pr', 'merge', number, '-R', repo(), '--squash']);
       expect(

@@ -29,6 +29,7 @@ import {
   EmptyReviewError,
   InvalidLineRangeError,
   OwnPullRequestReviewError,
+  PullRequestAlreadyOpenError,
   PullRequestNotOpenError,
   ReviewLineNotInDiffError,
 } from '../../lib/pull-requests/pull-requests.errors.js';
@@ -109,6 +110,7 @@ const UNPROCESSABLE: (new (...args: never[]) => DomainError)[] = [
   OwnPullRequestReviewError,
   EmptyReviewError,
   PullRequestNotOpenError,
+  PullRequestAlreadyOpenError,
   RulesetNameTakenError,
   InvalidRuleParametersError,
   RequiredSignaturesNeedKeyError,

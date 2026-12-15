@@ -183,7 +183,7 @@ The tool sends users to `https://api.<domain>/login/oauth/authorize` and exchang
 - `GET /assignees` lists the owner, collaborators and organization members. `GET /assignees/:assignee` answers 204 for any user, as Ghost lets anyone be assigned.
 - `documentation_url` in REST errors always points at `https://docs.github.com/rest`.
 - No auto-merge, merge queue or branch protection: `autoMergeRequest` is null, and `reviewDecision` is `APPROVED`, `CHANGES_REQUESTED` or null, never `REVIEW_REQUIRED`.
-- `maintainerCanModify` is always false, and a pull request's base branch cannot be changed.
+- `maintainerCanModify` is always false. A pull request's base branch can be changed unless it is in a stack, which moves only with its stack.
 - A pull request's REST `id` and `databaseId` are its issue's. GitHub gives the two different ids.
 - A commit author's `user` is the account with that verified email, primary or added, or null.
 - Not served: `gh pr review`, which needs the `addPullRequestReview` mutation, review comments and pending reviews over GraphQL, editing a review's summary or dismissing one over REST (`PUT …/reviews/:review_id`, `PUT …/reviews/:review_id/dismissals`), and `updatePullRequestBranch`.

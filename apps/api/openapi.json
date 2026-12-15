@@ -30221,6 +30221,11 @@
             "type": "string",
             "nullable": true,
             "description": "Markdown. `null` clears the description."
+          },
+          "base": {
+            "type": "string",
+            "description": "Branch to merge into, in this repository. Refused for a request in a stack, which moves only with its stack.",
+            "example": "main"
           }
         }
       },
@@ -36197,6 +36202,54 @@
           "statuses"
         ]
       },
+      "GithubPullStackBaseDTO": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "example": "main"
+          },
+          "sha": {
+            "type": "string",
+            "nullable": true,
+            "description": "The tip of the stack's base branch now; null once the branch is gone."
+          }
+        },
+        "required": [
+          "ref",
+          "sha"
+        ]
+      },
+      "GithubPullStackDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "number",
+            "description": "The stack's number in its repository."
+          },
+          "size": {
+            "type": "number",
+            "description": "How many pull requests the stack holds."
+          },
+          "position": {
+            "type": "number",
+            "description": "This pull request's place in the stack, 1 at the bottom."
+          },
+          "base": {
+            "$ref": "#/components/schemas/GithubPullStackBaseDTO"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "size",
+          "position",
+          "base"
+        ]
+      },
       "GithubPullDTO": {
         "type": "object",
         "properties": {
@@ -36357,6 +36410,16 @@
           "draft": {
             "type": "boolean"
           },
+          "stack": {
+            "nullable": true,
+            "description": "The stack the pull request is in; null outside one.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GithubPullStackDTO"
+              }
+            ]
+          },
           "merged": {
             "type": "boolean",
             "description": "Only on a single pull request: `GET`, `PATCH`, create and reviewer changes, not the list."
@@ -36459,7 +36522,8 @@
           "_links",
           "author_association",
           "auto_merge",
-          "draft"
+          "draft",
+          "stack"
         ]
       },
       "GithubCreatePullDTO": {
@@ -36514,7 +36578,7 @@
           },
           "base": {
             "type": "string",
-            "description": "Only the current base: Ghost cannot retarget a request."
+            "description": "Branch to merge into, in this repository. Refused with 422 for a request in a stack, which moves only with its stack."
           },
           "maintainer_can_modify": {
             "type": "boolean",

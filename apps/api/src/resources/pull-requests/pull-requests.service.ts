@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
+import type { Executor } from '../../lib/db/executor.js';
 import { publishEvent } from '../../lib/events/events.js';
 import {
   countCommits,
@@ -125,6 +126,7 @@ import {
 } from './dto/pull-request-changes.dto.js';
 import {
   NothingToMergeError,
+  BaseIsHeadError,
   PullRequestAlreadyOpenError,
   PullRequestConflictError,
   PullRequestDraftError,
@@ -136,6 +138,7 @@ import {
   UnrelatedHistoriesError,
   UnrelatedRepositoriesError,
 } from '../../lib/pull-requests/pull-requests.errors.js';
+import { StackedBaseChangeError } from '../../lib/pull-requests/stacks.errors.js';
 import { withTempDir } from '../../lib/temp-dir.js';
 import { CommitChecksService } from '../checks/commit-checks.service.js';
 import type { AuthorizedRepository } from '../../lib/repositories/access/repository-access.js';
@@ -229,20 +232,12 @@ export class PullRequestsService {
     }
     const { gitDir: baseDirectory, alternates } = range;
 
-    const [existing] = await this.db
-      .select({ number: schema.issue.number })
-      .from(schema.pullRequest)
-      .innerJoin(schema.issue, eq(schema.issue.id, schema.pullRequest.issueId))
-      .where(
-        and(
-          eq(schema.pullRequest.baseRepositoryId, base.id),
-          eq(schema.pullRequest.baseRef, body.base),
-          eq(schema.pullRequest.headRepositoryId, head.id),
-          eq(schema.pullRequest.headRef, headRef),
-          eq(schema.pullRequest.state, 'open'),
-        ),
-      );
-    if (existing) throw new PullRequestAlreadyOpenError(existing.number);
+    await this.refuseDuplicate(this.db, {
+      baseRepositoryId: base.id,
+      baseRef: body.base,
+      headRepositoryId: head.id,
+      headRef,
+    });
 
     const commits = await commitsAdded({
       gitDir: baseDirectory,
@@ -1327,16 +1322,112 @@ export class PullRequestsService {
     return rebased.tip;
   }
 
-  /** Title and description only - the branches a request spans never move. */
   async updatePullRequest(
     params: PullRequestRef & {
       requesterId: string;
       body: UpdatePullRequestRequestDTO;
     },
   ) {
-    await this.load(params);
-    await this.issues.updateIssue(params);
+    const { pullRequest } = await this.load(params);
+    const { base, ...edits } = params.body;
+    if (base !== undefined && base !== pullRequest.baseRef)
+      await this.changeBase({ ...params, base });
+    await this.issues.updateIssue({ ...params, body: edits });
     return this.expandPullRequest((await this.load(params)).pullRequest);
+  }
+
+  /** Retargets an open request at another branch of its base repository; a stacked one moves only with its stack. */
+  async changeBase(
+    params: PullRequestRef & { requesterId: string; base: string },
+  ) {
+    const { pullRequest, base } = await this.load(params);
+    if (pullRequest.authorId !== params.requesterId) {
+      await this.access.authorize({ ...params, operation: 'write' });
+    }
+    if (!(await this.branchTip(base.id, params.base)))
+      throw new BranchNotFoundError(params.base);
+    if (
+      pullRequest.headRepositoryId === base.id &&
+      pullRequest.headRef === params.base
+    )
+      throw new BaseIsHeadError();
+
+    await this.db.transaction(async (tx) => {
+      // Stacking locks the request's row too, so it is read only once the lock is held.
+      await tx
+        .select({ id: schema.pullRequest.id })
+        .from(schema.pullRequest)
+        .where(eq(schema.pullRequest.id, pullRequest.id))
+        .for('update');
+      const [current] = await tx
+        .select({
+          state: schema.pullRequest.state,
+          baseRef: schema.pullRequest.baseRef,
+          stacked: exists(
+            tx
+              .select({ id: schema.pullRequestStackEntry.pullRequestId })
+              .from(schema.pullRequestStackEntry)
+              .where(
+                eq(schema.pullRequestStackEntry.pullRequestId, pullRequest.id),
+              ),
+          ).mapWith(Boolean),
+        })
+        .from(schema.pullRequest)
+        .where(eq(schema.pullRequest.id, pullRequest.id));
+      if (current!.stacked) throw new StackedBaseChangeError();
+      if (current!.state !== 'open')
+        throw new PullRequestNotOpenError(current!.state);
+      await this.refuseDuplicate(tx, {
+        baseRepositoryId: base.id,
+        baseRef: params.base,
+        headRepositoryId: pullRequest.headRepositoryId!,
+        headRef: pullRequest.headRef,
+      });
+      await tx
+        .update(schema.pullRequest)
+        .set({ baseRef: params.base })
+        .where(eq(schema.pullRequest.id, pullRequest.id));
+      await tx.insert(schema.issueEvent).values({
+        issueId: pullRequest.issueId,
+        actorId: params.requesterId,
+        type: 'base_ref_changed',
+        details: { from: current!.baseRef, to: params.base },
+      });
+      await publishEvent(tx, {
+        type: 'issue.edited',
+        repositoryId: base.id,
+        actorId: params.requesterId,
+        payload: { issueId: pullRequest.issueId },
+      });
+    });
+    // The diff, commits, mergeability and threads are recomputed against the new base, as after a push.
+    this.pullRefs.syncInBackground(pullRequest.id);
+  }
+
+  /** PullRequestAlreadyOpenError when an open request already compares these branches. */
+  private async refuseDuplicate(
+    executor: Executor,
+    branches: {
+      baseRepositoryId: string;
+      baseRef: string;
+      headRepositoryId: string;
+      headRef: string;
+    },
+  ) {
+    const [open] = await executor
+      .select({ number: schema.issue.number })
+      .from(schema.pullRequest)
+      .innerJoin(schema.issue, eq(schema.issue.id, schema.pullRequest.issueId))
+      .where(
+        and(
+          eq(schema.pullRequest.baseRepositoryId, branches.baseRepositoryId),
+          eq(schema.pullRequest.baseRef, branches.baseRef),
+          eq(schema.pullRequest.headRepositoryId, branches.headRepositoryId),
+          eq(schema.pullRequest.headRef, branches.headRef),
+          eq(schema.pullRequest.state, 'open'),
+        ),
+      );
+    if (open) throw new PullRequestAlreadyOpenError(open.number);
   }
 
   async closePullRequest(params: PullRequestRef & { requesterId: string }) {
@@ -1362,29 +1453,12 @@ export class PullRequestsService {
       throw new BranchNotFoundError(pullRequest.headRef);
 
     await this.issues.reopenIssue(params, async (tx) => {
-      const [open] = await tx
-        .select({ number: schema.issue.number })
-        .from(schema.pullRequest)
-        .innerJoin(
-          schema.issue,
-          eq(schema.issue.id, schema.pullRequest.issueId),
-        )
-        .where(
-          and(
-            eq(
-              schema.pullRequest.baseRepositoryId,
-              pullRequest.baseRepositoryId,
-            ),
-            eq(schema.pullRequest.baseRef, pullRequest.baseRef),
-            eq(
-              schema.pullRequest.headRepositoryId,
-              pullRequest.headRepositoryId!,
-            ),
-            eq(schema.pullRequest.headRef, pullRequest.headRef),
-            eq(schema.pullRequest.state, 'open'),
-          ),
-        );
-      if (open) throw new PullRequestAlreadyOpenError(open.number);
+      await this.refuseDuplicate(tx, {
+        baseRepositoryId: pullRequest.baseRepositoryId,
+        baseRef: pullRequest.baseRef,
+        headRepositoryId: pullRequest.headRepositoryId!,
+        headRef: pullRequest.headRef,
+      });
       // issue before request, as the closed-request backfill locks them, so the two cannot deadlock
       await tx
         .select({ id: schema.issue.id })

@@ -472,7 +472,7 @@ describe.skipIf(!hasBackends)('GitHub pull requests', () => {
       (await send('patch', `${repo}/pulls/4`, { state: 'open' }).expect(200))
         .body,
     ).toMatchObject({ state: 'open' });
-    await send('patch', `${repo}/pulls/4`, { base: 'feature' }).expect(422);
+    await send('patch', `${repo}/pulls/4`, { base: 'missing' }).expect(422);
     await send('patch', `${repo}/pulls/1`, { state: 'open' }).expect(422);
     const update = await graphql(`mutation {
       updatePullRequest(input: { pullRequestId: "${(await get(`${repo}/pulls/1`)).body.node_id}", state: OPEN }) {

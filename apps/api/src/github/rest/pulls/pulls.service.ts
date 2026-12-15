@@ -11,6 +11,7 @@ import { orNull } from '../../../lib/github/authorize.js';
 import {
   GithubConflictError,
   GithubNotFoundError,
+  GithubValidationError,
   NotMergeableError,
   UnprocessableError,
 } from '../../../lib/github/github.errors.js';
@@ -35,11 +36,13 @@ import {
   PullRequestNotOpenError,
 } from '../../../lib/pull-requests/pull-requests.errors.js';
 import { visibleReview } from '../../../lib/pull-requests/reviews.js';
+import { BranchNotFoundError } from '../../../lib/repositories/repositories.errors.js';
 import { RulesetViolationError } from '../../../lib/rulesets/rulesets.errors.js';
 import type { IssueDTO } from '../../../resources/issues/dto/issue.dto.js';
 import { IssuesService } from '../../../resources/issues/issues.service.js';
 import { PullRequestsService } from '../../../resources/pull-requests/pull-requests.service.js';
 import { ReviewRequestsService } from '../../../resources/pull-requests/review-requests.service.js';
+import { StacksService } from '../../../resources/pull-requests/stacks.service.js';
 import type {
   GithubRepositoryTarget,
   GithubViewer,
@@ -79,6 +82,7 @@ export class GithubPullsService {
     private readonly issues: IssuesService,
     private readonly pulls: PullRequestsService,
     private readonly reviewRequests: ReviewRequestsService,
+    private readonly stacks: StacksService,
     private readonly repositories: RepositoryNodesService,
     private readonly config: ConfigService,
   ) {}
@@ -246,15 +250,24 @@ export class GithubPullsService {
       requesterId: signedIn.userId,
     };
     const current = await this.pulls.load(ref);
-    if (body.base !== undefined && body.base !== current.pullRequest.baseRef)
-      throw new UnprocessableError(
-        'Ghost cannot change the base branch of a pull request',
-      );
-    if (body.title !== undefined || body.body !== undefined)
-      await this.pulls.updatePullRequest({
-        ...ref,
-        body: { title: body.title, body: body.body },
-      });
+    if (
+      body.title !== undefined ||
+      body.body !== undefined ||
+      body.base !== undefined
+    )
+      await this.pulls
+        .updatePullRequest({
+          ...ref,
+          body: { title: body.title, body: body.body, base: body.base },
+        })
+        .catch((error: unknown) => {
+          // GitHub names the field for a base that is not a branch, where Ghost answers 404 for the branch.
+          if (error instanceof BranchNotFoundError)
+            throw new GithubValidationError([
+              { resource: 'PullRequest', field: 'base', code: 'invalid' },
+            ]);
+          throw error;
+        });
     // Setting the state a request already has is a no-op on GitHub; Ghost refuses it.
     const state = current.pullRequest.state;
     if (body.state === 'closed' && state === 'open')
@@ -454,16 +467,20 @@ export class GithubPullsService {
       ],
       labels: issues.flatMap((issue) => issue.labels),
     });
-    // Requests sharing a base branch share one in-flight lookup.
-    const baseTip = new Map<string, Promise<string | null>>();
+    const stacks = await this.stacks.stackOf(
+      [...rows.values()].map((row) => row.id),
+    );
+    // Requests and stacks sharing a base branch share one in-flight lookup.
+    const tips = new Map<string, Promise<string | null>>();
+    const baseTip = (ref: string) => {
+      if (!tips.has(ref))
+        tips.set(ref, this.pulls.branchTip(repository.ghostId, ref));
+      return tips.get(ref)!;
+    };
     return Promise.all(
       issues.map(async (issue, index) => {
         const row = rows.get(issue.id)!;
-        if (!baseTip.has(row.baseRef))
-          baseTip.set(
-            row.baseRef,
-            this.pulls.branchTip(row.baseRepositoryId, row.baseRef),
-          );
+        const stack = stacks.get(row.id);
         // The stored head is only refreshed on merge, so an open request reads its branch.
         const headSha =
           (row.state === 'open' &&
@@ -478,7 +495,7 @@ export class GithubPullsService {
             baseRef: row.baseRef,
             headRef: row.headRef,
             headSha,
-            baseSha: (await baseTip.get(row.baseRef)) ?? null,
+            baseSha: await baseTip(row.baseRef),
             mergeCommitSha: row.mergeCommitSha,
             mergedAt: row.mergedAt,
             base,
@@ -486,6 +503,18 @@ export class GithubPullsService {
               ? (heads.get(row.headRepositoryId) ?? null)
               : null,
             reviewers: reviewers[index]!,
+            stack: stack
+              ? {
+                  id: stack.id,
+                  number: stack.number,
+                  size: stack.size,
+                  position: stack.position,
+                  base: {
+                    ref: stack.baseRef,
+                    sha: await baseTip(stack.baseRef),
+                  },
+                }
+              : null,
           },
           context,
           detail,

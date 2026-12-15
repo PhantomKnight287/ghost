@@ -25,6 +25,14 @@ export class SameBranchPullRequestError extends DomainError {
   }
 }
 
+export class BaseIsHeadError extends DomainError {
+  status: number = HttpStatus.UNPROCESSABLE_ENTITY;
+
+  constructor() {
+    super('The base branch cannot be the head branch');
+  }
+}
+
 export class UnrelatedHistoriesError extends DomainError {
   status: number = HttpStatus.BAD_REQUEST;
 

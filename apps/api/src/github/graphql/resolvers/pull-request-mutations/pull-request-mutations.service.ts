@@ -85,10 +85,6 @@ export class PullRequestMutationsService {
     );
     requireWriteScope(signedIn, 'updatePullRequest', repository);
     const current = await this.node(repository, ref.number, signedIn);
-    if (input.baseRefName != null && input.baseRefName !== current.baseRefName)
-      throw new UnprocessableError(
-        'Ghost cannot change the base branch of a pull request',
-      );
     if (
       input.state === PullRequestUpdateState.OPEN &&
       current.state === PullRequestState.MERGED
@@ -106,10 +102,18 @@ export class PullRequestMutationsService {
       signedIn.userId,
       loaders,
       async () => {
-        if (input.title != null || input.body !== undefined)
+        if (
+          input.title != null ||
+          input.body !== undefined ||
+          input.baseRefName != null
+        )
           await this.pulls.updatePullRequest({
             ...ref,
-            body: { title: input.title ?? undefined, body: input.body },
+            body: {
+              title: input.title ?? undefined,
+              body: input.body,
+              base: input.baseRefName ?? undefined,
+            },
           });
         // Setting the state a request already has is a no-op on GitHub; Ghost refuses it.
         if (

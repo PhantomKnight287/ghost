@@ -65,4 +65,13 @@ export class UpdatePullRequestRequestDTO {
   @ValidateIf((_, value) => value !== null)
   @MaxLength(20000)
   body?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Branch to merge into, in this repository. Refused for a request in a stack, which moves only with its stack.',
+    example: 'main',
+  })
+  @IsString()
+  @IsOptional()
+  @Matches(REF_PATTERN)
+  base?: string;
 }
