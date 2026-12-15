@@ -286,6 +286,46 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
     });
   });
 
+  it('keeps every entry below a pending merge, and refuses when that leaves nothing to remove', async () => {
+    // Stack 3 holds #2, whose merge is still pending; #3 goes back on top and its own merge goes pending instead.
+    const { body: stack } = await post(`${repo}/stacks/3/add`, {
+      pull_requests: [3],
+    }).expect(200);
+    expect(numbers(stack)).toEqual([2, 3]);
+    const [lower, upper] = await Promise.all(
+      stack.pull_requests.map(async (entry: Entry) => {
+        const [row] = await db
+          .select({
+            id: schema.pullRequest.id,
+            headSha: schema.pullRequest.headSha,
+          })
+          .from(schema.pullRequest)
+          .innerJoin(
+            schema.issue,
+            eq(schema.issue.id, schema.pullRequest.issueId),
+          )
+          .where(eq(schema.issue.numericId, entry.id));
+        return row!;
+      }),
+    );
+    await db
+      .update(schema.pullRequestMergeRequest)
+      .set({ status: 'failed' })
+      .where(eq(schema.pullRequestMergeRequest.pullRequestId, lower.id));
+    await db.insert(schema.pullRequestMergeRequest).values({
+      pullRequestId: upper.id,
+      requesterId: owner.userId,
+      mergeMethod: 'merge',
+      mergeAction: 'direct_merge',
+      expectedHeadSha: upper.headSha,
+    });
+
+    await post(`${repo}/stacks/3/unstack`).expect(422);
+    expect(numbers((await get(`${repo}/stacks/3`).expect(200)).body)).toEqual([
+      2, 3,
+    ]);
+  });
+
   it("records joining and leaving a stack on the request's timeline", async () => {
     const { body } = await v3()
       .get(`/api/repositories/${username}/tower/issues/2/timeline`)

@@ -46,6 +46,11 @@ export type StackRow = {
   entries: StackEntry[];
 };
 
+/** A stack as the list reads it, without the base tips it never answers. */
+export type StackSummary = Omit<StackRow, 'entries'> & {
+  entries: Omit<StackEntry, 'baseSha'>[];
+};
+
 const LOCK_NOT_AVAILABLE = '55P03';
 
 /** Pull request stacks: ordered chains of requests in one repository, each based on the head of the one below. */
@@ -289,10 +294,11 @@ export class StacksService {
         .from(schema.pullRequestStack)
         .where(where),
     ]);
-    return {
-      stacks: await this.rows(stacks.map((stack) => stack.id)),
-      total: total?.total ?? 0,
-    };
+    const summaries: StackSummary[] = await this.rows(
+      stacks.map((stack) => stack.id),
+      false,
+    );
+    return { stacks: summaries, total: total?.total ?? 0 };
   }
 
   /** One query for a page of pull requests; key is pull request id. */
@@ -340,10 +346,8 @@ export class StacksService {
         .for('update', { noWait: true });
       if (!row) throw new StackNotFoundError();
     } catch (error) {
-      if (
-        (error as { cause?: { code?: string } }).cause?.code ===
-        LOCK_NOT_AVAILABLE
-      )
+      const failed = error as { code?: string; cause?: { code?: string } };
+      if ((failed.code ?? failed.cause?.code) === LOCK_NOT_AVAILABLE)
         throw new StackBusyError();
       throw error;
     }
@@ -441,8 +445,8 @@ export class StacksService {
     );
   }
 
-  /** Stacks by id, in the order given, each with its entries bottom first. */
-  private async rows(stackIds: string[]): Promise<StackRow[]> {
+  /** Stacks by id, in the order given, each with its entries bottom first; without `bases` no base tip is read and `baseSha` is null. */
+  private async rows(stackIds: string[], bases = true): Promise<StackRow[]> {
     if (stackIds.length === 0) return [];
     const rows = await this.db
       .select({
@@ -507,7 +511,7 @@ export class StacksService {
             state:
               pullState === 'open' ? ('open' as const) : ('closed' as const),
             merged: pullState === 'merged',
-            baseSha: await tip(baseRepositoryId, entry.baseRef),
+            baseSha: bases ? await tip(baseRepositoryId, entry.baseRef) : null,
             // The stored head is only refreshed on merge, so an open request reads its branch.
             headSha:
               (pullState === 'open' &&

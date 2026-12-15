@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 import { encodeNodeId } from '../../../lib/github/node-id.js';
+import { githubOrigins } from '../../../lib/github/origins.js';
 import { pageOf, RestPage } from '../../../lib/github/rest.js';
 import {
   type StackRow,
+  type StackSummary,
   StacksService,
 } from '../../../resources/pull-requests/stacks.service.js';
 import type { GithubRepositoryTarget } from '../../auth/github-request.js';
@@ -21,6 +24,7 @@ export class GithubStacksService {
   constructor(
     private readonly github: GithubIssuesService,
     private readonly stacks: StacksService,
+    private readonly config: ConfigService,
   ) {}
 
   async list(
@@ -35,18 +39,10 @@ export class GithubStacksService {
       page: page.page,
       perPage: page.perPage,
     });
-    const { apiUrl } = (
-      await this.github.context(repository, { logins: [], labels: [] })
-    ).repository;
+    const apiUrl = this.apiUrl(repository);
     return new RestPage<GithubStackMinimalDTO>(
       stacks.map((stack) => ({
-        id: stack.numericId,
-        number: stack.number,
-        node_id: encodeNodeId('PullRequestStack', stack.id),
-        url: `${apiUrl}/stacks/${stack.number}`,
-        base: { ref: stack.baseRef },
-        open: stack.open,
-        created_at: stack.createdAt.toISOString(),
+        ...this.fields(stack, apiUrl),
         pull_requests: stack.entries.map((entry) => ({
           number: entry.number,
           state: entry.state,
@@ -141,26 +137,20 @@ export class GithubStacksService {
       logins: stack.entries.flatMap((entry) => entry.authorLogin ?? []),
       labels: [],
     });
-    const { apiUrl, webUrl } = context.repository;
+    const apiUrl = this.apiUrl(repository);
     const repo = {
       id: repository.databaseId,
       url: apiUrl,
       name: repository.name,
     };
     return {
-      id: stack.numericId,
-      number: stack.number,
-      node_id: encodeNodeId('PullRequestStack', stack.id),
-      url: `${apiUrl}/stacks/${stack.number}`,
-      base: { ref: stack.baseRef },
-      open: stack.open,
-      created_at: stack.createdAt.toISOString(),
+      ...this.fields(stack, apiUrl),
       pull_requests: stack.entries.map((entry) => ({
         id: entry.numericId,
         number: entry.number,
         url: `${apiUrl}/pulls/${entry.number}`,
         node_id: encodeNodeId('PullRequest', entry.issueNodeKey),
-        html_url: `${webUrl}/pull/${entry.number}`,
+        html_url: `${repository.url}/pull/${entry.number}`,
         title: entry.title,
         state: entry.state,
         merged_at: entry.mergedAt?.toISOString() ?? null,
@@ -171,5 +161,22 @@ export class GithubStacksService {
         base: { ref: entry.baseRef, sha: entry.baseSha, repo },
       })),
     };
+  }
+
+  /** The top-level fields the full and the minimal stack share. */
+  private fields(stack: StackSummary, apiUrl: string) {
+    return {
+      id: stack.numericId,
+      number: stack.number,
+      node_id: encodeNodeId('PullRequestStack', stack.id),
+      url: `${apiUrl}/stacks/${stack.number}`,
+      base: { ref: stack.baseRef },
+      open: stack.open,
+      created_at: stack.createdAt.toISOString(),
+    };
+  }
+
+  private apiUrl(repository: RepositoryNode) {
+    return `${githubOrigins(this.config).api}/api/v3/repos/${repository.nameWithOwner}`;
   }
 }
