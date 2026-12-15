@@ -136,7 +136,7 @@ Otherwise a row is stored and the route answers 202 `{ status: "pending", detail
 
 **The background merge.** It builds the merge commits one after another in the base cache:
 - The bottom request merges onto the stack base's tip.
-- Each next request is applied onto the previous result as if it had been retargeted to the stack base. Its change is the range from the request below's head to its own head.
+- Each next request is applied onto the previous result as if it had been retargeted to the stack base. Its change is the range from the head of the entry directly below it, even when that entry is merged, to its own head. Taking the range from the lowest unmerged entry instead would replay a request that was folded into the one below it.
 - Merge, squash and rebase each produce what they would have if every request had been merged on its own from the bottom up.
 
 Rulesets are judged for every request against the stack base, with the same `judgeMerge` the single merge uses. One refusal fails the whole group and records the refusal on the row.
