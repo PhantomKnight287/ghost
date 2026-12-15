@@ -450,4 +450,88 @@ describe.skipIf(!hasBackends)('pull requests merged by a push', () => {
       expect(await changed(number)).toEqual(['landed.txt']);
     });
   });
+
+  describe('a stack whose requests merge by a push', () => {
+    const v3 = (number: number) =>
+      `/api/v3/repos/${owner}/${repo}/pulls/${number}`;
+    const baseOf = async (number: number) =>
+      (
+        await api()
+          .get(v3(number))
+          .set('authorization', `token ${user.key}`)
+          .expect(200)
+      ).body.base.ref as string;
+    /** `name` off `from`, with one file of its own, pushed, and a request from it into `from`. */
+    const stacked = async (name: string, from: string) => {
+      git('checkout', '-q', '-B', name, from);
+      commit(`${name}.txt`, name);
+      await push(name);
+      git('checkout', '-q', 'main');
+      return (
+        await api()
+          .post(pulls())
+          .set('cookie', user.cookie)
+          .send({ title: name, base: from, head: name })
+          .expect(201)
+      ).body.number as number;
+    };
+    const stack = async (numbers: number[]) =>
+      (
+        await api()
+          .post(`/api/v3/repos/${owner}/${repo}/stacks`)
+          .set('authorization', `token ${user.key}`)
+          .send({ pull_requests: numbers })
+          .expect(201)
+      ).body.number as number;
+
+    it('retargets the next request at the stack base once the bottom merges', async () => {
+      const bottom = await stacked('a', 'main');
+      const next = await stacked('b', 'a');
+      await stack([bottom, next]);
+
+      git('merge', '-q', '--no-ff', '-m', 'merge a', 'a');
+      await push('main');
+
+      expect((await settled(bottom, 'merged')).state).toBe('merged');
+      expect(await baseOf(next)).toBe('main');
+      const { body } = await api()
+        .get(`/api/repositories/${owner}/${repo}/issues/${next}/timeline`)
+        .expect(200);
+      expect(
+        body.timeline
+          .filter(
+            (item: { kind: string; event?: { type: string } }) =>
+              item.kind === 'event' && item.event!.type === 'base_ref_changed',
+          )
+          .map((item: { event: unknown }) => item.event),
+      ).toEqual([
+        expect.objectContaining({
+          details: { from: 'a', to: 'main' },
+          actorUsername: '',
+        }),
+      ]);
+      expect(await changed(next)).toEqual(['b.txt']);
+    });
+
+    it('leaves the stack as it is when a request is folded into the one below', async () => {
+      const bottom = await stacked('fold-a', 'main');
+      const middle = await stacked('fold-b', 'fold-a');
+      const top = await stacked('fold-c', 'fold-b');
+      const number = await stack([bottom, middle, top]);
+
+      git('checkout', '-q', 'fold-a');
+      git('merge', '-q', '--no-ff', '-m', 'fold b into a', 'fold-b');
+      await push('fold-a');
+      git('checkout', '-q', 'main');
+
+      expect((await settled(middle, 'merged')).state).toBe('merged');
+      expect(await baseOf(top)).toBe('fold-b');
+      expect(await baseOf(bottom)).toBe('main');
+      const { body } = await api()
+        .get(`/api/v3/repos/${owner}/${repo}/stacks/${number}`)
+        .set('authorization', `token ${user.key}`)
+        .expect(200);
+      expect(body.pull_requests).toHaveLength(3);
+    });
+  });
 });

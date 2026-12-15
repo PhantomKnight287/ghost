@@ -55,6 +55,7 @@ import {
   repositoryFullNameOf,
 } from '../../lib/repositories/access/repository-access.js';
 import type { Violation } from '../../lib/rulesets/rulesets.types.js';
+import { PullRefsService } from '../../services/git/pull-refs/pull-refs.service.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import { IssueReferencesService } from '../../services/issues/issue-references.service.js';
 import { PullRequestRangesService } from '../../services/pull-requests/pull-request-ranges.service.js';
@@ -140,6 +141,7 @@ export class IssuesService {
     private readonly access: RepositoryAccessService,
     private readonly references: IssueReferencesService,
     private readonly ranges: PullRequestRangesService,
+    private readonly pullRefs: PullRefsService,
   ) {}
 
   async createIssue({
@@ -691,14 +693,15 @@ export class IssuesService {
     // a request whose base already holds its head is merged, though the push that did it may still be being recorded
     const closing = request ? await this.ranges.atClose(request) : null;
 
-    const closed = await this.db.transaction(async (tx) => {
+    const { retargeted, ...closed } = await this.db.transaction(async (tx) => {
       const target = { issueId: issue.id, actorId: params.requesterId };
       const row = request
         ? await closePullRequest(tx, { ...target, closing })
         : await closeIssue(tx, target);
       if (!row) throw new IssueNotOpenError('closed');
-      return row;
+      return { retargeted: null, ...row };
     });
+    if (retargeted) this.pullRefs.syncInBackground(retargeted);
     return this.expandIssue(closed, params.requesterId, base.viewerRole);
   }
 

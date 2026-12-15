@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 
 import type { Executor } from '../db/executor.js';
 import { closeIssue } from '../issues/close-issue.js';
+import { advanceStack } from './advance-stack.js';
 
 /** What a closing request records: the range it is read from from then on, and when its base already holds its head, the merge it really is. */
 export type Closing =
@@ -14,7 +15,7 @@ export type Closing =
       headSha: string;
     };
 
-/** Closes an open pull request and its issue in one go, as `closing` says: merged by its merge commit, or closed on its range; with no `closing`, closed and read as before. Null when it was no longer open, so two racing closes record one. */
+/** Closes an open pull request and its issue in one go, as `closing` says: merged by its merge commit, or closed on its range; with no `closing`, closed and read as before. A merge advances its stack, and `retargeted` names the request that now targets the stack base, whose refs the caller syncs once this commits. Null when it was no longer open, so two racing closes record one. */
 export async function closePullRequest(
   tx: Executor,
   {
@@ -30,7 +31,7 @@ export async function closePullRequest(
     ...(merged && { type: 'merged', commitSha: merged.mergeCommitSha }),
   });
   if (!row) return null;
-  await tx
+  const [closed] = await tx
     .update(schema.pullRequest)
     .set({
       state: 'closed',
@@ -42,6 +43,11 @@ export async function closePullRequest(
         eq(schema.pullRequest.issueId, issueId),
         eq(schema.pullRequest.state, 'open'),
       ),
-    );
-  return row;
+    )
+    .returning({ id: schema.pullRequest.id });
+  const retargeted =
+    merged && closed
+      ? await advanceStack(tx, { pullRequestId: closed.id })
+      : null;
+  return { ...row, retargeted };
 }

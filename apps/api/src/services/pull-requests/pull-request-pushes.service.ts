@@ -165,7 +165,7 @@ export class PullRequestPushesService {
       baseSha,
       baseBefore,
     });
-    await this.db.transaction(async (tx) => {
+    const closed = await this.db.transaction(async (tx) => {
       const closed = await closePullRequest(tx, {
         issueId: pull.issueId,
         actorId: pushedBy,
@@ -180,7 +180,9 @@ export class PullRequestPushesService {
           // the close was written at the same now(); the deletion that caused it reads first
           createdAt: sql`now() - interval '1 millisecond'`,
         });
+      return closed;
     });
+    if (closed?.retargeted) this.pullRefs.syncInBackground(closed.retargeted);
   }
 
   /** Marks merged each open request whose head this push brought into its base, as GitHub does for a merge made outside it. The base just before the push is kept, so the request still reads as the change it was. */
@@ -242,7 +244,7 @@ export class PullRequestPushesService {
       });
       if (!landing) continue;
 
-      await this.db.transaction((tx) =>
+      const closed = await this.db.transaction((tx) =>
         closePullRequest(tx, {
           issueId: pull.issueId,
           actorId: pushedBy,
@@ -254,6 +256,7 @@ export class PullRequestPushesService {
           },
         }),
       );
+      if (closed?.retargeted) this.pullRefs.syncInBackground(closed.retargeted);
     }
   }
 
