@@ -1295,6 +1295,24 @@ describe.skipIf(!hasBackends)('GitHub GraphQL', () => {
     });
     expect(feature.ref.rules.nodes).toEqual([]);
 
+    // `last: 1` is the newest request on a head, whatever state the older one is in.
+    const api = request(app.getHttpServer());
+    await api
+      .patch(
+        `/api/repositories/${username}/public-repo/pulls/${pullRequestNumber}/close`,
+      )
+      .set('cookie', owner.cookie)
+      .expect(200);
+    const newer = await api
+      .post(`/api/repositories/${username}/public-repo/pulls`)
+      .set('cookie', owner.cookie)
+      .send({ title: 'Newer', base: 'main', head: 'feature' })
+      .expect(201);
+    const lastOne = await run('FindPRDetailsForBranch', { head: 'feature' });
+    expect(
+      lastOne.pullRequests.nodes.map((node: { number: number }) => node.number),
+    ).toEqual([newer.body.number]);
+
     await request(app.getHttpServer())
       .delete(
         `/api/repositories/${username}/public-repo/rulesets/${ruleset.body.id}`,

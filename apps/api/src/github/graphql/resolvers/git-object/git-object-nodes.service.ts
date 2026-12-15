@@ -152,6 +152,7 @@ export class GitObjectNodesService {
     return this.repositoryNodes.refRules(
       repository,
       `${ref.prefix}${ref.name}`,
+      context.loaders,
       first,
       after,
     );

@@ -2,7 +2,7 @@ import { type Database, schema } from '@ghost/db';
 import { atLeast } from '@ghost/permissions';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../../../database/database.module.js';
 import {
@@ -21,6 +21,9 @@ import {
   toUserNode,
 } from '../../../../lib/github/nodes.js';
 import { githubOrigins } from '../../../../lib/github/origins.js';
+import { RepositoryMaterializerService } from '../../../../services/git/materializer/repository-materializer.service.js';
+import { RulesetVerdictsService } from '../../../../services/rulesets/ruleset-verdicts.service.js';
+import type { GraphqlContext } from '../../../../lib/github/loaders.js';
 import { refTargeted } from '../../../../lib/rulesets/ref-pattern.js';
 import { rulesetColumns } from '../../../../lib/rulesets/ruleset-columns.js';
 import {
@@ -74,6 +77,8 @@ export class RepositoryNodesService {
     private readonly config: ConfigService,
     private readonly issuesService: IssuesService,
     private readonly issueNodes: IssueNodesService,
+    private readonly verdicts: RulesetVerdictsService,
+    private readonly materializer: RepositoryMaterializerService,
   ) {}
 
   async repository(owner: string, name: string, viewer: GithubViewer | null) {
@@ -346,24 +351,25 @@ export class RepositoryNodesService {
   async refRules(
     repository: RepositoryNode,
     qualifiedName: string,
+    loaders: GraphqlContext['loaders'],
     first?: number,
     after?: string,
   ) {
-    const rows = await this.db
-      .select(rulesetColumns)
-      .from(schema.ruleset)
-      .where(
-        and(
-          eq(schema.ruleset.repositoryId, repository.ghostId),
-          eq(schema.ruleset.enforcement, 'active'),
-        ),
-      )
-      .orderBy(asc(schema.ruleset.createdAt));
+    const rows = await loaders.activeRulesetsByRepositoryId.load(
+      repository.ghostId,
+    );
+    if (rows.length === 0) return sliceConnection([], { first, after });
+    // The row names a default branch only when one was chosen; otherwise HEAD does, as for merges.
+    const defaultBranch = await this.verdicts.defaultBranchOf(
+      repository,
+      await this.materializer.open({
+        id: repository.ghostId,
+        defaultBranch: repository.defaultBranch,
+      }),
+    );
     return sliceConnection(
       rows
-        .filter((row) =>
-          refTargeted(row, qualifiedName, repository.defaultBranch ?? 'main'),
-        )
+        .filter((row) => refTargeted(row, qualifiedName, defaultBranch))
         .flatMap((row) => row.rules.map((rule) => ruleNode(row.id, rule))),
       { first, after },
     );
@@ -482,6 +488,7 @@ export class RepositoryNodesService {
   ) {
     const sort =
       orderBy?.field === IssueOrderField.UPDATED_AT ? 'updated' : 'created';
+    // `last` with `before` or its own pageInfo is not supported: only the tail of the list is read.
     // `last: n` is the tail of the list GitHub orders ascending by default, so it reads the other end and reverses.
     const ascending =
       last == null
