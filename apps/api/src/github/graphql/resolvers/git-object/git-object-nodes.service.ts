@@ -138,6 +138,25 @@ export class GitObjectNodesService {
     );
   }
 
+  /** The rules of the active rulesets that target this ref, as `Ref.rules` lists them. */
+  async refRules(
+    ref: RefNode,
+    first: number | undefined,
+    after: string | undefined,
+    context: GraphqlContext,
+  ) {
+    const repository = await this.of(context).repositories.load(
+      ref.repositoryGhostId,
+    );
+    if (!repository) return null;
+    return this.repositoryNodes.refRules(
+      repository,
+      `${ref.prefix}${ref.name}`,
+      first,
+      after,
+    );
+  }
+
   /** A branch's commit, or an annotated tag's own object; a lightweight tag is its commit, as on GitHub. */
   async refTarget(ref: RefNode, context: GraphqlContext) {
     const batches = this.of(context);

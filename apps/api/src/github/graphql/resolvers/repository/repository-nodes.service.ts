@@ -2,7 +2,7 @@ import { type Database, schema } from '@ghost/db';
 import { atLeast } from '@ghost/permissions';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../../../database/database.module.js';
 import {
@@ -21,6 +21,7 @@ import {
   toUserNode,
 } from '../../../../lib/github/nodes.js';
 import { githubOrigins } from '../../../../lib/github/origins.js';
+import { refTargeted } from '../../../../lib/rulesets/ref-pattern.js';
 import { rulesetColumns } from '../../../../lib/rulesets/ruleset-columns.js';
 import {
   GITHUB_ROLE_IDS,
@@ -47,6 +48,7 @@ import {
   LabelOrderField,
   OrderDirection,
   type PullRequestAllowedMergeMethods,
+  PullRequestMergeMethod,
   PullRequestState,
   type RepositoryRulesetBypassActorBypassMode,
   type RepositoryRulesetTarget,
@@ -57,7 +59,10 @@ import { IssueFilters, IssueOrder, LabelOrder } from '../../inputs.js';
 import { AppNode } from '../../types/app.type.js';
 import { TeamNode } from '../../types/placeholders.type.js';
 import { PullRequestNode } from '../../types/pull-request.type.js';
-import type { RepositoryRulesetNode } from '../../types/ruleset.type.js';
+import type {
+  RepositoryRuleNode,
+  RepositoryRulesetNode,
+} from '../../types/ruleset.type.js';
 import { RepositoryNode } from '../../types/repository.type.js';
 import { IssueNodesService } from '../issue/issue-nodes.service.js';
 
@@ -305,12 +310,7 @@ export class RepositoryNodesService {
           },
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
-          ruleNodes: row.rules.map((rule) => ({
-            kind: 'RepositoryRule',
-            id: encodeNodeId('RepositoryRule', `${row.id}:${rule.type}`),
-            type: rule.type.toUpperCase() as RepositoryRuleType,
-            parameters: ruleParameters(rule),
-          })),
+          ruleNodes: row.rules.map((rule) => ruleNode(row.id, rule)),
           bypassActorNodes: admin
             ? row.bypassActors.map((actor, index) => ({
                 kind: 'RepositoryRulesetBypassActor',
@@ -340,6 +340,40 @@ export class RepositoryNodesService {
       ),
       { first, after },
     );
+  }
+
+  /** The rules of the active rulesets whose conditions target `qualifiedName`, matched as the push and merge paths match them. */
+  async refRules(
+    repository: RepositoryNode,
+    qualifiedName: string,
+    first?: number,
+    after?: string,
+  ) {
+    const rows = await this.db
+      .select(rulesetColumns)
+      .from(schema.ruleset)
+      .where(
+        and(
+          eq(schema.ruleset.repositoryId, repository.ghostId),
+          eq(schema.ruleset.enforcement, 'active'),
+        ),
+      )
+      .orderBy(asc(schema.ruleset.createdAt));
+    return sliceConnection(
+      rows
+        .filter((row) =>
+          refTargeted(row, qualifiedName, repository.defaultBranch ?? 'main'),
+        )
+        .flatMap((row) => row.rules.map((rule) => ruleNode(row.id, rule))),
+      { first, after },
+    );
+  }
+
+  /** The first merge method the repository allows, in the order GitHub lists them. */
+  defaultMergeMethod(repository: RepositoryNode) {
+    if (repository.mergeCommitAllowed) return PullRequestMergeMethod.MERGE;
+    if (repository.squashMergeAllowed) return PullRequestMergeMethod.SQUASH;
+    return PullRequestMergeMethod.REBASE;
   }
 
   async assignableUsers(
@@ -444,9 +478,15 @@ export class RepositoryNodesService {
     headRefName?: string,
     baseRefName?: string,
     orderBy?: IssueOrder,
+    last?: number,
   ) {
     const sort =
       orderBy?.field === IssueOrderField.UPDATED_AT ? 'updated' : 'created';
+    // `last: n` is the tail of the list GitHub orders ascending by default, so it reads the other end and reverses.
+    const ascending =
+      last == null
+        ? orderBy?.direction === OrderDirection.ASC
+        : orderBy?.direction === OrderDirection.DESC;
     const page = await this.issuesService.getIssues(
       {
         username: repository.ownerLogin,
@@ -455,10 +495,10 @@ export class RepositoryNodesService {
         query: {
           state: 'all',
           sort,
-          direction: orderBy?.direction === OrderDirection.ASC ? 'asc' : 'desc',
+          direction: ascending ? 'asc' : 'desc',
           cursor: after,
           // The controller's ValidationPipe caps limit at 100; GraphQL arguments skip it.
-          limit: Math.min(first ?? 30, 100),
+          limit: Math.min(first ?? last ?? 30, 100),
           labels: labels?.join(','),
         },
       },
@@ -472,12 +512,13 @@ export class RepositoryNodesService {
         },
       },
     );
-    const nodes = await this.issueNodes.toNodes(page.issues, repository);
+    const issues = last == null ? page.issues : page.issues.toReversed();
+    const nodes = await this.issueNodes.toNodes(issues, repository);
     return {
       nodes,
       edges: nodes.map((node, index) => ({
         node,
-        cursor: issueCursor(page.issues[index]!, sort),
+        cursor: issueCursor(issues[index]!, sort),
       })),
       totalCount: page.total,
       pageInfo: keysetPageInfo(page, after),
@@ -527,6 +568,18 @@ export class RepositoryNodesService {
     `);
     return rows.rows.map((row) => row.id);
   }
+}
+
+function ruleNode(
+  rulesetId: string,
+  rule: Ruleset['rules'][number],
+): RepositoryRuleNode {
+  return {
+    kind: 'RepositoryRule',
+    id: encodeNodeId('RepositoryRule', `${rulesetId}:${rule.type}`),
+    type: rule.type.toUpperCase() as RepositoryRuleType,
+    parameters: ruleParameters(rule),
+  };
 }
 
 /** GitHub's GraphQL parameters for the rules that take any; null for the rest. */

@@ -13,7 +13,11 @@ import type { GraphqlContext } from '../../../../lib/github/loaders.js';
 import { toRefNode } from '../../../../lib/github/nodes.js';
 import type { GithubViewer } from '../../../auth/github-request.js';
 import { Viewer } from '../../../auth/viewer.decorator.js';
-import { IssueState, PullRequestState } from '../../enums.js';
+import {
+  IssueState,
+  PullRequestMergeMethod,
+  PullRequestState,
+} from '../../enums.js';
 import { IssueFilters, IssueOrder, LabelOrder } from '../../inputs.js';
 import {
   IssueConnection,
@@ -22,6 +26,7 @@ import {
 } from '../../types/issue.type.js';
 import { LabelConnection, LabelNode } from '../../types/label.type.js';
 import { RepositoryOwner } from '../../types/node.interface.js';
+import { MergeQueueNode } from '../../types/placeholders.type.js';
 import {
   PullRequestConnection,
   PullRequestNode,
@@ -101,6 +106,17 @@ export class RepositoryResolver {
     return this.repositories.label(repository, name, viewer);
   }
 
+  /** Ghost has no merge queue, so no branch has one. */
+  @ResolveField(() => MergeQueueNode, { nullable: true })
+  mergeQueue(@Args('branch') _branch: string) {
+    return null;
+  }
+
+  @ResolveField(() => PullRequestMergeMethod)
+  viewerDefaultMergeMethod(@Parent() repository: RepositoryNode) {
+    return this.repositories.defaultMergeMethod(repository);
+  }
+
   @ResolveField(() => RepositoryRulesetConnection, { nullable: true })
   rulesets(
     @Parent() repository: RepositoryNode,
@@ -175,6 +191,7 @@ export class RepositoryResolver {
     @Args('baseRefName', { nullable: true }) baseRefName?: string,
     @Args('orderBy', { type: () => IssueOrder, nullable: true })
     orderBy?: IssueOrder,
+    @Args('last', { type: () => Int, nullable: true }) last?: number,
   ) {
     return this.repositories.pullRequests(
       repository,
@@ -186,6 +203,7 @@ export class RepositoryResolver {
       headRefName,
       baseRefName,
       orderBy,
+      last,
     );
   }
 

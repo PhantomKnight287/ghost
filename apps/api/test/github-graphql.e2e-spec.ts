@@ -1215,4 +1215,91 @@ describe.skipIf(!hasBackends)('GitHub GraphQL', () => {
     const anonymous = await mutate('markFileAsViewed').expect(200);
     expect(anonymous.body.errors[0].type).toBe('FORBIDDEN');
   });
+
+  it("answers the queries gh stack sends: merge queue, auto-merge, default merge method and a ref's rules", async () => {
+    const ruleset = await request(app.getHttpServer())
+      .post(`/api/repositories/${username}/public-repo/rulesets`)
+      .set('cookie', owner.cookie)
+      .send({
+        name: 'main needs a pull request',
+        target: 'branch',
+        enforcement: 'active',
+        include: ['main'],
+        exclude: [],
+        bypassActors: [],
+        rules: [
+          {
+            type: 'pull_request',
+            parameters: {
+              required_approving_review_count: 0,
+              dismiss_stale_reviews_on_push: false,
+              require_code_owner_review: false,
+              require_last_push_approval: false,
+              required_review_thread_resolution: false,
+              allowed_merge_methods: ['merge', 'squash', 'rebase'],
+            },
+          },
+        ],
+      })
+      .expect(201);
+    const pullFields =
+      'id number state url title body headRefName headRefOid baseRefName baseRefOid isDraft merged mergeQueueEntry { id } autoMergeRequest { enabledAt }';
+    // The query strings gh-stack's shurcooL structs generate, with its variable names.
+    const queries = {
+      FindPRForBranch: `query FindPRForBranch($head: String!, $name: String!, $owner: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $head, states: [OPEN], first: 1) { nodes { id number url title body baseRefName baseRefOid isDraft mergeQueueEntry { id } autoMergeRequest { enabledAt } } } } }`,
+      FindPRByNumber: `query FindPRByNumber($name: String!, $number: Int!, $owner: String!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ${pullFields} } } }`,
+      FindPRDetailsForBranch: `query FindPRDetailsForBranch($head: String!, $name: String!, $owner: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $head, last: 1) { nodes { number state url isDraft merged mergeQueueEntry { id } headRefOid mergeCommit { oid } } } } }`,
+      RepoMergeConfig: `query RepoMergeConfig($name: String!, $owner: String!) { repository(owner: $owner, name: $name) { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod } }`,
+      BaseBranchMergeQueue: `query BaseBranchMergeQueue($branch: String!, $name: String!, $owner: String!, $qualified: String!) { repository(owner: $owner, name: $name) { mergeQueue(branch: $branch) { id } ref(qualifiedName: $qualified) { rules(first: 50) { nodes { type } } } } }`,
+    };
+    const run = async (name: keyof typeof queries, variables: object) => {
+      const response = await graphql(
+        queries[name],
+        { owner: username, name: 'public-repo', ...variables },
+        owner.key,
+      ).expect(200);
+      expect(response.body.errors).toBeUndefined();
+      return response.body.data.repository;
+    };
+
+    const byBranch = await run('FindPRForBranch', { head: 'feature' });
+    expect(byBranch.pullRequests.nodes).toEqual([
+      expect.objectContaining({
+        number: pullRequestNumber,
+        mergeQueueEntry: null,
+        autoMergeRequest: null,
+      }),
+    ]);
+    const byNumber = await run('FindPRByNumber', { number: pullRequestNumber });
+    expect(byNumber.pullRequest).toMatchObject({
+      mergeQueueEntry: null,
+      autoMergeRequest: null,
+    });
+    const details = await run('FindPRDetailsForBranch', { head: 'feature' });
+    expect(details.pullRequests.nodes[0]).toMatchObject({
+      number: pullRequestNumber,
+      mergeQueueEntry: null,
+    });
+    expect((await run('RepoMergeConfig', {})).viewerDefaultMergeMethod).toBe(
+      'MERGE',
+    );
+    const queue = await run('BaseBranchMergeQueue', {
+      branch: 'main',
+      qualified: 'refs/heads/main',
+    });
+    expect(queue.mergeQueue).toBeNull();
+    expect(queue.ref.rules.nodes).toContainEqual({ type: 'PULL_REQUEST' });
+    const feature = await run('BaseBranchMergeQueue', {
+      branch: 'feature',
+      qualified: 'refs/heads/feature',
+    });
+    expect(feature.ref.rules.nodes).toEqual([]);
+
+    await request(app.getHttpServer())
+      .delete(
+        `/api/repositories/${username}/public-repo/rulesets/${ruleset.body.id}`,
+      )
+      .set('cookie', owner.cookie)
+      .expect(204);
+  });
 });
