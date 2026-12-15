@@ -140,6 +140,28 @@ Lists take `page` and `per_page` (30 by default, at most 100) and send a `Link` 
 
 GraphiQL is at `/api/graphql` in a browser, signed in with your Ghost session.
 
+## Stacked pull requests
+
+Install the extension with `gh extension install github/gh-stack`, and set `GH_HOST` to `api.<domain>`. A stack is a chain of pull requests, each based on the branch of the one below it. Ghost serves the Stacks API `gh stack` uses.
+
+| Command | Notes |
+|---|---|
+| `gh stack init`, `gh stack add`, `gh stack rebase`, `gh stack checkout`, `gh stack view` | Local to your clone, or reading the stack from Ghost |
+| `gh stack submit` | Pushes the branches, opens the pull requests and creates the stack |
+| `gh stack link`, `gh stack sync` | |
+| `gh stack merge` | Merges the chosen request and every unmerged request below it in one push, bottom up, so the base branch moves once. Each method gives the history that merging each request on its own from the bottom would |
+| `gh stack unstack` | Removes the requests that are not merged. Merged requests stay in the stack |
+
+`PUT /pulls/:number/merge-async` works on any request, stacked or not, and is polled at `GET /pulls/:number/merge-async/:uuid`. A merge request is kept for 24 hours.
+
+- Ghost has no merge queue and no auto-merge. `merge_action: merge_queue` is refused with 422, and `gh stack merge` merges directly.
+- A stacked pull request's base cannot be changed with `PATCH /pulls/:number` or `gh pr edit --base`: the Stacks API owns it. After a merge, Ghost retargets the next request to the stack's base itself.
+- `PUT /pulls/:number/merge` and GraphQL `mergePullRequest` refuse a stacked request with 405. Use `merge-async`, or merge from the web app.
+- A stack's merge is all or nothing: one request that is a draft, closed, conflicting or refused by a ruleset fails the whole group.
+- A stack has at least two requests, all in one repository. Stacks across forks are not supported, as on GitHub.
+- There is no server-side "Rebase stack". Run `gh stack rebase` and push.
+- A stack is not yet in GraphQL or webhook payloads, and the web app does not show it.
+
 ## OAuth apps
 
 Other tools sign users in to Ghost the way they sign in to GitHub. [Building an OAuth app](/oauth-apps) walks through registering one and every request it makes. Register a tool under **Settings → OAuth apps**, or for an organization under `<web>/<org>/settings/oauth-apps`, where every admin and owner of the organization manages it. Give it a name, a homepage URL, one or more callback URLs, and optionally a description and a logo, which people see when the app asks for access. Ghost shows the client secret once; **Generate a new secret** replaces it, and the old one stops working at once.

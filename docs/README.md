@@ -55,6 +55,7 @@ rejected, and the consequences — including the bad ones.
 - [0041 — Review requests keep their history, and ownership is read from the base branch](0041-review-requests-keep-their-history.md)
 - [0043 — A closed pull request keeps its range, and a push that brings a head into its base merges it](0043-closed-pull-requests-keep-their-range.md)
 - [0044 — Deleting a branch closes the open pull requests that compare it](0044-deleting-a-branch-closes-its-pull-requests.md)
+- [0045 — Stacks are rows, and a stack merges as one push](0045-stacks-are-rows-and-merge-as-one-push.md)
 
 ## Open
 
