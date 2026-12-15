@@ -1,0 +1,56 @@
+import { InvalidStackError } from './stacks.errors.js';
+
+export type ChainLink = {
+  number: number;
+  state: 'open' | 'closed' | 'merged';
+  baseRef: string;
+  headRef: string;
+  sameRepository: boolean;
+  stacked: boolean;
+};
+
+/** Throws InvalidStackError naming the first broken rule; `below` is the current top when extending. */
+export function assertChain(
+  links: ChainLink[],
+  below?: { headRef: string },
+): void {
+  if (links.length < 2 && !below) {
+    throw new InvalidStackError('A stack needs at least two pull requests');
+  }
+
+  const seen = new Set<number>();
+  for (const link of links) {
+    if (seen.has(link.number)) {
+      throw new InvalidStackError(`Pull request #${link.number} appears twice`);
+    }
+    seen.add(link.number);
+    if (link.state !== 'open') {
+      throw new InvalidStackError(`Pull request #${link.number} is not open`);
+    }
+    if (!link.sameRepository) {
+      throw new InvalidStackError(
+        `Pull request #${link.number} comes from a fork; stacks must be in one repository`,
+      );
+    }
+    if (link.stacked) {
+      throw new InvalidStackError(
+        `Pull request #${link.number} is already in a stack`,
+      );
+    }
+  }
+
+  const first = links[0]!;
+  if (below && first.baseRef !== below.headRef) {
+    throw new InvalidStackError(
+      `Pull request #${first.number} must be based on ${below.headRef}, the head of the top of the stack`,
+    );
+  }
+  for (let i = 1; i < links.length; i++) {
+    const previous = links[i - 1]!;
+    if (links[i]!.baseRef !== previous.headRef) {
+      throw new InvalidStackError(
+        `Pull request #${links[i]!.number} must be based on ${previous.headRef}, the head of #${previous.number}`,
+      );
+    }
+  }
+}

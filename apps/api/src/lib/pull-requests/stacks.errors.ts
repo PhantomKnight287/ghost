@@ -1,0 +1,45 @@
+import { HttpStatus } from '@nestjs/common';
+import { DomainError } from '../../domain/errors.js';
+
+export class InvalidStackError extends DomainError {
+  status: number = HttpStatus.UNPROCESSABLE_ENTITY;
+}
+
+export class StackBusyError extends DomainError {
+  status: number = HttpStatus.CONFLICT;
+
+  constructor() {
+    super('The stack is being modified by another request');
+  }
+}
+
+/** Unstacking is refused once every entry is merged or merging. */
+export class StackLockedError extends DomainError {
+  status: number = HttpStatus.UNPROCESSABLE_ENTITY;
+}
+
+export class StackedBaseChangeError extends DomainError {
+  status: number = HttpStatus.UNPROCESSABLE_ENTITY;
+
+  constructor() {
+    super('Cannot change the base of a pull request in a stack');
+  }
+}
+
+export class StackedLegacyMergeError extends DomainError {
+  status: number = HttpStatus.METHOD_NOT_ALLOWED;
+
+  constructor() {
+    super(
+      'Stacked pull requests must be merged with PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge-async',
+    );
+  }
+}
+
+export class MergeQueueUnavailableError extends DomainError {
+  status: number = HttpStatus.UNPROCESSABLE_ENTITY;
+
+  constructor() {
+    super('This repository has no merge queue');
+  }
+}
