@@ -1,5 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 
+import { positiveInteger } from '../config/positive-integer.js';
+
 export type RateLimitResource = 'core' | 'search' | 'auth' | 'git' | 'web';
 export type Budget = {
   name: string;
@@ -28,16 +30,9 @@ export const BAD_TOKEN_BUDGET: Budget = {
 };
 
 export function rateLimitBudgets(config: ConfigService): Budgets {
-  // Read at boot: a typo must stop the API, not leave a budget that refuses everyone (0) or no one (NaN).
-  const limit = (name: string, fallback: number) => {
-    const value = config.get<string>(name);
-    if (value === undefined || value === '') return fallback;
-    if (!/^[1-9]\d*$/.test(String(value)))
-      throw new Error(
-        `${name} must be a positive whole number, not "${value}"`,
-      );
-    return Number(value);
-  };
+  // A budget of 0 would refuse everyone, and NaN no one.
+  const limit = (name: string, fallback: number) =>
+    positiveInteger(config, name, fallback);
   return {
     core: {
       name: 'core',

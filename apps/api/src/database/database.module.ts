@@ -5,10 +5,19 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { createDatabase, type Database, type Pool } from '@ghost/db';
+import {
+  createDatabase,
+  createPool,
+  type Database,
+  type Pool,
+} from '@ghost/db';
+
+import { positiveInteger } from '../lib/config/positive-integer.js';
 
 export const DATABASE_CONNECTION = 'DATABASE_CONNECTION';
 export const DATABASE = 'DATABASE';
+/** Connections that hold a running merge's advisory lock for the whole merge, kept apart so merges cannot starve the main pool. */
+export const MERGE_LOCK_POOL = 'MERGE_LOCK_POOL';
 
 type Connection = { db: Database; pool: Pool };
 
@@ -29,15 +38,25 @@ type Connection = { db: Database; pool: Pool };
       inject: [DATABASE_CONNECTION],
       useFactory: ({ db }: Connection) => db,
     },
+    {
+      provide: MERGE_LOCK_POOL,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): Pool =>
+        createPool({
+          connectionString: config.getOrThrow<string>('DATABASE_URL'),
+          max: positiveInteger(config, 'MERGE_LOCK_CONNECTIONS', 10),
+        }),
+    },
   ],
-  exports: [DATABASE, DATABASE_CONNECTION],
+  exports: [DATABASE, DATABASE_CONNECTION, MERGE_LOCK_POOL],
 })
 export class DatabaseModule implements OnApplicationShutdown {
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly connection: Connection,
+    @Inject(MERGE_LOCK_POOL) private readonly mergeLocks: Pool,
   ) {}
 
   async onApplicationShutdown(): Promise<void> {
-    await this.connection.pool.end();
+    await Promise.all([this.connection.pool.end(), this.mergeLocks.end()]);
   }
 }

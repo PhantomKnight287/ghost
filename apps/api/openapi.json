@@ -19827,6 +19827,166 @@
         ]
       }
     },
+    "/api/v3/repos/{owner}/{repo}/pulls/{number}/merge-async": {
+      "put": {
+        "operationId": "MergeAsyncController_submit",
+        "parameters": [
+          {
+            "name": "owner",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GithubMergeAsyncDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Already merged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubMergeAsyncResultDTO"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted; poll the uuid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubMergeAsyncResultDTO"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubErrorDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Merge a pull request and every stack entry below it in the background",
+        "tags": [
+          "GitHub compatibility"
+        ]
+      }
+    },
+    "/api/v3/repos/{owner}/{repo}/pulls/{number}/merge-async/{uuid}": {
+      "get": {
+        "operationId": "MergeAsyncController_read",
+        "parameters": [
+          {
+            "name": "owner",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "uuid",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubMergeAsyncResultDTO"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubErrorDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Where a background merge stands",
+        "tags": [
+          "GitHub compatibility"
+        ]
+      }
+    },
     "/api/v3/repos/{owner}/{repo}/stacks": {
       "get": {
         "operationId": "StacksController_list",
@@ -36670,6 +36830,105 @@
           "sha",
           "merged",
           "message"
+        ]
+      },
+      "GithubMergeAsyncDTO": {
+        "type": "object",
+        "properties": {
+          "commit_title": {
+            "type": "string"
+          },
+          "commit_message": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string",
+            "description": "The head the merge must still be at."
+          },
+          "merge_method": {
+            "type": "string",
+            "enum": [
+              "merge",
+              "squash",
+              "rebase"
+            ],
+            "default": "merge"
+          },
+          "merge_action": {
+            "type": "string",
+            "enum": [
+              "default",
+              "direct_merge",
+              "merge_queue"
+            ],
+            "default": "default",
+            "description": "Ghost has no merge queue, so `merge_queue` is refused."
+          },
+          "bypass_rules": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "GithubMergeAsyncDetailsDTO": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "merge_method": {
+            "type": "string",
+            "enum": [
+              "merge",
+              "squash",
+              "rebase"
+            ]
+          },
+          "merge_action": {
+            "type": "string",
+            "enum": [
+              "default",
+              "direct_merge",
+              "merge_queue"
+            ]
+          },
+          "expected_head_sha": {
+            "type": "string"
+          },
+          "bypass_rules": {
+            "type": "boolean"
+          },
+          "sha": {
+            "type": "string",
+            "description": "The merge commit, once merged."
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "GithubMergeAsyncResultDTO": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "merged",
+              "failed"
+            ]
+          },
+          "details": {
+            "$ref": "#/components/schemas/GithubMergeAsyncDetailsDTO"
+          }
+        },
+        "required": [
+          "status",
+          "details"
         ]
       },
       "GithubStackBaseDTO": {

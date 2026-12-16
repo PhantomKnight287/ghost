@@ -39,10 +39,10 @@ import { BranchNotFoundError } from '../../../lib/repositories/repositories.erro
 import { RulesetViolationError } from '../../../lib/rulesets/rulesets.errors.js';
 import type { IssueDTO } from '../../../resources/issues/dto/issue.dto.js';
 import { IssuesService } from '../../../resources/issues/issues.service.js';
+import { MergeRequestsService } from '../../../resources/pull-requests/merge-requests.service.js';
 import { PullRequestsService } from '../../../resources/pull-requests/pull-requests.service.js';
 import { ReviewRequestsService } from '../../../resources/pull-requests/review-requests.service.js';
 import { StacksService } from '../../../resources/pull-requests/stacks.service.js';
-import { StackMergeService } from '../../../resources/pull-requests/stack-merge.service.js';
 import type {
   GithubRepositoryTarget,
   GithubViewer,
@@ -51,6 +51,7 @@ import { RepositoryNodesService } from '../../graphql/resolvers/repository/repos
 import type { RepositoryNode } from '../../graphql/types/repository.type.js';
 import type { GithubPageQueryDTO } from '../issues/dto/issue.dto.js';
 import { GithubIssuesService } from '../issues/issues.service.js';
+import type { GithubMergeAsyncDTO } from './dto/merge-async.dto.js';
 import type {
   GithubCreatePullDTO,
   GithubListPullsQueryDTO,
@@ -83,7 +84,7 @@ export class GithubPullsService {
     private readonly pulls: PullRequestsService,
     private readonly reviewRequests: ReviewRequestsService,
     private readonly stacks: StacksService,
-    private readonly stackMerge: StackMergeService,
+    private readonly merges: MergeRequestsService,
     private readonly repositories: RepositoryNodesService,
     private readonly config: ConfigService,
   ) {}
@@ -370,13 +371,12 @@ export class GithubPullsService {
       requesterId: signedIn.userId,
     };
     try {
-      const { mergeCommitSha } = await this.stackMerge.mergeGroup({
+      const { mergeCommitSha } = await this.merges.mergeLegacy({
         ...ref,
         method: body.merge_method,
         title: body.commit_title || undefined,
         message: body.commit_message,
         expectedHeadSha: body.sha,
-        compat: true,
       });
       return {
         sha: mergeCommitSha,
@@ -395,6 +395,49 @@ export class GithubPullsService {
         throw new NotMergeableError(error.message);
       throw error;
     }
+  }
+
+  /** GitHub's merge-async: the request and every unmerged stack entry below it, merged in the background. */
+  async mergeAsync(
+    { owner, repo, viewer }: GithubRepositoryTarget,
+    number: number,
+    body: GithubMergeAsyncDTO,
+  ) {
+    const { repository, viewer: signedIn } = await this.github.writable(
+      owner,
+      repo,
+      viewer,
+      'PUT /repos/:owner/:repo/pulls/:number/merge-async',
+    );
+    return this.merges.submit({
+      ...this.github.ref(repository, signedIn),
+      number,
+      requesterId: signedIn.userId,
+      method: body.merge_method,
+      action: body.merge_action ?? 'default',
+      sha: body.sha,
+      title: body.commit_title || undefined,
+      message: body.commit_message,
+      bypassRules: body.bypass_rules,
+    });
+  }
+
+  async mergeAsyncResult(
+    { owner, repo, viewer }: GithubRepositoryTarget,
+    number: number,
+    uuid: string,
+  ) {
+    const { repository, viewer: signedIn } = await this.github.writable(
+      owner,
+      repo,
+      viewer,
+      'GET /repos/:owner/:repo/pulls/:number/merge-async/:uuid',
+    );
+    return this.merges.read({
+      ...this.github.ref(repository, signedIn),
+      number,
+      uuid,
+    });
   }
 
   /** The issue behind a pull request number; 404 for an issue, as GitHub answers `/pulls/:number` for one. */

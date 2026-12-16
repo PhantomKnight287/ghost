@@ -60,3 +60,28 @@ export class StackChangedError extends DomainError {
     super('The stack changed while the merge was being built; try again');
   }
 }
+
+/** A request of the group cannot merge as asked; merge-async answers 400 where the synchronous merge says 409. */
+export class MergeNotReadyError extends DomainError {
+  status: number = HttpStatus.BAD_REQUEST;
+
+  constructor(cause: DomainError) {
+    super(cause.message, { cause });
+  }
+}
+
+export class MergeAlreadyRequestedError extends DomainError {
+  status: number = HttpStatus.CONFLICT;
+
+  constructor() {
+    super('A merge of this pull request or its stack is already in progress');
+  }
+}
+
+export class MergeRequestNotFoundError extends DomainError {
+  status: number = HttpStatus.NOT_FOUND;
+
+  constructor() {
+    super('Merge request not found');
+  }
+}
