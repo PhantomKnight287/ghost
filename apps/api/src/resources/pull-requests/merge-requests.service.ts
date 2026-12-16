@@ -155,7 +155,7 @@ export class MergeRequestsService implements OnApplicationBootstrap {
           );
         // A row whose owner is gone no longer stands in the way.
         for (const { id: other } of pending)
-          if (!(await this.settle(other)))
+          if (!(await this.settle(other, tx)))
             throw new MergeAlreadyRequestedError();
         await tx
           .delete(schema.pullRequestMergeRequest)
@@ -285,37 +285,34 @@ export class MergeRequestsService implements OnApplicationBootstrap {
   }
 
   /** Settles a pending row if its owner is gone, from whether its request merged, and says whether the row is settled. A transaction lock on the main pool: the owner's session lock refuses it, and nothing waits on the owners' pool. */
-  private settle(id: string) {
-    return this.db.transaction(async (tx) => {
-      const {
-        rows: [lock],
-      } = await tx.execute<{ locked: boolean }>(
-        sql`select pg_try_advisory_xact_lock(hashtextextended(${id}, 0)) as locked`,
-      );
-      if (!lock!.locked) return false;
-      const [target] = await tx
-        .select({
-          state: schema.pullRequest.state,
-          mergeCommitSha: schema.pullRequest.mergeCommitSha,
-        })
-        .from(schema.pullRequestMergeRequest)
-        .innerJoin(
-          schema.pullRequest,
-          eq(
-            schema.pullRequest.id,
-            schema.pullRequestMergeRequest.pullRequestId,
-          ),
-        )
-        .where(eq(schema.pullRequestMergeRequest.id, id));
-      await this.finish(
-        tx,
-        id,
-        target!.state === 'merged'
-          ? { status: 'merged', sha: target!.mergeCommitSha! }
-          : { status: 'failed', message: INTERRUPTED },
-      );
-      return true;
-    });
+  private async settle(id: string, tx?: Executor): Promise<boolean> {
+    // Inside a caller's transaction the lock is held until it commits, and no second connection is taken.
+    if (!tx) return this.db.transaction((own) => this.settle(id, own));
+    const {
+      rows: [lock],
+    } = await tx.execute<{ locked: boolean }>(
+      sql`select pg_try_advisory_xact_lock(hashtextextended(${id}, 0)) as locked`,
+    );
+    if (!lock!.locked) return false;
+    const [target] = await tx
+      .select({
+        state: schema.pullRequest.state,
+        mergeCommitSha: schema.pullRequest.mergeCommitSha,
+      })
+      .from(schema.pullRequestMergeRequest)
+      .innerJoin(
+        schema.pullRequest,
+        eq(schema.pullRequest.id, schema.pullRequestMergeRequest.pullRequestId),
+      )
+      .where(eq(schema.pullRequestMergeRequest.id, id));
+    await this.finish(
+      tx,
+      id,
+      target!.state === 'merged'
+        ? { status: 'merged', sha: target!.mergeCommitSha! }
+        : { status: 'failed', message: INTERRUPTED },
+    );
+    return true;
   }
 
   /** Only a pending row moves: an owner that finished between a settler's read and its lock has already written the answer. */

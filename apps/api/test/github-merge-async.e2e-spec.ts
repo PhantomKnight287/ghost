@@ -309,6 +309,27 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     expect((await settled(repo, 2, body.details.uuid)).status).toBe('merged');
   });
 
+  it('settles an orphan in the way on the connection the merge request already holds', async () => {
+    const repo = await stacked();
+    const orphan = await pendingRow(repo, 1);
+    // Every main-pool connection but one is taken, so a settle needing a second one would hang.
+    const held = [];
+    while (pool.totalCount - pool.idleCount < pool.options.max! - 1)
+      held.push(await pool.connect());
+    let uuid: string;
+    try {
+      uuid = (await submit(repo, 2).timeout(5000).expect(202)).body.details
+        .uuid;
+    } finally {
+      for (const client of held) client.release();
+    }
+    expect(await statusOf(orphan)).toEqual({
+      status: 'failed',
+      message: INTERRUPTED,
+    });
+    expect((await settled(repo, 2, uuid)).status).toBe('merged');
+  });
+
   it('leaves a merge it could not record pending, for settlement to record', async () => {
     const repo = await stacked();
     const merges = app.get(MergeRequestsService) as unknown as {
@@ -317,17 +338,19 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     vi.spyOn(merges, 'finish').mockRejectedValueOnce(
       new Error('connection lost'),
     );
-
-    const { body } = await submit(repo, 2).expect(202);
-    const result = await settled(repo, 2, body.details.uuid);
-    expect(result).toEqual({
-      status: 'merged',
-      details: {
-        message: 'Pull Request successfully merged',
-        sha: await mainTip(repo),
-      },
-    });
-    vi.restoreAllMocks();
+    try {
+      const { body } = await submit(repo, 2).expect(202);
+      const result = await settled(repo, 2, body.details.uuid);
+      expect(result).toEqual({
+        status: 'merged',
+        details: {
+          message: 'Pull Request successfully merged',
+          sha: await mainTip(repo),
+        },
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('fails the merge when the group changed after it was accepted, leaving main where it was', async () => {
