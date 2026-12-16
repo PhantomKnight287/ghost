@@ -8,7 +8,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { GH_E2E_HOST, runGh, tlsFiles } from './gh.js';
+import { GH_E2E_HOST, realDataHome, runGh, tlsFiles } from './gh.js';
 import { apiKey, hasBackends, signUp, startApp } from './harness.js';
 
 /** The `gh stack` extension is installed with `gh extension install github/gh-stack`; without it the suite is skipped. */
@@ -16,6 +16,7 @@ const hasGhStack = (() => {
   try {
     return execFileSync('gh', ['extension', 'list'], {
       encoding: 'utf8',
+      env: { ...process.env, XDG_DATA_HOME: realDataHome },
       stdio: ['ignore', 'pipe', 'ignore'],
     }).includes('gh-stack');
   } catch {
@@ -37,7 +38,12 @@ describe.skipIf(!hasBackends || !GH_E2E_HOST || !hasGhStack)('gh stack', () => {
   const username = `ghstack${Date.now()}`;
   const repo = `${username}/tools`;
 
-  const gh = (args: string[]) => runGh(args, { configDir, token, cwd: work });
+  const gh = (args: string[]) => runGh(args, {
+      configDir,
+      token,
+      cwd: work,
+      dataHome: realDataHome,
+    });
   const ok = async (args: string[]) => {
     const result = await gh(args);
     expect(result, result.stderr).toMatchObject({ code: 0 });

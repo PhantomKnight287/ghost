@@ -170,6 +170,12 @@ jobs:
 
       - run: gh --version
 
+      # The gh-stack suite drives the real extension, pinned so a new release can't break CI unannounced; installing from github.com needs a token.
+      - name: Install gh-stack
+        run: gh extension install github/gh-stack --pin v0.3.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       # Builds the workspace packages the API imports from dist, then type-checks it.
       - run: bunx turbo run check-types --filter=@ghost/api
 
