@@ -7,9 +7,10 @@ import {
   Logger,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
-import { and, eq, gt, inArray, lt, ne } from 'drizzle-orm';
+import { and, eq, gt, inArray, lt, ne, or, sql } from 'drizzle-orm';
 
 import { DATABASE, MERGE_LOCK_POOL } from '../../database/database.module.js';
+import type { Executor } from '../../lib/db/executor.js';
 import { errorMessage } from '../../lib/error-message.js';
 import {
   PullRequestDraftError,
@@ -18,6 +19,7 @@ import {
 } from '../../lib/pull-requests/pull-requests.errors.js';
 import {
   MergeAlreadyRequestedError,
+  MergesBusyError,
   MergeNotReadyError,
   MergeQueueUnavailableError,
   MergeRequestNotFoundError,
@@ -118,31 +120,43 @@ export class MergeRequestsService implements OnApplicationBootstrap {
 
     // Owned before the row exists, so a poll can never find it pending with its lock free.
     const id = randomUUID();
-    const client = (await this.claim(id))!;
+    const client = await this.claim(id);
     let row: MergeRequestRow;
     try {
       row = await this.db.transaction(async (tx) => {
-        if (stackId) {
-          // The stack's lock orders this against unstack and against a merge asked for on another entry.
-          await this.stacks.lock(tx, stackId);
-          const [pending] = await tx
-            .select({ id: schema.pullRequestMergeRequest.id })
-            .from(schema.pullRequestMergeRequest)
-            .where(
-              and(
-                eq(schema.pullRequestMergeRequest.status, 'pending'),
-                inArray(
+        // The stack's lock orders this against unstack and against a merge asked for on another entry.
+        if (stackId) await this.stacks.lock(tx, stackId);
+        const pending = await tx
+          .select({ id: schema.pullRequestMergeRequest.id })
+          .from(schema.pullRequestMergeRequest)
+          .where(
+            and(
+              eq(schema.pullRequestMergeRequest.status, 'pending'),
+              or(
+                eq(
                   schema.pullRequestMergeRequest.pullRequestId,
-                  tx
-                    .select({ id: schema.pullRequestStackEntry.pullRequestId })
-                    .from(schema.pullRequestStackEntry)
-                    .where(eq(schema.pullRequestStackEntry.stackId, stackId)),
+                  pullRequest.id,
                 ),
+                stackId
+                  ? inArray(
+                      schema.pullRequestMergeRequest.pullRequestId,
+                      tx
+                        .select({
+                          id: schema.pullRequestStackEntry.pullRequestId,
+                        })
+                        .from(schema.pullRequestStackEntry)
+                        .where(
+                          eq(schema.pullRequestStackEntry.stackId, stackId),
+                        ),
+                    )
+                  : undefined,
               ),
-            )
-            .limit(1);
-          if (pending) throw new MergeAlreadyRequestedError();
-        }
+            ),
+          );
+        // A row whose owner is gone no longer stands in the way.
+        for (const { id: other } of pending)
+          if (!(await this.settle(other)))
+            throw new MergeAlreadyRequestedError();
         await tx
           .delete(schema.pullRequestMergeRequest)
           .where(
@@ -230,22 +244,39 @@ export class MergeRequestsService implements OnApplicationBootstrap {
     return this.stackMerge.mergeGroup({ ...p, compat: true });
   }
 
-  private async run(client: PoolClient, row: MergeRequestRow, p: MergeParams) {
+  /** The merge's settings come from its stored row; only the commit text, which the row does not keep, comes from the request. */
+  private async run(
+    client: PoolClient,
+    row: MergeRequestRow,
+    p: Pick<MergeParams, 'username' | 'repo' | 'number' | 'title' | 'message'>,
+  ) {
     try {
-      const { mergeCommitSha } = await this.stackMerge.mergeGroup({
-        ...p,
-        expectedHeadSha: row.expectedHeadSha,
-        bypassRules: row.bypassRules,
-      });
-      await this.finish(row.id, { status: 'merged', sha: mergeCommitSha });
-    } catch (error) {
-      this.logger.warn(`Merge ${row.id} failed: ${errorMessage(error)}`);
-      await this.finish(row.id, {
-        status: 'failed',
-        message: errorMessage(error),
-      }).catch((failed: unknown) =>
+      const outcome = await this.stackMerge
+        .mergeGroup({
+          username: p.username,
+          repo: p.repo,
+          number: p.number,
+          title: p.title,
+          message: p.message,
+          requesterId: row.requesterId,
+          method: row.mergeMethod as MergeMethod,
+          expectedHeadSha: row.expectedHeadSha,
+          bypassRules: row.bypassRules,
+        })
+        .then(
+          ({ mergeCommitSha }) => ({
+            status: 'merged' as const,
+            sha: mergeCommitSha,
+          }),
+          (error: unknown) => {
+            this.logger.warn(`Merge ${row.id} failed: ${errorMessage(error)}`);
+            return { status: 'failed' as const, message: errorMessage(error) };
+          },
+        );
+      // Left pending when this write fails: once the lock is let go, settlement records what the request shows.
+      await this.finish(this.db, row.id, outcome).catch((error: unknown) =>
         this.logger.error(
-          `Merge ${row.id} could not be marked failed: ${errorMessage(failed)}`,
+          `Merge ${row.id} could not be recorded as ${outcome.status}: ${errorMessage(error)}`,
         ),
       );
     } finally {
@@ -253,12 +284,16 @@ export class MergeRequestsService implements OnApplicationBootstrap {
     }
   }
 
-  /** Settles a pending row if its owner is gone, from whether its request merged; a row still owned is left alone. */
-  private async settle(id: string) {
-    const client = await this.claim(id);
-    if (!client) return;
-    try {
-      const [target] = await this.db
+  /** Settles a pending row if its owner is gone, from whether its request merged, and says whether the row is settled. A transaction lock on the main pool: the owner's session lock refuses it, and nothing waits on the owners' pool. */
+  private settle(id: string) {
+    return this.db.transaction(async (tx) => {
+      const {
+        rows: [lock],
+      } = await tx.execute<{ locked: boolean }>(
+        sql`select pg_try_advisory_xact_lock(hashtextextended(${id}, 0)) as locked`,
+      );
+      if (!lock!.locked) return false;
+      const [target] = await tx
         .select({
           state: schema.pullRequest.state,
           mergeCommitSha: schema.pullRequest.mergeCommitSha,
@@ -273,23 +308,24 @@ export class MergeRequestsService implements OnApplicationBootstrap {
         )
         .where(eq(schema.pullRequestMergeRequest.id, id));
       await this.finish(
+        tx,
         id,
         target!.state === 'merged'
           ? { status: 'merged', sha: target!.mergeCommitSha! }
           : { status: 'failed', message: INTERRUPTED },
       );
-    } finally {
-      await this.letGo(client, id);
-    }
+      return true;
+    });
   }
 
   /** Only a pending row moves: an owner that finished between a settler's read and its lock has already written the answer. */
   private finish(
+    executor: Executor,
     id: string,
     outcome:
       { status: 'merged'; sha: string } | { status: 'failed'; message: string },
   ) {
-    return this.db
+    return executor
       .update(schema.pullRequestMergeRequest)
       .set({ ...outcome, updatedAt: new Date() })
       .where(
@@ -300,17 +336,17 @@ export class MergeRequestsService implements OnApplicationBootstrap {
       );
   }
 
-  /** A connection holding the merge's lock for as long as it stays checked out, or null when another session owns the merge. */
+  /** A connection holding a new merge's lock for as long as it stays checked out. Refused at once when every owner's connection is taken, rather than queueing the request behind running merges. */
   private async claim(id: string) {
+    if (this.locks.totalCount - this.locks.idleCount >= this.locks.options.max!)
+      throw new MergesBusyError();
     const client = await this.locks.connect();
     try {
-      const { rows } = await client.query<{ locked: boolean }>(
-        'select pg_try_advisory_lock(hashtextextended($1, 0)) as locked',
-        [id],
-      );
-      if (rows[0]!.locked) return client;
-      client.release();
-      return null;
+      // A fresh uuid is held by no one else, so this never waits.
+      await client.query('select pg_advisory_lock(hashtextextended($1, 0))', [
+        id,
+      ]);
+      return client;
     } catch (error) {
       client.release(true);
       throw error;

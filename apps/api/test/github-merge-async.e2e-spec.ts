@@ -23,6 +23,7 @@ type Account = Awaited<ReturnType<typeof signUp>> & { username: string };
 const LEGACY =
   'Stacked pull requests must be merged with PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge-async';
 const INTERRUPTED = 'The merge was interrupted; try again.';
+const LOCK_CONNECTIONS = 2;
 
 /** `merge-async` over a stack `main ← a ← b`: #1 a→main, #2 b→a. */
 describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
@@ -118,7 +119,7 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     }
     throw new Error(`merge ${uuid} is still pending`);
   };
-  /** Holds the next mergeGroup until the returned release is called. */
+  /** Holds every mergeGroup until the returned release is called. */
   const holdMerge = () => {
     const service = app.get(StackMergeService);
     const original = service.mergeGroup.bind(service);
@@ -126,7 +127,7 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     const spy = vi
       .spyOn(service, 'mergeGroup')
-      .mockImplementationOnce(async (...args) => {
+      .mockImplementation(async (...args) => {
         await gate;
         return original(...args);
       });
@@ -161,7 +162,9 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     )[0];
 
   beforeAll(async () => {
-    ({ app, origin } = await startApp());
+    ({ app, origin } = await startApp({
+      MERGE_LOCK_CONNECTIONS: String(LOCK_CONNECTIONS),
+    }));
     db = app.get<Database>(DATABASE);
     pool = app.get<{ pool: Pool }>(DATABASE_CONNECTION).pool;
     owner = {
@@ -235,8 +238,11 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     const release = holdMerge();
 
     const { body } = await submit(repo, 2).expect(202);
-    await submit(repo, 2).expect(409);
-    await submit(repo, 1).expect(409);
+    // More refusals than the owners' pool holds: each must hand its connection back.
+    for (let attempt = 0; attempt <= LOCK_CONNECTIONS; attempt++) {
+      await submit(repo, 2).expect(409);
+      await submit(repo, 1).expect(409);
+    }
     expect(
       (await poll(repo, 2, body.details.uuid).expect(200)).body.status,
     ).toBe('pending');
@@ -258,6 +264,70 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
 
     release();
     expect((await settled(repo, 1, body.details.uuid)).status).toBe('merged');
+  });
+
+  it('refuses a merge at once when every owner connection is taken, and still answers polls', async () => {
+    const release = holdMerge();
+    const running = [];
+    for (let merge = 0; merge < LOCK_CONNECTIONS; merge++) {
+      const repo = await stacked();
+      running.push({
+        repo,
+        uuid: (await submit(repo, 2).expect(202)).body.details.uuid,
+      });
+    }
+    const extra = await stacked();
+
+    let started = Date.now();
+    const busy = await submit(extra, 2).expect(503);
+    expect(busy.body.message).toBe(
+      'Too many merges are running; try again shortly',
+    );
+    expect(Date.now() - started).toBeLessThan(1000);
+    started = Date.now();
+    expect(
+      (await poll(running[0]!.repo, 2, running[0]!.uuid).expect(200)).body
+        .status,
+    ).toBe('pending');
+    expect(Date.now() - started).toBeLessThan(1000);
+
+    release();
+    for (const { repo, uuid } of running)
+      expect((await settled(repo, 2, uuid)).status).toBe('merged');
+    await submit(extra, 2).expect(202);
+  });
+
+  it('settles an orphan in the way instead of refusing the merge', async () => {
+    const repo = await stacked();
+    const orphan = await pendingRow(repo, 1);
+
+    const { body } = await submit(repo, 2).expect(202);
+    expect(await statusOf(orphan)).toEqual({
+      status: 'failed',
+      message: INTERRUPTED,
+    });
+    expect((await settled(repo, 2, body.details.uuid)).status).toBe('merged');
+  });
+
+  it('leaves a merge it could not record pending, for settlement to record', async () => {
+    const repo = await stacked();
+    const merges = app.get(MergeRequestsService) as unknown as {
+      finish: (...args: unknown[]) => Promise<unknown>;
+    };
+    vi.spyOn(merges, 'finish').mockRejectedValueOnce(
+      new Error('connection lost'),
+    );
+
+    const { body } = await submit(repo, 2).expect(202);
+    const result = await settled(repo, 2, body.details.uuid);
+    expect(result).toEqual({
+      status: 'merged',
+      details: {
+        message: 'Pull Request successfully merged',
+        sha: await mainTip(repo),
+      },
+    });
+    vi.restoreAllMocks();
   });
 
   it('fails the merge when the group changed after it was accepted, leaving main where it was', async () => {

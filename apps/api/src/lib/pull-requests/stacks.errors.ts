@@ -85,3 +85,12 @@ export class MergeRequestNotFoundError extends DomainError {
     super('Merge request not found');
   }
 }
+
+/** Every connection that owns a running merge is taken; the merge is not queued. */
+export class MergesBusyError extends DomainError {
+  status: number = HttpStatus.SERVICE_UNAVAILABLE;
+
+  constructor() {
+    super('Too many merges are running; try again shortly');
+  }
+}

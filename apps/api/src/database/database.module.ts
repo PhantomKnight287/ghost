@@ -45,6 +45,8 @@ type Connection = { db: Database; pool: Pool };
         createPool({
           connectionString: config.getOrThrow<string>('DATABASE_URL'),
           max: positiveInteger(config, 'MERGE_LOCK_CONNECTIONS', 10),
+          // MergeRequestsService refuses a merge when the pool is full; this only bounds a race to its last connection.
+          connectionTimeoutMillis: 5000,
         }),
     },
   ],
