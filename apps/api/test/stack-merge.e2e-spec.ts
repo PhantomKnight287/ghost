@@ -11,7 +11,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DATABASE } from '../src/database/database.module.js';
 import { StackMergeService } from '../src/resources/pull-requests/stack-merge.service.js';
+import { PullRequestsModule } from '../src/resources/pull-requests/pull-requests.module.js';
 import { StacksService } from '../src/resources/pull-requests/stacks.service.js';
+import { MergeBuilderService } from '../src/services/pull-requests/merge-builder.service.js';
 import { WalStoreService } from '../src/services/git/wal/wal-store.service.js';
 import { hasBackends, signUp, startApp } from './harness.js';
 
@@ -329,6 +331,119 @@ describe.skipIf(!hasBackends)('merging a stack', { timeout: 60_000 }, () => {
       /Repository rule violations found for pull request #2/,
     );
 
+    expect(await states(repo)).toEqual(['open', 'open', 'open']);
+    expect(await mainTip(repo)).toBe(before);
+  });
+
+  describe('under strict status checks', () => {
+    const strictChecks = async (repo: string) => {
+      await api()
+        .post(`/api/repositories/${owner.username}/${repo}/rulesets`)
+        .set('cookie', owner.cookie)
+        .send({
+          name: 'strict build',
+          target: 'branch',
+          enforcement: 'active',
+          include: ['main'],
+          exclude: [],
+          bypassActors: [],
+          rules: [
+            {
+              type: 'required_status_checks',
+              parameters: {
+                required_status_checks: [{ context: 'build' }],
+                strict_required_status_checks_policy: true,
+              },
+            },
+          ],
+        })
+        .expect(201);
+      for (const branch of ['a', 'b'])
+        await api()
+          .post(
+            `/api/repositories/${owner.username}/${repo}/statuses/${git('rev-parse', branch)}`,
+          )
+          .set('cookie', owner.cookie)
+          .send({ state: 'success', context: 'build' })
+          .expect(201);
+    };
+
+    it('takes an upper request whose head holds the one below as up to date', async () => {
+      const repo = await stacked();
+      await strictChecks(repo);
+
+      const { mergeCommitSha } = await mergeGroup(repo, 2, {
+        method: 'squash',
+      });
+
+      expect(await mainTip(repo)).toBe(mergeCommitSha);
+      expect(await states(repo)).toEqual(['merged', 'merged', 'open']);
+    });
+
+    it('refuses the group when its bottom request is behind the stack base', async () => {
+      const repo = await stacked();
+      // The base moves before the rule exists: the rule would refuse that push too.
+      commitOn('ahead', 'main', { 'ahead.txt': 'ahead\n' });
+      await remote('push', repo, 'ahead:main');
+      await strictChecks(repo);
+      const before = await mainTip(repo);
+
+      await expect(mergeGroup(repo, 2, { method: 'squash' })).rejects.toThrow(
+        /Repository rule violations found for pull request #1/,
+      );
+
+      expect(await states(repo)).toEqual(['open', 'open', 'open']);
+      expect(await mainTip(repo)).toBe(before);
+    });
+  });
+
+  it('refuses a lone request that joined a stack while its merge was built', async () => {
+    const repo = await repository();
+    await open(repo, 'a', 'main');
+    await open(repo, 'b', 'a');
+    const builder = app.select(PullRequestsModule).get(MergeBuilderService);
+    const pack = builder.pack.bind(builder);
+    const spy = vi
+      .spyOn(builder, 'pack')
+      .mockImplementationOnce(async (directory, merges) => {
+        await app.get(StacksService).create({
+          repositoryId: await repositoryId(repo),
+          actorId: owner.userId,
+          numbers: [1, 2],
+        });
+        return pack(directory, merges);
+      });
+    try {
+      await expect(mergeGroup(repo, 1)).rejects.toThrow(
+        'The stack changed while the merge was being built; try again',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await pull(repo, 1)).state).toBe('open');
+  });
+
+  it('refuses the group when the stack lost one of its requests while the merge was built', async () => {
+    const repo = await stacked();
+    const before = await mainTip(repo);
+    const stacks = app.get(StacksService);
+    const lock = stacks.lock.bind(stacks);
+    const second = (await pull(repo, 2)).id;
+    const spy = vi
+      .spyOn(stacks, 'lock')
+      .mockImplementationOnce(async (tx, stackId) => {
+        await db
+          .delete(schema.pullRequestStackEntry)
+          .where(eq(schema.pullRequestStackEntry.pullRequestId, second));
+        return lock(tx, stackId);
+      });
+    try {
+      await expect(mergeGroup(repo, 3)).rejects.toThrow(
+        'The stack changed while the merge was being built; try again',
+      );
+    } finally {
+      spy.mockRestore();
+    }
     expect(await states(repo)).toEqual(['open', 'open', 'open']);
     expect(await mainTip(repo)).toBe(before);
   });

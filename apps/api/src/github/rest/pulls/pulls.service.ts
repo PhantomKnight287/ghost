@@ -9,7 +9,6 @@ import { mergeStateOf } from '../../../lib/github/merge-state.js';
 import { DATABASE } from '../../../database/database.module.js';
 import { orNull } from '../../../lib/github/authorize.js';
 import {
-  GithubConflictError,
   GithubNotFoundError,
   GithubValidationError,
   NotMergeableError,
@@ -370,20 +369,13 @@ export class GithubPullsService {
       number,
       requesterId: signedIn.userId,
     };
-    if (body.sha) {
-      // ponytail: checked before the merge, not under its lock; a push landing in between merges the newer head.
-      const { headSha } = await this.pulls.getPullRequest(ref);
-      if (headSha !== body.sha)
-        throw new GithubConflictError(
-          'Head branch was modified. Review and try the merge again.',
-        );
-    }
     try {
       const { mergeCommitSha } = await this.stackMerge.mergeGroup({
         ...ref,
         method: body.merge_method,
         title: body.commit_title || undefined,
         message: body.commit_message,
+        expectedHeadSha: body.sha,
         compat: true,
       });
       return {

@@ -1,8 +1,9 @@
 import { type Database, schema } from '@ghost/db';
-import { Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { asc, eq } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
+import { errorMessage } from '../../lib/error-message.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { listCommits } from '../../lib/git/commits/list-commits.js';
 import { fileBody } from '../../lib/git/protocol/git-request-body.js';
@@ -12,6 +13,7 @@ import {
   MAX_CLOSING_COMMITS,
 } from '../../lib/issues/close-issue.js';
 import { advanceStack } from '../../lib/pull-requests/advance-stack.js';
+import { StackChangedError } from '../../lib/pull-requests/stacks.errors.js';
 import {
   NothingToMergeError,
   PullRequestDraftError,
@@ -50,6 +52,8 @@ import { StacksService } from './stacks.service.js';
 /** Merges a pull request together with every unmerged stack entry below it, bottom up, moving the base branch once. A request in no stack is a group of one, so this is every merge Ghost makes. */
 @Injectable()
 export class StackMergeService {
+  private readonly logger = new Logger(StackMergeService.name);
+
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly pullRequests: PullRequestsService,
@@ -108,6 +112,8 @@ export class StackMergeService {
       members.push({
         pullRequestId: entry.pullRequestId,
         number: entry.number,
+        /** Set for every member but the target, so an error about it says which request it is. */
+        named,
         headSha: entry.headSha,
         belowHeadSha: members.length > 0 ? entries[index - 1]!.headSha : null,
         pullRequest:
@@ -160,7 +166,7 @@ export class StackMergeService {
       verdict: RulesetVerdict;
     }[] = [];
     for (const member of members) {
-      const named = member === target ? undefined : member.number;
+      const { named } = member;
       // An upper entry lands as if it had been retargeted to the stack base, onto the merge of the entry below, so it is built and judged there.
       const git = await this.pullRequests.openLive(
         { ...member.pullRequest, baseRef },
@@ -188,6 +194,7 @@ export class StackMergeService {
         requesterId: p.requesterId,
         method,
         mergeCommitSha,
+        belowHeadSha: member.belowHeadSha ?? undefined,
       });
       merges.push({ member, git, mergeCommitSha, verdict });
     }
@@ -236,11 +243,11 @@ export class StackMergeService {
               refusal:
                 p.compat && methodRefused
                   ? new MergeMethodNotAllowedError(methodRefused.message)
-                  : member === target
+                  : member.named === undefined
                     ? undefined
                     : new RulesetViolationError(
                         verdict.violations,
-                        member.number,
+                        member.named,
                       ),
             },
             write,
@@ -258,7 +265,7 @@ export class StackMergeService {
             // The stack before any request row, in StacksService's order.
             if (stackId) await this.stacks.lock(tx, stackId);
             for (const { member } of merges) {
-              const named = member === target ? undefined : member.number;
+              const { named } = member;
               const [locked] = await tx
                 .select({
                   state: schema.pullRequest.state,
@@ -277,6 +284,48 @@ export class StackMergeService {
                 )) !== member.headSha
               )
                 throw new PullRequestHeadMovedError(named);
+            }
+            // Read under the locks: the stack lock holds its entries still, and the target's row lock waits out a stack being created around a lone request.
+            const [joined] = await tx
+              .select({ stackId: schema.pullRequestStackEntry.stackId })
+              .from(schema.pullRequestStackEntry)
+              .where(
+                eq(
+                  schema.pullRequestStackEntry.pullRequestId,
+                  target.pullRequestId,
+                ),
+              );
+            if ((joined?.stackId ?? null) !== stackId)
+              throw new StackChangedError();
+            if (stackId) {
+              const entries = await tx
+                .select({
+                  id: schema.pullRequestStackEntry.pullRequestId,
+                  state: schema.pullRequest.state,
+                })
+                .from(schema.pullRequestStackEntry)
+                .innerJoin(
+                  schema.pullRequest,
+                  eq(
+                    schema.pullRequest.id,
+                    schema.pullRequestStackEntry.pullRequestId,
+                  ),
+                )
+                .where(eq(schema.pullRequestStackEntry.stackId, stackId))
+                .orderBy(asc(schema.pullRequestStackEntry.position));
+              const unmerged = entries
+                .slice(
+                  0,
+                  entries.findIndex(({ id }) => id === target.pullRequestId) +
+                    1,
+                )
+                .filter(({ state }) => state !== 'merged')
+                .map(({ id }) => id);
+              if (
+                unmerged.join() !==
+                members.map(({ pullRequestId }) => pullRequestId).join()
+              )
+                throw new StackChangedError();
             }
             await this.quota.assertRoom(
               storageAccountOf(base),
@@ -346,12 +395,19 @@ export class StackMergeService {
     );
     const { seq, retargeted } = await land();
 
-    // Only a merge into the default branch closes anything, the same rule GitHub follows.
-    const isDefaultBranch =
-      (await resolveDefaultRef({ gitDir: first.git.baseDirectory })) ===
-      `refs/heads/${baseRef}`;
+    // The base moved, so every other request into it needs a new test merge, and a request from the base branch just gained its commits; the merged ones only need their heads pinned to what merged.
+    for (const { member } of merges)
+      this.pullRefs.syncInBackground(member.pullRequestId);
+    if (retargeted) this.pullRefs.syncInBackground(retargeted);
+    // The merge has landed: one request's references failing must not skip the others' or the push's bookkeeping.
     for (const { member, git, mergeCommitSha } of merges) {
-      if (isDefaultBranch) {
+      try {
+        // Only a merge into the default branch closes anything, the same rule GitHub follows.
+        if (
+          (await resolveDefaultRef({ gitDir: git.baseDirectory })) !==
+          `refs/heads/${baseRef}`
+        )
+          continue;
         const { commits } = await listCommits({
           gitDir: git.baseDirectory,
           env: git.env,
@@ -377,11 +433,12 @@ export class StackMergeService {
             sourceIssueId: member.pullRequest.issueId,
           });
         });
+      } catch (error) {
+        this.logger.warn(
+          `References of merged pull request ${member.pullRequestId} were not recorded: ${errorMessage(error)}`,
+        );
       }
-      // The base moved, so every other request into it needs a new test merge, and a request from the base branch just gained its commits; this one only needs its head pinned to what merged.
-      this.pullRefs.syncInBackground(member.pullRequestId);
     }
-    if (retargeted) this.pullRefs.syncInBackground(retargeted);
     await this.pullRequests.afterPush({
       repositoryId: base.id,
       transitions: verdict.transitions,

@@ -4,7 +4,7 @@ import { and, asc, eq, ne } from 'drizzle-orm';
 import { publishEvent } from '../events/events.js';
 import type { Executor } from '../db/executor.js';
 
-/** When the merged request is its stack's lowest unmerged entry and its base is the stack's base, retargets the next unmerged entry to the stack base and records base_ref_changed (actor null = Ghost). Returns the retargeted pull request id. Call it in the merging transaction before the merged request's row is written: it locks the stack row, and StacksService locks the stack before any pull request row. */
+/** When the merged request is its stack's lowest unmerged entry and its base is the stack's base, retargets the next unmerged entry to the stack base and records base_ref_changed (actor null = Ghost). Returns the retargeted pull request id. It locks the stack row, and a stack is always locked before any of its requests' rows, so call it before the transaction locks or writes a request row, unless it already holds the stack lock; entries the transaction already marked merged read as merged. */
 export async function advanceStack(
   tx: Executor,
   { pullRequestId }: { pullRequestId: string },

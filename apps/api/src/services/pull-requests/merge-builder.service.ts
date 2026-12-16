@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import { listCommits } from '../../lib/git/commits/list-commits.js';
+import { isAncestor } from '../../lib/git/diff/diff.js';
 import { lfsPointersIn } from '../../lib/git/lfs/lfs-pointer.js';
 import {
   commitTree,
@@ -178,12 +179,15 @@ export class MergeBuilderService {
       method,
       mergeCommitSha,
       rulesets,
+      belowHeadSha,
     }: {
       requesterId: string | null;
       /** Left out, the first method the rules allow is judged, so the answer does not hinge on one they forbid. */
       method?: MergeMethod;
       mergeCommitSha: string;
       rulesets?: Ruleset[];
+      /** An upper stack entry's: it is up to date once its head holds the head of the entry below, which the merge it lands on holds too. */
+      belowHeadSha?: string;
     },
   ) {
     const ref = `refs/heads/${git.pullRequest.baseRef}`;
@@ -218,6 +222,7 @@ export class MergeBuilderService {
               ),
               method: judged,
               mergeCommitSha,
+              belowHeadSha,
             })),
           },
         ],
@@ -304,7 +309,13 @@ export class MergeBuilderService {
       rulesets,
       method,
       mergeCommitSha,
-    }: { rulesets: Ruleset[]; method: MergeMethod; mergeCommitSha: string },
+      belowHeadSha,
+    }: {
+      rulesets: Ruleset[];
+      method: MergeMethod;
+      mergeCommitSha: string;
+      belowHeadSha?: string;
+    },
   ): Promise<Partial<RefFacts>> {
     const wants = (type: RuleType) =>
       rulesets.some(
@@ -319,7 +330,9 @@ export class MergeBuilderService {
         (
           await this.commitChecks.requiredChecks(git.base.id, [git.headSha])
         ).get(git.headSha) ?? [];
-      conditions.upToDate = git.mergeBase === git.baseSha;
+      conditions.upToDate = belowHeadSha
+        ? await isAncestor(git.baseDirectory, belowHeadSha, git.headSha)
+        : git.mergeBase === git.baseSha;
     }
     if (wants('required_signatures')) {
       const landed =

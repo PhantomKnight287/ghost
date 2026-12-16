@@ -51,3 +51,12 @@ export class MergeQueueUnavailableError extends DomainError {
     super('This repository has no merge queue');
   }
 }
+
+/** The group a merge was built from is no longer what the stack holds, or a lone request joined a stack meanwhile. */
+export class StackChangedError extends DomainError {
+  status: number = HttpStatus.CONFLICT;
+
+  constructor() {
+    super('The stack changed while the merge was being built; try again');
+  }
+}

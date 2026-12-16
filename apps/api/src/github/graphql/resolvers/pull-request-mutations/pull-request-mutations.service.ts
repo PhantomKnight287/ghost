@@ -198,14 +198,6 @@ export class PullRequestMutationsService {
       viewer,
       loaders,
       async (ref) => {
-        if (input.expectedHeadOid) {
-          // ponytail: checked before the merge, not under its lock; a push landing in between merges the newer head.
-          const { headSha } = await this.pulls.getPullRequest(ref);
-          if (headSha !== input.expectedHeadOid)
-            throw new UnprocessableError(
-              'Head branch was modified. Review and try the merge again.',
-            );
-        }
         await this.stackMerge.mergeGroup({
           ...ref,
           method: input.mergeMethod
@@ -215,6 +207,7 @@ export class PullRequestMutationsService {
             : undefined,
           title: input.commitHeadline || undefined,
           message: input.commitBody ?? undefined,
+          expectedHeadSha: input.expectedHeadOid ?? undefined,
           compat: true,
         });
       },
