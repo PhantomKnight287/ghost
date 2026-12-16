@@ -94,3 +94,14 @@ export class MergesBusyError extends DomainError {
     super('Too many merges are running; try again shortly');
   }
 }
+
+/** An upper stack entry whose head no longer holds the head of the entry below. */
+export class StackNotRebasedError extends DomainError {
+  status: number = HttpStatus.UNPROCESSABLE_ENTITY;
+
+  constructor(number: number, below: number) {
+    super(
+      `Pull request #${number} is not based on the head of #${below}; rebase the stack`,
+    );
+  }
+}

@@ -233,6 +233,23 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     );
   });
 
+  it('refuses with 400 an upper request not rebased onto the amended one below', async () => {
+    const repo = await stacked();
+    git('checkout', '-q', '-B', 'amended', 'main');
+    writeFileSync(path.join(work, 'a.txt'), 'amended a\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'amended a');
+    await remote('push', repo, 'amended:a');
+    const before = await mainTip(repo);
+
+    const { body } = await submit(repo, 2).expect(400);
+
+    expect(body.message).toBe(
+      'Pull request #2 is not based on the head of #1; rebase the stack',
+    );
+    expect(await mainTip(repo)).toBe(before);
+  });
+
   it('answers 409 while a merge of the request or its stack is pending', async () => {
     const repo = await stacked();
     const release = holdMerge();

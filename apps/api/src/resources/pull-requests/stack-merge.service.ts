@@ -6,6 +6,7 @@ import { DATABASE } from '../../database/database.module.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { listCommits } from '../../lib/git/commits/list-commits.js';
+import { isAncestor } from '../../lib/git/diff/diff.js';
 import { fileBody } from '../../lib/git/protocol/git-request-body.js';
 import { resolveDefaultRef } from '../../lib/git/tree/resolve-ref.js';
 import {
@@ -13,7 +14,10 @@ import {
   MAX_CLOSING_COMMITS,
 } from '../../lib/issues/close-issue.js';
 import { advanceStack } from '../../lib/pull-requests/advance-stack.js';
-import { StackChangedError } from '../../lib/pull-requests/stacks.errors.js';
+import {
+  StackChangedError,
+  StackNotRebasedError,
+} from '../../lib/pull-requests/stacks.errors.js';
 import {
   NothingToMergeError,
   PullRequestDraftError,
@@ -34,6 +38,7 @@ import {
 import { MergeStorageQuotaExceededError } from '../../lib/storage/storage.errors.js';
 import { withTempDir } from '../../lib/temp-dir.js';
 import { LfsService } from '../../services/git/lfs/lfs.service.js';
+import { RepositoryMaterializerService } from '../../services/git/materializer/repository-materializer.service.js';
 import { PullRefsService } from '../../services/git/pull-refs/pull-refs.service.js';
 import { PushTransactionService } from '../../services/git/wal/push-transaction.service.js';
 import { IssueReferencesService } from '../../services/issues/issue-references.service.js';
@@ -66,9 +71,10 @@ export class StackMergeService {
     private readonly pushTransaction: PushTransactionService,
     private readonly references: IssueReferencesService,
     private readonly pullRefs: PullRefsService,
+    private readonly materializer: RepositoryMaterializerService,
   ) {}
 
-  /** The request and every unmerged entry below it, bottom first, merging into `baseRef`; a request not in a stack is a group of one. `belowHeadSha` is the head of the entry directly below, merged or not, for every member but the first. Throws PullRequestNotOpenError / PullRequestDraftError naming the request at fault. */
+  /** The request and every unmerged entry below it, bottom first, merging into `baseRef`; a request not in a stack is a group of one. `belowHeadSha` is the head of the entry directly below, merged or not, when the member's head holds it: always for every member but the first, which otherwise reads from the merge base. Throws PullRequestNotOpenError / PullRequestDraftError / StackNotRebasedError naming the request at fault. */
   async group(p: PullRequestRef & { requesterId: string }) {
     const { pullRequest, base } = await this.pullRequests.load({
       ...p,
@@ -101,6 +107,8 @@ export class StackMergeService {
       },
     ];
 
+    // Every head of a stack is in its repository: a fork cannot join one.
+    const gitDir = stack ? await this.materializer.open(base) : null;
     const members = [];
     for (const [index, entry] of entries.entries()) {
       if (entry.merged) continue;
@@ -109,13 +117,20 @@ export class StackMergeService {
       if (entry.state !== 'open')
         throw new PullRequestNotOpenError(entry.state, named);
       if (entry.draft) throw new PullRequestDraftError(named);
+      const below = entries[index - 1];
+      const based =
+        below !== undefined &&
+        (await isAncestor(gitDir!, below.headSha, entry.headSha));
+      // An upper member lands on the merge of the one below, so building it from a head that one no longer has would undo what changed there.
+      if (members.length > 0 && !based)
+        throw new StackNotRebasedError(entry.number, below!.number);
       members.push({
         pullRequestId: entry.pullRequestId,
         number: entry.number,
         /** Set for every member but the target, so an error about it says which request it is. */
         named,
         headSha: entry.headSha,
-        belowHeadSha: members.length > 0 ? entries[index - 1]!.headSha : null,
+        belowHeadSha: based ? below.headSha : null,
         pullRequest:
           named === undefined
             ? pullRequest
@@ -165,7 +180,7 @@ export class StackMergeService {
       mergeCommitSha: string;
       verdict: RulesetVerdict;
     }[] = [];
-    for (const member of members) {
+    for (const [index, member] of members.entries()) {
       const { named } = member;
       // An upper entry lands as if it had been retargeted to the stack base, onto the merge of the entry below, so it is built and judged there.
       const git = await this.pullRequests.openLive(
@@ -194,7 +209,8 @@ export class StackMergeService {
         requesterId: p.requesterId,
         method,
         mergeCommitSha,
-        belowHeadSha: member.belowHeadSha ?? undefined,
+        // The group's bottom lands on the base tip itself, so it is judged up to date against that, whatever its range is read from.
+        belowHeadSha: index > 0 ? member.belowHeadSha! : undefined,
       });
       merges.push({ member, git, mergeCommitSha, verdict });
     }
@@ -360,7 +376,7 @@ export class StackMergeService {
                   mergeCommitSha,
                   headSha: git.headSha,
                   mergedAt: new Date(),
-                  // After a squash or rebase the merge's first parent is a copy of the request below, without its head, so an upper request is read from that head instead.
+                  // After a squash or rebase the merge's first parent is a copy of the request below, without its head, so a request above another is read from that head instead.
                   closedBaseSha: member.belowHeadSha,
                 })
                 .where(eq(schema.pullRequest.id, member.pullRequestId));

@@ -276,6 +276,57 @@ describe.skipIf(!hasBackends)('merging a stack', { timeout: 60_000 }, () => {
     ]);
   });
 
+  it('refuses an upper request not rebased onto the amended one below, leaving main where it was', async () => {
+    const repo = await stacked();
+    commitOn('amended', 'main', {
+      'one.txt': lines({ 0: 'one by amended a' }),
+    });
+    await remote('push', repo, 'amended:a');
+    const before = await mainTip(repo);
+
+    const { body } = await api()
+      .post(pulls(repo, '/2/merge'))
+      .set('cookie', owner.cookie)
+      .send({ method: 'merge' })
+      .expect(422);
+
+    expect(body.message).toBe(
+      'Pull request #2 is not based on the head of #1; rebase the stack',
+    );
+    expect(await states(repo)).toEqual(['open', 'open', 'open']);
+    expect(await mainTip(repo)).toBe(before);
+  });
+
+  describe.each(['squash', 'rebase'] as const)(
+    'after #1 merged alone by squash, by %s',
+    (method) => {
+      it('lands only what #2 and #3 add', async () => {
+        const repo = await stacked();
+        await mergeGroup(repo, 1, { method: 'squash' });
+        const before = await mainTip(repo);
+
+        const { mergeCommitSha } = await mergeGroup(repo, 3, { method });
+
+        expect(await mainTip(repo)).toBe(mergeCommitSha);
+        expect(git('rev-list', '--count', `${before}..${mergeCommitSha}`)).toBe(
+          '2',
+        );
+        expect(
+          git('show', '-s', '--format=%B', `${mergeCommitSha}~1`),
+        ).not.toContain('a: one.txt');
+        expect(git('show', `${mergeCommitSha}:one.txt`)).toBe(
+          lines({ 0: 'one by a', 9: 'ten by b' }).trim(),
+        );
+        const second = (await api().get(pulls(repo, '/2/files')).expect(200))
+          .body;
+        expect(second.from).toBe(git('rev-parse', 'a'));
+        expect(second.files.map((file: { path: string }) => file.path)).toEqual(
+          ['one.txt', 'two.txt'],
+        );
+      });
+    },
+  );
+
   it('refuses the whole group, naming the request, when a ruleset refuses one of them', async () => {
     const repo = await stacked();
     await api()

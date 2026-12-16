@@ -24,6 +24,7 @@ import {
   MergeQueueUnavailableError,
   MergeRequestNotFoundError,
   StackedLegacyMergeError,
+  StackNotRebasedError,
 } from '../../lib/pull-requests/stacks.errors.js';
 import type { MergeMethod } from './dto/pull-request-changes.dto.js';
 import {
@@ -109,7 +110,8 @@ export class MergeRequestsService implements OnApplicationBootstrap {
       .catch((error: unknown) => {
         if (
           error instanceof PullRequestNotOpenError ||
-          error instanceof PullRequestDraftError
+          error instanceof PullRequestDraftError ||
+          error instanceof StackNotRebasedError
         )
           throw new MergeNotReadyError(error);
         throw error;
@@ -320,7 +322,8 @@ export class MergeRequestsService implements OnApplicationBootstrap {
     executor: Executor,
     id: string,
     outcome:
-      { status: 'merged'; sha: string } | { status: 'failed'; message: string },
+      | { status: 'merged'; sha: string }
+      | { status: 'failed'; message: string },
   ) {
     return executor
       .update(schema.pullRequestMergeRequest)
