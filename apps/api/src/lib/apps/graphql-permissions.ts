@@ -46,6 +46,8 @@ export const GRAPHQL_TYPE_PERMISSIONS: Record<string, Needs> = {
   MarkFileAsViewedPayload: 'metadata',
   MarkPullRequestReadyForReviewPayload: 'metadata',
   MergePullRequestPayload: 'metadata',
+  MergeQueue: 'pull_requests',
+  MergeQueueEntry: 'pull_requests',
   Milestone: ['issues', 'pull_requests'],
   Organization: 'metadata',
   PageInfo: 'metadata',
