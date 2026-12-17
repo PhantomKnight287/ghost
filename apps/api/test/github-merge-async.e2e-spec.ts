@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   DATABASE,
   DATABASE_CONNECTION,
+  MERGE_LOCK_POOL,
 } from '../src/database/database.module.js';
 import { MergeRequestsService } from '../src/resources/pull-requests/merge-requests.service.js';
 import { StackMergeService } from '../src/resources/pull-requests/stack-merge.service.js';
@@ -312,6 +313,26 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     for (const { repo, uuid } of running)
       expect((await settled(repo, 2, uuid)).status).toBe('merged');
     await submit(extra, 2).expect(202);
+  });
+
+  it('answers 503 when the last owner connection is taken while the merge waits for it', async () => {
+    const repo = await stacked();
+    const locks = app.get<Pool>(MERGE_LOCK_POOL);
+    // What the pool answers once connectionTimeoutMillis passes with every connection checked out.
+    const spy = vi
+      .spyOn(locks, 'connect')
+      .mockRejectedValueOnce(
+        new Error('timeout exceeded when trying to connect') as never,
+      );
+    try {
+      const { body } = await submit(repo, 2).expect(503);
+      expect(body.message).toBe(
+        'Too many merges are running; try again shortly',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await pull(repo, 2)).state).toBe('open');
   });
 
   it('settles an orphan in the way instead of refusing the merge', async () => {

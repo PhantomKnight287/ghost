@@ -67,6 +67,8 @@ const UNIQUE_VIOLATION = '23505';
 const PENDING = 'The merge is in progress';
 const MERGED = 'Pull Request successfully merged';
 const INTERRUPTED = 'The merge was interrupted; try again.';
+// What pg-pool rejects connect with once connectionTimeoutMillis passes with every connection checked out.
+const POOL_TIMEOUT = 'timeout exceeded when trying to connect';
 
 /** Merges run in the background, each owned by the instance holding a session advisory lock on its id; a pending row whose lock is free has lost its owner and is settled from its request's state. */
 @Injectable()
@@ -340,7 +342,11 @@ export class MergeRequestsService implements OnApplicationBootstrap {
   private async claim(id: string) {
     if (this.locks.totalCount - this.locks.idleCount >= this.locks.options.max!)
       throw new MergesBusyError();
-    const client = await this.locks.connect();
+    const client = await this.locks.connect().catch((error: unknown) => {
+      // The last connection went to a merge that raced this one past the check above.
+      if (errorMessage(error) === POOL_TIMEOUT) throw new MergesBusyError();
+      throw error;
+    });
     try {
       // A fresh uuid is held by no one else, so this never waits.
       await client.query('select pg_advisory_lock(hashtextextended($1, 0))', [
