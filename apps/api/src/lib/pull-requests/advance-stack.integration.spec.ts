@@ -5,6 +5,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { advanceStack } from './advance-stack.js';
+import { closePullRequest } from './close-pull-request.js';
 
 const CONNECTION = process.env.TEST_DATABASE_URL;
 const MIGRATIONS = path.resolve(
@@ -280,6 +281,56 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
     await unstack;
 
     expect(await advanced).toBeNull();
+    expect(await baseOf(ids[1]!)).toBe('a');
+  });
+
+  it('closes a stacked request only once it holds the stack, before its issue row, as a merge of the stack does', async () => {
+    const { ids, stackId } = await stacked([
+      { head: 'a', base: 'main' },
+      { head: 'b', base: 'a' },
+    ]);
+    const [{ issueId }] = await db
+      .select({ issueId: schema.pullRequest.issueId })
+      .from(schema.pullRequest)
+      .where(eq(schema.pullRequest.id, ids[1]!));
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+    const merging = db.transaction(async (tx) => {
+      await tx
+        .select({ id: schema.pullRequestStack.id })
+        .from(schema.pullRequestStack)
+        .where(eq(schema.pullRequestStack.id, stackId))
+        .for('update');
+      locked();
+      await held;
+    });
+    await lockTaken;
+
+    const closing = db.transaction((tx) =>
+      closePullRequest(tx, { issueId: issueId!, actorId: null, closing: null }),
+    );
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const { rows } = await db.execute<{ waiting: number }>(
+        sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      if (rows[0]!.waiting > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    // The issue row is free while the close waits on the stack, so a merge holding the stack can still take it.
+    const [issue] = await db.transaction((tx) =>
+      tx
+        .select({ state: schema.issue.state })
+        .from(schema.issue)
+        .where(eq(schema.issue.id, issueId!))
+        .for('update', { noWait: true }),
+    );
+    expect(issue!.state).toBe('open');
+    release();
+    await merging;
+
+    expect(await closing).not.toBeNull();
     expect(await baseOf(ids[1]!)).toBe('a');
   });
 });

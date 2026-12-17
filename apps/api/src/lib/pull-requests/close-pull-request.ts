@@ -25,6 +25,21 @@ export async function closePullRequest(
   }: { issueId: string; actorId: string | null; closing: Closing | null },
 ) {
   const merged = closing?.state === 'merged' ? closing : null;
+  // Read unlocked, then the stack locked before the issue row, in the order a merge of the stack takes them.
+  const [membership] = await tx
+    .select({ stackId: schema.pullRequestStackEntry.stackId })
+    .from(schema.pullRequestStackEntry)
+    .innerJoin(
+      schema.pullRequest,
+      eq(schema.pullRequest.id, schema.pullRequestStackEntry.pullRequestId),
+    )
+    .where(eq(schema.pullRequest.issueId, issueId));
+  if (membership)
+    await tx
+      .select({ id: schema.pullRequestStack.id })
+      .from(schema.pullRequestStack)
+      .where(eq(schema.pullRequestStack.id, membership.stackId))
+      .for('update');
   const row = await closeIssue(tx, {
     issueId,
     actorId,
@@ -35,7 +50,7 @@ export async function closePullRequest(
     .select({ id: schema.pullRequest.id, state: schema.pullRequest.state })
     .from(schema.pullRequest)
     .where(eq(schema.pullRequest.issueId, issueId));
-  // Before this request's row is written, so the stack is locked ahead of any pull request row, in StacksService's order.
+  // Only once the close happened, and before this request's row is written: advanceStack reads it as the open entry being merged.
   const retargeted =
     merged && pull?.state === 'open'
       ? await advanceStack(tx, { pullRequestId: pull.id })
