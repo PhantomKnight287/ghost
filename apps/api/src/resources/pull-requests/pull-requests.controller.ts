@@ -320,7 +320,10 @@ export class PullRequestsController {
   }
 
   @Post(':number/merge')
-  @ApiOperation({ summary: 'Merge a pull request into its base branch' })
+  @ApiOperation({
+    summary:
+      'Merge a pull request into its base branch, together with the unmerged requests below it when it is stacked',
+  })
   @ApiOkResponse({ type: MergePullRequestResponseDTO })
   @ApiNotFoundResponse({ type: ErrorResponseDTO })
   @ApiConflictResponse({ type: ErrorResponseDTO })

@@ -1765,7 +1765,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Merge a pull request into its base branch */
+        /** Merge a pull request into its base branch, together with the unmerged requests below it when it is stacked */
         post: operations["PullRequestsController_mergePullRequest"];
         delete?: never;
         options?: never;
@@ -4213,6 +4213,109 @@ export interface paths {
         /** Merge a pull request */
         put: operations["PullsController_merge"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/repos/{owner}/{repo}/pulls/{number}/merge-async": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Merge a pull request and every stack entry below it in the background */
+        put: operations["MergeAsyncController_submit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/repos/{owner}/{repo}/pulls/{number}/merge-async/{uuid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where a background merge stands */
+        get: operations["MergeAsyncController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/repos/{owner}/{repo}/stacks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A repository's pull request stacks */
+        get: operations["StacksController_list"];
+        put?: never;
+        /** Stack pull requests, bottom first */
+        post: operations["StacksController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/repos/{owner}/{repo}/stacks/{stack_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A pull request stack */
+        get: operations["StacksController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/repos/{owner}/{repo}/stacks/{stack_number}/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add pull requests to the top of a stack */
+        post: operations["StacksController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/repos/{owner}/{repo}/stacks/{stack_number}/unstack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove every pull request that is not merged or being merged */
+        post: operations["StacksController_unstack"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6846,6 +6949,11 @@ export interface components {
             title?: string;
             /** @description Markdown. `null` clears the description. */
             body?: string | null;
+            /**
+             * @description Branch to merge into, in this repository. Refused for a request in a stack, which moves only with its stack.
+             * @example main
+             */
+            base?: string;
         };
         /**
          * @description Submits your pending review, if you have one, together with any comments given here.
@@ -7162,7 +7270,7 @@ export interface components {
             updatedAt: string;
         };
         /** @enum {string} */
-        IssueEventType: "opened" | "closed" | "reopened" | "renamed" | "edited" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "merged" | "ready_for_review" | "converted_to_draft" | "committed" | "head_force_pushed" | "head_ref_deleted" | "review_requested" | "review_request_removed" | "rules_bypassed";
+        IssueEventType: "opened" | "closed" | "reopened" | "renamed" | "edited" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "merged" | "ready_for_review" | "converted_to_draft" | "committed" | "head_force_pushed" | "head_ref_deleted" | "review_requested" | "review_request_removed" | "rules_bypassed" | "added_to_stack" | "removed_from_stack" | "base_ref_changed";
         IssueEventDetailsDTO: {
             violations: components["schemas"]["RuleViolationDTO"][];
         };
@@ -8764,6 +8872,22 @@ export interface components {
             commits: components["schemas"]["GithubLinkDTO"];
             statuses: components["schemas"]["GithubLinkDTO"];
         };
+        GithubPullStackBaseDTO: {
+            /** @example main */
+            ref: string;
+            /** @description The tip of the stack's base branch now; null once the branch is gone. */
+            sha: string | null;
+        };
+        GithubPullStackDTO: {
+            id: number;
+            /** @description The stack's number in its repository. */
+            number: number;
+            /** @description How many pull requests the stack holds. */
+            size: number;
+            /** @description This pull request's place in the stack, 1 at the bottom. */
+            position: number;
+            base: components["schemas"]["GithubPullStackBaseDTO"];
+        };
         GithubPullDTO: {
             url: string;
             id: number;
@@ -8817,6 +8941,8 @@ export interface components {
             /** @description Always null: Ghost has no auto-merge. */
             auto_merge: Record<string, never> | null;
             draft: boolean;
+            /** @description The stack the pull request is in; null outside one. */
+            stack: components["schemas"]["GithubPullStackDTO"] | null;
             /** @description Only on a single pull request: `GET`, `PATCH`, create and reviewer changes, not the list. */
             merged?: boolean;
             /** @description Only on a single pull request: `GET`, `PATCH`, create and reviewer changes, not the list. Null while Ghost has not worked it out. */
@@ -8862,7 +8988,7 @@ export interface components {
             body?: string;
             /** @enum {string} */
             state?: "open" | "closed";
-            /** @description Only the current base: Ghost cannot retarget a request. */
+            /** @description Branch to merge into, in this repository. Refused with 422 for a request in a stack, which moves only with its stack. */
             base?: string;
             /** @description Accepted and ignored. */
             maintainer_can_modify?: boolean;
@@ -8894,6 +9020,112 @@ export interface components {
             merged: boolean;
             /** @example Pull Request successfully merged */
             message: string;
+        };
+        GithubMergeAsyncDTO: {
+            commit_title?: string;
+            commit_message?: string;
+            /** @description The head the merge must still be at. */
+            sha?: string;
+            /**
+             * @default merge
+             * @enum {string}
+             */
+            merge_method?: "merge" | "squash" | "rebase";
+            /**
+             * @description Ghost has no merge queue, so `merge_queue` is refused.
+             * @default default
+             * @enum {string}
+             */
+            merge_action?: "default" | "direct_merge" | "merge_queue";
+            /** @default false */
+            bypass_rules?: boolean;
+        };
+        GithubMergeAsyncDetailsDTO: {
+            message: string;
+            /** Format: uuid */
+            uuid?: string;
+            /** @enum {string} */
+            merge_method?: "merge" | "squash" | "rebase";
+            /** @enum {string} */
+            merge_action?: "default" | "direct_merge" | "merge_queue";
+            expected_head_sha?: string;
+            bypass_rules?: boolean;
+            /** @description The merge commit, once merged. */
+            sha?: string;
+        };
+        GithubMergeAsyncResultDTO: {
+            /** @enum {string} */
+            status: "pending" | "merged" | "failed";
+            details: components["schemas"]["GithubMergeAsyncDetailsDTO"];
+        };
+        GithubStackBaseDTO: {
+            ref: string;
+        };
+        GithubStackHeadDTO: {
+            ref: string;
+            sha: string;
+        };
+        GithubStackMinimalEntryDTO: {
+            number: number;
+            /** @enum {string} */
+            state: "open" | "closed";
+            draft: boolean;
+            merged_at: string | null;
+            head: components["schemas"]["GithubStackHeadDTO"];
+        };
+        GithubStackMinimalDTO: {
+            id: number;
+            number: number;
+            node_id: string;
+            url: string;
+            base: components["schemas"]["GithubStackBaseDTO"];
+            /** @description False once every pull request in it is merged. */
+            open: boolean;
+            created_at: string;
+            /** @description Bottom of the stack first. */
+            pull_requests: components["schemas"]["GithubStackMinimalEntryDTO"][];
+        };
+        GithubStackPullsDTO: {
+            /** @description Pull request numbers, bottom of the stack first. */
+            pull_requests: number[];
+        };
+        GithubStackRepoDTO: {
+            id: number | null;
+            url: string;
+            name: string;
+        };
+        GithubStackBranchDTO: {
+            ref: string;
+            /** @description Null once the branch is gone. */
+            sha: string | null;
+            repo: components["schemas"]["GithubStackRepoDTO"];
+        };
+        GithubStackEntryDTO: {
+            id: number;
+            number: number;
+            url: string;
+            node_id: string;
+            html_url: string;
+            title: string;
+            /** @enum {string} */
+            state: "open" | "closed";
+            merged_at: string | null;
+            draft: boolean;
+            user: components["schemas"]["GithubSimpleUserDTO"] | null;
+            head: components["schemas"]["GithubStackBranchDTO"];
+            base: components["schemas"]["GithubStackBranchDTO"];
+        };
+        GithubStackDTO: {
+            id: number;
+            number: number;
+            node_id: string;
+            url: string;
+            base: components["schemas"]["GithubStackBaseDTO"];
+            /** @description False once every pull request in it is merged. */
+            open: boolean;
+            created_at: string;
+            /** @description Bottom of the stack first. */
+            pull_requests: components["schemas"]["GithubStackEntryDTO"][];
         };
         GithubReleaseAssetDTO: {
             url: string;
@@ -20576,6 +20808,264 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GithubMergeResultDTO"];
                 };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
+    MergeAsyncController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GithubMergeAsyncDTO"];
+            };
+        };
+        responses: {
+            /** @description Already merged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubMergeAsyncResultDTO"];
+                };
+            };
+            /** @description Accepted; poll the uuid. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubMergeAsyncResultDTO"];
+                };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
+    MergeAsyncController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+                number: number;
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubMergeAsyncResultDTO"];
+                };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
+    StacksController_list: {
+        parameters: {
+            query?: {
+                page?: string;
+                per_page?: string;
+                /** @description Only the stack holding this pull request. */
+                pull_request?: number;
+            };
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubStackMinimalDTO"][];
+                };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
+    StacksController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GithubStackPullsDTO"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubStackDTO"];
+                };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
+    StacksController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+                stack_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubStackDTO"];
+                };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
+    StacksController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+                stack_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GithubStackPullsDTO"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubStackDTO"];
+                };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
+    StacksController_unstack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+                stack_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entries remain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubStackDTO"];
+                };
+            };
+            /** @description None remain; the stack is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
             default: {

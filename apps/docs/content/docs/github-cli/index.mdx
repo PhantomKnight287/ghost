@@ -157,6 +157,7 @@ Install the extension with `gh extension install github/gh-stack`, and set `GH_H
 - Ghost has no merge queue and no auto-merge. `merge_action: merge_queue` is refused with 422, and `gh stack merge` merges directly.
 - A stacked pull request's base cannot be changed with `PATCH /pulls/:number` or `gh pr edit --base`: the Stacks API owns it. After a merge, Ghost retargets the next request to the stack's base itself.
 - `PUT /pulls/:number/merge` and GraphQL `mergePullRequest` refuse a stacked request with 405. Use `merge-async`, or merge from the web app.
+- The web app's Merge button on a stacked request merges every unmerged request below it too, as `gh stack merge` does.
 - A stack's merge is all or nothing: one request that is a draft, closed, conflicting or refused by a ruleset fails the whole group.
 - A stack has at least two requests, all in one repository. Stacks across forks are not supported, as on GitHub.
 - There is no server-side "Rebase stack". Run `gh stack rebase` and push.

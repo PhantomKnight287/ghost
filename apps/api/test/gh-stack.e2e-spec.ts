@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GH_E2E_HOST, realDataHome, runGh, tlsFiles } from './gh.js';
 import { apiKey, hasBackends, signUp, startApp } from './harness.js';
 
-/** The `gh stack` extension is installed with `gh extension install github/gh-stack`; without it the suite is skipped. */
+/** The `gh stack` extension is installed with `gh extension install github/gh-stack`; without it the suite is skipped, unless GH_STACK_REQUIRED is set, as in CI. */
 const hasGhStack = (() => {
   try {
     return execFileSync('gh', ['extension', 'list'], {
@@ -30,6 +30,11 @@ type Stack = {
   pull_requests: Array<{ number: number; state: string }>;
 };
 
+if (process.env.GH_STACK_REQUIRED && !hasGhStack)
+  throw new Error(
+    'GH_STACK_REQUIRED is set but the gh stack extension is not installed',
+  );
+
 describe.skipIf(!hasBackends || !GH_E2E_HOST || !hasGhStack)('gh stack', () => {
   let app: INestApplication;
   let configDir: string;
@@ -38,7 +43,8 @@ describe.skipIf(!hasBackends || !GH_E2E_HOST || !hasGhStack)('gh stack', () => {
   const username = `ghstack${Date.now()}`;
   const repo = `${username}/tools`;
 
-  const gh = (args: string[]) => runGh(args, {
+  const gh = (args: string[]) =>
+    runGh(args, {
       configDir,
       token,
       cwd: work,
