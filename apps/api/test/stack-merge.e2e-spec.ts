@@ -12,7 +12,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DATABASE } from '../src/database/database.module.js';
 import { StackMergeService } from '../src/resources/pull-requests/stack-merge.service.js';
 import { PullRequestsModule } from '../src/resources/pull-requests/pull-requests.module.js';
+import { PullRequestsService } from '../src/resources/pull-requests/pull-requests.service.js';
 import { StacksService } from '../src/resources/pull-requests/stacks.service.js';
+import { IssueReferencesService } from '../src/services/issues/issue-references.service.js';
+import { PullRefsService } from '../src/services/git/pull-refs/pull-refs.service.js';
 import { MergeBuilderService } from '../src/services/pull-requests/merge-builder.service.js';
 import { WalStoreService } from '../src/services/git/wal/wal-store.service.js';
 import { hasBackends, signUp, startApp } from './harness.js';
@@ -557,5 +560,28 @@ describe.skipIf(!hasBackends)('merging a stack', { timeout: 60_000 }, () => {
     await expect(mergeGroup(repo, 3)).rejects.toThrow(
       'The base branch already contains every commit from the head branch of pull request #2',
     );
+  });
+
+  it('keeps the merge, and still syncs refs and finishes the push, when recording references fails', async () => {
+    const repo = await repository();
+    await open(repo, 'a', 'main');
+    const references = vi
+      .spyOn(app.get(IssueReferencesService), 'recordCommits')
+      .mockRejectedValueOnce(new Error('references unavailable'));
+    const synced = vi.spyOn(app.get(PullRefsService), 'syncInBackground');
+    const pushed = vi.spyOn(app.get(PullRequestsService), 'afterPush');
+    try {
+      const { mergeCommitSha } = await mergeGroup(repo, 1);
+
+      expect(references).toHaveBeenCalledOnce();
+      expect(await mainTip(repo)).toBe(mergeCommitSha);
+      expect((await pull(repo, 1)).state).toBe('merged');
+      expect(synced).toHaveBeenCalledWith((await pull(repo, 1)).id);
+      expect(pushed).toHaveBeenCalledOnce();
+    } finally {
+      references.mockRestore();
+      synced.mockRestore();
+      pushed.mockRestore();
+    }
   });
 });

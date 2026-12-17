@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { type Database, schema } from '@ghost/db';
 import { and, eq, sql } from 'drizzle-orm';
@@ -174,6 +174,28 @@ describe.skipIf(!hasBackends)('Pull request base changes', () => {
     expect(body.message).toBe(
       'These branches already have an open pull request: #4',
     );
+  });
+
+  it('refuses a base another open request took between the check and the change', async () => {
+    const service = app.get(PullRequestsService);
+    // The check inside the transaction passing stands in for #4 being opened right after it.
+    const spy = vi
+      .spyOn(
+        service as unknown as { refuseDuplicate: () => Promise<void> },
+        'refuseDuplicate',
+      )
+      .mockResolvedValueOnce(undefined);
+    try {
+      const { body } = await send('patch', `${repo}/pulls/3`, {
+        base: 'main',
+      }).expect(422);
+      expect(body.message).toBe(
+        'These branches already have an open pull request: #4',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await get(`${repo}/pulls/3`).expect(200)).body.base.ref).toBe('b');
   });
 
   it('refuses to change the base of a closed request', async () => {
