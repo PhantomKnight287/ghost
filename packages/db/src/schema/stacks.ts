@@ -90,8 +90,9 @@ export const pullRequestMergeRequest = pgTable(
     mergeAction: text().notNull(),
     expectedHeadSha: text().notNull(),
     bypassRules: boolean().notNull().default(false),
-    // the merge commit once merged, or the reason once failed
+    // the merge commit, once merged
     sha: text(),
+    // why it failed, once failed
     message: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

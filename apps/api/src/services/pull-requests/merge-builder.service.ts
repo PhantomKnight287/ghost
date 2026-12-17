@@ -52,19 +52,17 @@ export class MergeBuilderService {
     private readonly rules: PullRequestRulesService,
   ) {}
 
-  /** Builds the merge commit of `git`'s head onto `onto` (default git.baseSha). `mergeBase` overrides the computed one: the head of the entry directly below, for an upper stack entry. */
+  /** Builds the merge commit of `git`'s head onto `git.baseSha`. `mergeBase` overrides the computed one: the head of the entry directly below, for an upper stack entry. */
   async build(
     git: LiveComparison,
     {
       method,
-      onto = git.baseSha,
       mergeBase,
       title,
       message,
       committer,
     }: {
       method: MergeMethod;
-      onto?: string;
       mergeBase?: string;
       title?: string;
       message?: string;
@@ -75,7 +73,7 @@ export class MergeBuilderService {
       const rebased = await rebaseCommits({
         gitDir: git.baseDirectory,
         alternates: git.alternates,
-        onto,
+        onto: git.baseSha,
         from: mergeBase ?? git.mergeBase!,
         to: git.headSha,
         committer,
@@ -88,7 +86,7 @@ export class MergeBuilderService {
     const { tree, clean, conflicts } = await mergeTree({
       gitDir: git.baseDirectory,
       alternates: git.alternates,
-      base: onto,
+      base: git.baseSha,
       head: git.headSha,
       mergeBase,
     });
@@ -106,7 +104,7 @@ export class MergeBuilderService {
         gitDir: git.baseDirectory,
         alternates: git.alternates,
         tree,
-        parents: [onto],
+        parents: [git.baseSha],
         message: `${title ?? fallback.title}\n${body && `\n${body}\n`}`,
         author: { name: author.name, email: author.email },
         committer,
@@ -132,7 +130,7 @@ export class MergeBuilderService {
       gitDir: git.baseDirectory,
       alternates: git.alternates,
       tree,
-      parents: [onto, git.headSha],
+      parents: [git.baseSha, git.headSha],
       message: `${title ?? `Merge pull request #${pullRequest.number} from ${headLabel}`}\n`,
       author: committer,
       sign: this.signing.signer,
