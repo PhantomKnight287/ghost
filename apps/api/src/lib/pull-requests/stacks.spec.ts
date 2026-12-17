@@ -85,9 +85,7 @@ describe('assertChain', () => {
   });
 
   it('rejects a first link not based on the top of the stack below', () => {
-    expect(
-      failure([link(5, { baseRef: 'main' })], { headRef: 'top' }),
-    ).toBe(
+    expect(failure([link(5, { baseRef: 'main' })], { headRef: 'top' })).toBe(
       'Pull request #5 must be based on top, the head of the top of the stack',
     );
   });

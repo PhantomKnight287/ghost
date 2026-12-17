@@ -112,7 +112,8 @@ export class GithubUpdatePullDTO {
   state?: 'open' | 'closed';
 
   @ApiPropertyOptional({
-    description: 'Branch to merge into, in this repository. Refused with 422 for a request in a stack, which moves only with its stack.',
+    description:
+      'Branch to merge into, in this repository. Refused with 422 for a request in a stack, which moves only with its stack.',
   })
   @IsOptional()
   @IsString()
@@ -211,7 +212,8 @@ export class GithubPullStackBaseDTO {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: "The tip of the stack's base branch now; null once the branch is gone.",
+    description:
+      "The tip of the stack's base branch now; null once the branch is gone.",
   })
   sha: string | null;
 }
@@ -226,7 +228,9 @@ export class GithubPullStackDTO {
   @ApiProperty({ description: 'How many pull requests the stack holds.' })
   size: number;
 
-  @ApiProperty({ description: "This pull request's place in the stack, 1 at the bottom." })
+  @ApiProperty({
+    description: "This pull request's place in the stack, 1 at the bottom.",
+  })
   position: number;
 
   @ApiProperty({ type: GithubPullStackBaseDTO })

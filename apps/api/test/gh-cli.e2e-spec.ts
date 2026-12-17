@@ -828,7 +828,15 @@ describe.skipIf(!hasBackends || !GH_E2E_HOST)('gh CLI', () => {
       )[0].number.toString();
       const baseOf = async () =>
         JSON.parse(
-          await ok(['pr', 'view', chore, '-R', repo(), '--json', 'baseRefName']),
+          await ok([
+            'pr',
+            'view',
+            chore,
+            '-R',
+            repo(),
+            '--json',
+            'baseRefName',
+          ]),
         );
       await ok(['pr', 'edit', chore, '-R', repo(), '--base', 'feature']);
       expect(await baseOf()).toEqual({ baseRefName: 'feature' });

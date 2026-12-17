@@ -5,6 +5,7 @@
 **Goal:** `gh stack` (github/gh-stack) works end to end against Ghost. That needs stacks, the Stacks REST API, `stack` on pull requests, base changes, `merge-async`, and the four GraphQL fields `gh stack` reads.
 
 **Architecture:**
+
 - Stacks are rows of their own (`pull_request_stack` and `pull_request_stack_entry`), with the domain rules in a `StacksService`.
 - A stack merge builds each request's merge commit onto the previous one in the base cache. It then moves the base branch with one `commitPush` and records every request in one transaction.
 - `merge-async` stores a row and runs that merge in the background, under a Postgres advisory lock. A `pending` row whose lock is free is settled from the requests' state.
@@ -47,6 +48,7 @@
 ### Task 1: Schema and migration
 
 **Files:**
+
 - Create: `packages/db/src/schema/stacks.ts`
 - Modify:
   - `packages/db/src/schema/index.ts` (export it)
@@ -55,6 +57,7 @@
 - Generate: `packages/db/drizzle/0093_pull_request_stacks.sql`
 
 **Interfaces (produces):**
+
 - `pullRequestStack`:
   - `id`: text pk, `$defaultFn(() => \`prs_${createId()}\`)`
   - `numericId`: bigint identity, unique, the same pattern as `pullRequestReview.numericId`
@@ -93,37 +96,62 @@
 ### Task 2: Stack chain rules (pure)
 
 **Files:**
+
 - Create:
   - `apps/api/src/lib/pull-requests/stacks.ts`
   - `apps/api/src/lib/pull-requests/stacks.errors.ts`
   - `apps/api/src/lib/pull-requests/stacks.spec.ts`
 
 **Interfaces (produces):**
+
 ```ts
-export type ChainLink = { number: number; state: 'open' | 'closed' | 'merged'; baseRef: string; headRef: string; sameRepository: boolean; stacked: boolean };
+export type ChainLink = {
+  number: number;
+  state: "open" | "closed" | "merged";
+  baseRef: string;
+  headRef: string;
+  sameRepository: boolean;
+  stacked: boolean;
+};
 /** Throws InvalidStackError naming the first broken rule; `below` is the current top when extending. */
-export function assertChain(links: ChainLink[], below?: { headRef: string }): void;
-export class InvalidStackError extends DomainError { status = 422 }        // message is the GitHub-facing 422 text
-export class StackBusyError extends DomainError { status = 409 }           // "The stack is being modified by another request"
-export class StackLockedError extends DomainError { status = 422 }         // unstack with every entry merged or merging
-export class StackedBaseChangeError extends DomainError { status = 422 }   // "Cannot change the base of a pull request in a stack"
-export class StackedLegacyMergeError extends DomainError { status = 405 }  // "Stacked pull requests must be merged with PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge-async"
-export class MergeQueueUnavailableError extends DomainError { status = 422 } // "This repository has no merge queue"
+export function assertChain(
+  links: ChainLink[],
+  below?: { headRef: string },
+): void;
+export class InvalidStackError extends DomainError {
+  status = 422;
+} // message is the GitHub-facing 422 text
+export class StackBusyError extends DomainError {
+  status = 409;
+} // "The stack is being modified by another request"
+export class StackLockedError extends DomainError {
+  status = 422;
+} // unstack with every entry merged or merging
+export class StackedBaseChangeError extends DomainError {
+  status = 422;
+} // "Cannot change the base of a pull request in a stack"
+export class StackedLegacyMergeError extends DomainError {
+  status = 405;
+} // "Stacked pull requests must be merged with PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge-async"
+export class MergeQueueUnavailableError extends DomainError {
+  status = 422;
+} // "This repository has no merge queue"
 ```
 
 - [ ] **Step 1: Write the failing tests** in `stacks.spec.ts`. Each case calls `assertChain` and expects `InvalidStackError` with these messages:
 
-| Case | Message |
-| --- | --- |
-| 1 link and no `below` | `A stack needs at least two pull requests` |
-| Duplicate number | `Pull request #2 appears twice` |
-| `state !== 'open'` | `Pull request #2 is not open` |
-| `sameRepository: false` | `Pull request #2 comes from a fork; stacks must be in one repository` |
-| `stacked: true` | `Pull request #2 is already in a stack` |
-| `links[1].baseRef !== links[0].headRef` | `Pull request #3 must be based on a, the head of #2` |
-| `below` given and `links[0].baseRef !== below.headRef` | Same message, naming `below`'s head |
+| Case                                                   | Message                                                               |
+| ------------------------------------------------------ | --------------------------------------------------------------------- |
+| 1 link and no `below`                                  | `A stack needs at least two pull requests`                            |
+| Duplicate number                                       | `Pull request #2 appears twice`                                       |
+| `state !== 'open'`                                     | `Pull request #2 is not open`                                         |
+| `sameRepository: false`                                | `Pull request #2 comes from a fork; stacks must be in one repository` |
+| `stacked: true`                                        | `Pull request #2 is already in a stack`                               |
+| `links[1].baseRef !== links[0].headRef`                | `Pull request #3 must be based on a, the head of #2`                  |
+| `below` given and `links[0].baseRef !== below.headRef` | Same message, naming `below`'s head                                   |
 
-  Valid chains of 2 and 3 links don't throw. A single valid link with `below` doesn't throw.
+Valid chains of 2 and 3 links don't throw. A single valid link with `below` doesn't throw.
+
 - [ ] **Step 2: Run them.** Run `cd apps/api && bun run test src/lib/pull-requests/stacks.spec.ts`. Expected: FAIL (module missing).
 - [ ] **Step 3: Implement `assertChain` and the error classes.**
 - [ ] **Step 4: Run again.** Expected: PASS.
@@ -132,6 +160,7 @@ export class MergeQueueUnavailableError extends DomainError { status = 422 } // 
 ### Task 3: StacksService and the Stacks REST API
 
 **Files:**
+
 - Create:
   - `apps/api/src/resources/pull-requests/stacks.service.ts`
   - `apps/api/src/github/rest/pulls/stacks.controller.ts`
@@ -141,6 +170,7 @@ export class MergeQueueUnavailableError extends DomainError { status = 422 } // 
 - Modify: `pull-requests.module.ts`, `pulls.module.ts`, `github-rest.filter.ts` (add `InvalidStackError` and `StackLockedError` to `UNPROCESSABLE`, though their status is already 422, and keep `StackBusyError` at 409)
 
 **Interfaces (produces), `StacksService`:**
+
 ```ts
 create(p: { repositoryId: string; actorId: string; numbers: number[] }): Promise<StackRow>
 add(p: { repositoryId: string; actorId: string; stackNumber: number; numbers: number[] }): Promise<StackRow>
@@ -157,13 +187,13 @@ type StackRow = { id: string; numericId: number; number: number; baseRef: string
 
 **REST routes**, all under `repos/:owner/:repo/stacks`, with the `GithubRestFilter` and the viewer decorators the pulls controller uses:
 
-| Route | Answers |
-| --- | --- |
-| `GET` (`pull_request`, `per_page` ≤ 100 default 30, `page`, `Link` header) | 200 "Minimal" |
-| `POST` `{ pull_requests: number[] }` | 201 |
-| `GET :stack_number` | 200 |
-| `POST :stack_number/add` | 200 |
-| `POST :stack_number/unstack` | 200, or `@HttpCode(204)` with no body when dissolved (set with `@Res({ passthrough: true })`) |
+| Route                                                                      | Answers                                                                                       |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `GET` (`pull_request`, `per_page` ≤ 100 default 30, `page`, `Link` header) | 200 "Minimal"                                                                                 |
+| `POST` `{ pull_requests: number[] }`                                       | 201                                                                                           |
+| `GET :stack_number`                                                        | 200                                                                                           |
+| `POST :stack_number/add`                                                   | 200                                                                                           |
+| `POST :stack_number/unstack`                                               | 200, or `@HttpCode(204)` with no body when dissolved (set with `@Res({ passthrough: true })`) |
 
 Reads need `pull_requests: read`; writes need write access (`this.github.writable`). Shapes follow the spec's "Stack REST shapes" section, built in the GitHub translation service from `StackRow` where it's returned. Entry `id` is the pull request's numeric REST id, and `node_id` uses `encodeNodeId('PullRequest', …)` as pulls do. The stack's own `node_id` needs a new `PullRequestStack: 'PRS'` prefix in `lib/github/node-id.ts`.
 
@@ -193,6 +223,7 @@ Reads need `pull_requests: read`; writes need write access (`this.github.writabl
 ### Task 4: `stack` on the pull request resource, and base changes
 
 **Files:**
+
 - Modify:
   - `apps/api/src/github/rest/pulls/pulls.service.ts` (`detailed` and the list add `stack`, and `updatePull` drops the "cannot change the base" refusal)
   - `apps/api/src/github/rest/pulls/dto/pull.dto.ts` (`stack` property, and the `base` description)
@@ -201,6 +232,7 @@ Reads need `pull_requests: read`; writes need write access (`this.github.writabl
 - Create: `apps/api/test/pull-request-base.e2e-spec.ts`
 
 **Interfaces:**
+
 - Consumes `StacksService.stackOf`. Produces `PullRequestsService.changeBase(p: PullRequestRef & { requesterId: string; base: string }): Promise<void>`, which `updatePullRequest` calls when `base` differs.
 - `changeBase` refuses with:
   - `StackedBaseChangeError` when the request is in a stack
@@ -226,6 +258,7 @@ Reads need `pull_requests: read`; writes need write access (`this.github.writabl
 ### Task 5: Advance the stack whenever its bottom merges
 
 **Files:**
+
 - Create: `apps/api/src/lib/pull-requests/advance-stack.ts`
 - Modify:
   - `apps/api/src/lib/pull-requests/close-pull-request.ts`
@@ -233,9 +266,13 @@ Reads need `pull_requests: read`; writes need write access (`this.github.writabl
 - Test: `apps/api/test/pull-requests-merged-by-push.e2e-spec.ts` (add cases)
 
 **Interfaces (produces):**
+
 ```ts
 /** When the merged request is its stack's lowest unmerged entry and its base is the stack's base, retargets the next unmerged entry to the stack base and records base_ref_changed (actor null = Ghost). Returns the retargeted pull request id. */
-export async function advanceStack(tx: Executor, p: { pullRequestId: string }): Promise<string | null>
+export async function advanceStack(
+  tx: Executor,
+  p: { pullRequestId: string },
+): Promise<string | null>;
 ```
 `closePullRequest` returns `{ ...row, retargeted: string | null }` and calls `advanceStack` when `closing.state === 'merged'`. Callers pass `retargeted` to `pullRefs.syncInBackground` after their transaction commits.
 
@@ -256,12 +293,14 @@ export async function advanceStack(tx: Executor, p: { pullRequestId: string }): 
 `mergePullRequest` (`pull-requests.service.ts` ~798–1018) builds the merge, judges it, packs it, commits it and records it, using the private `commitMerge`, `rebase`, `judgeMerge` and `squashMessage`. The stack merge needs the same steps per request.
 
 **Files:**
+
 - Create: `apps/api/src/services/pull-requests/merge-builder.service.ts`
 - Modify:
   - `pull-requests.service.ts` (`mergePullRequest` uses it, and the moved privates are deleted)
   - the module wiring
 
 **Interfaces (produces), `MergeBuilderService`:**
+
 ```ts
 /** Builds the merge commit of `git`'s head onto `onto` (default git.baseSha). `mergeBase` overrides the computed one: the head of the entry directly below, for an upper stack entry. */
 build(git: LiveComparison, p: { method: MergeMethod; onto?: string; mergeBase?: string; title?: string; message?: string; committer: { name: string; email: string } }): Promise<string>
@@ -277,11 +316,13 @@ Export `LiveComparison` from where `openLive` lives, so the builder can type it.
 ### Task 7: Merge a stack group as one push
 
 **Files:**
+
 - Create:
   - `apps/api/src/resources/pull-requests/stack-merge.service.ts`
   - `apps/api/test/stack-merge.e2e-spec.ts`
 
 **Interfaces:**
+
 - Consumes `MergeBuilderService`, `StacksService.lock`, `advanceStack` and `PushTransactionService.commitPush`.
 - Produces:
 ```ts
@@ -292,6 +333,7 @@ mergeGroup(p: PullRequestRef & { requesterId: string; method: MergeMethod; title
 ```
 
 **Algorithm** (the spec's "background merge", spelled out where the signatures leave a choice):
+
 ```
 tip = stack base tip; group = group(...)
 for m in group.members (bottom first):
@@ -329,6 +371,7 @@ after commit: per member the same follow-up as mergePullRequest (references, clo
 ### Task 8: `merge-async`, settling orphaned merges, and the legacy refusal
 
 **Files:**
+
 - Create:
   - `apps/api/src/resources/pull-requests/merge-requests.service.ts`
   - `apps/api/src/github/rest/pulls/merge-async.controller.ts`
@@ -340,6 +383,7 @@ after commit: per member the same follow-up as mergePullRequest (references, clo
   - `resources/pull-requests/pull-requests.controller.ts` `@Post(':number/merge')`: a stacked request goes to `StackMergeService.mergeGroup` and waits
 
 **Interfaces (produces), `MergeRequestsService`:**
+
 ```ts
 submit(p: PullRequestRef & { requesterId: string; method?: MergeMethod; action: 'default'|'direct_merge'|'merge_queue'; sha?: string; title?: string; message?: string; bypassRules?: boolean }):
   Promise<{ accepted: boolean; result: MergeResult }>      // accepted=false → 200 (already merged)
@@ -353,6 +397,7 @@ type MergeResult =
 The `details` keys are GitHub's snake_case, because this is the value the route returns and gh-stack reads it as is.
 
 **`submit`:**
+
 - `action === 'merge_queue'` → `MergeQueueUnavailableError`.
 - Already merged → `{accepted:false, status merged, sha}`.
 - Then `group()`, which surfaces 400s through a `MergeNotReadyError` (status 400) wrapping the group's errors.
@@ -362,6 +407,7 @@ The `details` keys are GitHub's snake_case, because this is the value the route 
 - Start the run with `void this.run(id)`.
 
 **`run(id)`:**
+
 - Take a dedicated pool client (`this.pool.connect()`, or whatever the database module exposes) and call `select pg_try_advisory_lock(hashtextextended(id, 0))`. If that returns false, exit, because another instance owns the merge.
 - Call `mergeGroup`, then update the row to `merged`/`sha`, or to `failed` with the error's message.
 - `pg_advisory_unlock`, then release the client in `finally`.
@@ -369,6 +415,7 @@ The `details` keys are GitHub's snake_case, because this is the value the route 
 **`settleOrphans` and `read`** on a `pending` row: try the same advisory lock. If they get it, the owner is gone, so set `merged` (with the target's `mergeCommitSha`) if the target is merged, otherwise `failed` with `The merge was interrupted; try again.`, then unlock. If they can't get it, leave the row as it is.
 
 **Routes:**
+
 - `PUT repos/:owner/:repo/pulls/:number/merge-async`: 202 when `accepted`, otherwise 200. The body is `MergeResult`.
 - `GET repos/:owner/:repo/pulls/:number/merge-async/:uuid`: 200.
 - Both need write access.
@@ -395,6 +442,7 @@ The `details` keys are GitHub's snake_case, because this is the value the route 
 ### Task 9: The GraphQL fields `gh stack` reads
 
 **Files:**
+
 - Modify:
   - `github/graphql/types/pull-request.type.ts` and `resolvers/pull-request/pull-request.resolver.ts` (`mergeQueueEntry`)
   - `types/repository.type.ts` and `resolvers/repository/repository.resolver.ts` (`mergeQueue(branch:)` and `viewerDefaultMergeMethod`)
@@ -405,6 +453,7 @@ The `details` keys are GitHub's snake_case, because this is the value the route 
   - `test/github-graphql.e2e-spec.ts`
 
 **Interfaces:**
+
 - `mergeQueueEntry: MergeQueueEntry | null` and `mergeQueue(branch: String!): MergeQueue | null` always resolve `null`. Add `MergeQueue` and `MergeQueueEntry` object types with `id: ID!` only if schema conformance needs them; otherwise reuse a placeholder in `placeholders.type.ts`.
 - `viewerDefaultMergeMethod: PullRequestMergeMethod!` is the first allowed of `MERGE`, `SQUASH`, `REBASE`.
 - `Ref.rules(first, after): RepositoryRuleConnection`: rules of the active rulesets whose conditions match `qualifiedName`. Use the matcher the push path already uses to decide which rulesets apply to a ref.
@@ -425,6 +474,7 @@ The `details` keys are GitHub's snake_case, because this is the value the route 
 ### Task 10: `gh stack` end to end, the decision record, and the docs
 
 **Files:**
+
 - Create:
   - `apps/api/test/gh-stack.e2e-spec.ts`
   - `docs/0045-stacks-are-rows-and-merge-as-one-push.md`

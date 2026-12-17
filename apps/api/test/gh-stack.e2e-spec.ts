@@ -1,5 +1,5 @@
-import { execFile, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -11,18 +11,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GH_E2E_HOST, realDataHome, runGh, tlsFiles } from './gh.js';
 import { apiKey, hasBackends, signUp, startApp } from './harness.js';
 
-/** The `gh stack` extension is installed with `gh extension install github/gh-stack`; without it the suite is skipped, unless GH_STACK_REQUIRED is set, as in CI. */
-const hasGhStack = (() => {
-  try {
-    return execFileSync('gh', ['extension', 'list'], {
-      encoding: 'utf8',
-      env: { ...process.env, XDG_DATA_HOME: realDataHome },
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).includes('gh-stack');
-  } catch {
-    return false;
-  }
-})();
+/** The `gh stack` extension is installed with `gh extension install github/gh-stack`; without it the suite is skipped, unless GH_STACK_REQUIRED is set, as in CI. Read from disk, since `gh extension list` refuses to run without a login on a CI runner. */
+const hasGhStack = existsSync(
+  path.join(realDataHome, 'gh/extensions/gh-stack'),
+);
 
 type Stack = {
   number: number;

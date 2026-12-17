@@ -67,7 +67,8 @@ export class UpdatePullRequestRequestDTO {
   body?: string | null;
 
   @ApiPropertyOptional({
-    description: 'Branch to merge into, in this repository. Refused for a request in a stack, which moves only with its stack.',
+    description:
+      'Branch to merge into, in this repository. Refused for a request in a stack, which moves only with its stack.',
     example: 'main',
   })
   @IsString()

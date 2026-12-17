@@ -41,6 +41,7 @@ Success for this part means `gh stack submit`, `sync`, `link`, `view`, `checkout
 ## What `gh stack` calls (read from its source)
 
 REST:
+
 - `GET /repos/{o}/{r}/stacks?per_page&page`, and `?pull_request={n}`.
 - `POST /stacks`, `GET /stacks/{number}`, `POST /stacks/{number}/add`, `POST /stacks/{number}/unstack`.
 - `PATCH /repos/{o}/{r}/pulls/{n}` with `{ base }`.
@@ -49,6 +50,7 @@ REST:
 GraphQL: `createPullRequest`, `markPullRequestReadyForReview` and `disablePullRequestAutoMerge` (only called when `autoMergeRequest` is set, which it never is on Ghost).
 
 The fields it reads that Ghost lacks today:
+
 - `PullRequest.mergeQueueEntry`
 - `Repository.mergeQueue(branch:)`
 - `Repository.viewerDefaultMergeMethod`
@@ -78,6 +80,7 @@ The stack itself has only one fitting shape: rows of its own. A stack derived fr
 ### Stack rules (a `StacksService` under `resources/pull-requests`)
 
 **Create** (`POST /stacks`, `pull_requests` from bottom to top) is 422 unless all of these hold:
+
 - At least 2 requests, no duplicates.
 - Every number is an open pull request in this repository.
 - Each head is in the same repository.
@@ -87,6 +90,7 @@ The stack itself has only one fitting shape: rows of its own. A stack derived fr
 The bottom request's base becomes the stack's `base_ref`. Drafts are allowed. A 404 means the repository can't be read. The caller needs write access to the repository; a GitHub App needs `pull_requests: write`.
 
 **Add** (`POST /stacks/{n}/add`) is 422 unless:
+
 - The stack is open.
 - The first new request's base is the current top's head.
 - The same chain rules hold for the rest.
@@ -100,6 +104,7 @@ Every entry added or removed records `added_to_stack` or `removed_from_stack` on
 **Closing** a request in a stack leaves it in the stack, and the stack item shows `state: closed`. A merge across a closed request is refused. Reopening is allowed as usual.
 
 **Changing a base** (`PATCH /pulls/{n}` with `base`, and the same field in Ghost's own update) is refused with 422 when:
+
 - The request is in a stack.
 - The request isn't open.
 - The branch doesn't exist in the base repository.
@@ -115,6 +120,7 @@ On success it records `base_ref_changed` and fires `pull_request.edited`, which 
 ### Stack REST shapes
 
 These follow GitHub's schemas exactly:
+
 - **"Pull Request Stack"**: `id`, `number`, `node_id`, `url`, `base { ref }`, `open`, `created_at`, and `pull_requests[]`.
 - **Each entry**: `id`, `number`, `url`, `head` and `base` `{ ref, sha, repo { id, url, name } }`, `node_id`, `title`, `state`, `merged_at`, `draft`, `html_url` and `user`.
 - **"Minimal" on the list**: the same top level, with entries cut down to `number`, `state`, `draft`, `merged_at` and `head { ref, sha }`.
@@ -124,6 +130,7 @@ Lists page with `per_page` (at most 100) and `page`, plus `Link` headers like th
 ### Merging (`PUT /pulls/{n}/merge-async`)
 
 **Synchronous checks, before anything is stored:**
+
 - `merge_action: merge_queue` → 422.
 - The request already merged → 200 `{ status: "merged", details: { message, sha } }`.
 - The request isn't open, or a request in its group is a draft, closed or unmergeable → 400.
@@ -135,6 +142,7 @@ Otherwise a row is stored and the route answers 202 `{ status: "pending", detail
 **The group** is the request plus every unmerged entry below it in its stack. A request that isn't in a stack is a group of one, so `merge-async` works on any request, as on GitHub.
 
 **The background merge.** It builds the merge commits one after another in the base cache:
+
 - The bottom request merges onto the stack base's tip.
 - Each next request is applied onto the previous result as if it had been retargeted to the stack base. Its change is the range from the head of the entry directly below it, even when that entry is merged, to its own head. Taking the range from the lowest unmerged entry instead would replay a request that was folded into the one below it.
 - Merge, squash and rebase each produce what they would have if every request had been merged on its own from the bottom up.
@@ -142,21 +150,23 @@ Otherwise a row is stored and the route answers 202 `{ status: "pending", detail
 Rulesets are judged for every request against the stack base, with the same `judgeMerge` the single merge uses. One refusal fails the whole group and records the refusal on the row.
 
 The base branch then moves **once**, from its old tip to the last commit, through one `commitPush`. Inside that transaction:
+
 - Every request row is locked, in position order.
 - Each one is checked to be still open, not a draft, and on the head the merge was built from.
 - Each one is marked merged, with its own merge commit, and closed with a `merged` event.
 
-Each merged request above the bottom of the group also gets `closed_base_sha` set to the head of the request below it. A merged request is read from `mergeBase(mergeCommit^1, head)` ([0027](../../0027-squash-and-rebase-carry-the-head-along.md)). After a squash or rebase, that parent is a copy of the lower request and doesn't contain its head, so without this every upper request would show the whole stack's diff, and its threads would sit against the wrong range. Readers already prefer `closed_base_sha` (`pull-requests.service.ts`, the range readers). Decision 0045 widens 0043's meaning of the column from "closed without Ghost merging it" to "the base this request's range is read from once it stops being open". *(Builder-check call.)*
+Each merged request above the bottom of the group also gets `closed_base_sha` set to the head of the request below it. A merged request is read from `mergeBase(mergeCommit^1, head)` ([0027](../../0027-squash-and-rebase-carry-the-head-along.md)). After a squash or rebase, that parent is a copy of the lower request and doesn't contain its head, so without this every upper request would show the whole stack's diff, and its threads would sit against the wrong range. Readers already prefer `closed_base_sha` (`pull-requests.service.ts`, the range readers). Decision 0045 widens 0043's meaning of the column from "closed without Ghost merging it" to "the base this request's range is read from once it stops being open". _(Builder-check call.)_
 
 The lowest unmerged request left above the group is then retargeted to the stack base (`base_ref_changed`, Ghost as the actor).
 
 **Merges that happen outside `merge-async`.** A request can also end up merged by a push that brings its head into its base, or by a close whose base already holds the head (0043, 0044). Ghost Sync does both all the time. These go through `closePullRequest`, and the rule lives there so every route follows it:
+
 - When the merged request is the lowest unmerged entry of its stack and its base is the stack base, the next unmerged entry is retargeted to the stack base, the same way as after `merge-async`.
 - An entry merged into anything else, such as folded into the request below by a push to that request's branch, stays in the stack as merged and retargets nothing. The request above it still targets a branch that exists.
 
-`merge-async`'s group skips merged entries, and `unstack` keeps positions as they are, gaps included. *(Builder-check call.)* After the commit, the follow-up the single merge runs (closing referenced issues, `afterPush`, syncing pull refs) runs for each merged request.
+`merge-async`'s group skips merged entries, and `unstack` keeps positions as they are, gaps included. _(Builder-check call.)_ After the commit, the follow-up the single merge runs (closing referenced issues, `afterPush`, syncing pull refs) runs for each merged request.
 
-**Ownership and settlement.** Several API instances can run at once (the outbox already assumes this, `outbox.service.ts`). The instance running a merge therefore holds a Postgres session advisory lock keyed on the merge request id for the whole merge, on a connection it holds open until it finishes. A `pending` row is settled only by whoever can take that lock, which means its owner is gone. Settlement happens at each instance's startup and whenever a poll reads a `pending` row. A settled row becomes `merged`, with the request's merge commit, if its request is merged, and `failed` with "The merge was interrupted; try again." otherwise. A rolling deploy therefore never fails a merge another instance is still running. *(Builder-check call.)*
+**Ownership and settlement.** Several API instances can run at once (the outbox already assumes this, `outbox.service.ts`). The instance running a merge therefore holds a Postgres session advisory lock keyed on the merge request id for the whole merge, on a connection it holds open until it finishes. A `pending` row is settled only by whoever can take that lock, which means its owner is gone. Settlement happens at each instance's startup and whenever a poll reads a `pending` row. A settled row becomes `merged`, with the request's merge commit, if its request is merged, and `failed` with "The merge was interrupted; try again." otherwise. A rolling deploy therefore never fails a merge another instance is still running. _(Builder-check call.)_
 
 The existing single merge is refactored so the per-request steps (building the commit, judging, recording) are shared by both paths. Its behaviour for a request that isn't stacked doesn't change.
 
