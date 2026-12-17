@@ -52,18 +52,20 @@ export class MergeBuilderService {
     private readonly rules: PullRequestRulesService,
   ) {}
 
-  /** Builds the merge commit of `git`'s head onto `git.baseSha`. `mergeBase` overrides the computed one: the head of the entry directly below, for an upper stack entry. */
+  /** Builds the merge commit of `git`'s head onto `git.baseSha`. `mergeBase` overrides the computed one: the head of the entry directly below, for an upper stack entry. `below` is the head of a merged entry below, whose commits a squash or rebase leaves out even when the range starts past it. */
   async build(
     git: LiveComparison,
     {
       method,
       mergeBase,
+      below,
       title,
       message,
       committer,
     }: {
       method: MergeMethod;
       mergeBase?: string;
+      below?: string;
       title?: string;
       message?: string;
       committer: { name: string; email: string };
@@ -75,6 +77,7 @@ export class MergeBuilderService {
         alternates: git.alternates,
         onto: git.baseSha,
         from: mergeBase ?? git.mergeBase!,
+        exclude: below ? [below] : [],
         to: git.headSha,
         committer,
         sign: this.signing.signer,
@@ -98,6 +101,7 @@ export class MergeBuilderService {
       const fallback = await this.squashMessage({
         ...git,
         mergeBase: mergeBase ?? git.mergeBase,
+        below,
       });
       const body = (message ?? fallback.message).trim();
       return commitTree({
@@ -143,18 +147,20 @@ export class MergeBuilderService {
     baseDirectory,
     env,
     mergeBase,
+    below,
     headSha,
   }: {
     pullRequest: { title: string; number: number };
     baseDirectory: string;
     env?: Record<string, string>;
     mergeBase: string | null;
+    below?: string;
     headSha: string;
   }) {
     const { commits } = await listCommits({
       gitDir: baseDirectory,
       env,
-      ref: `${mergeBase}..${headSha}`,
+      ref: [headSha, `^${mergeBase}`, ...(below ? [`^${below}`] : [])],
       limit: MAX_SQUASH_MESSAGES,
     });
     return {

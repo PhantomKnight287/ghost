@@ -330,6 +330,37 @@ describe.skipIf(!hasBackends)('merging a stack', { timeout: 60_000 }, () => {
     },
   );
 
+  it.each(['squash', 'rebase'] as const)(
+    'by %s, reads a request that merged the base in after the one below merged from that base, leaving out the commits below',
+    async (method) => {
+      const repo = await stacked();
+      await mergeGroup(repo, 1, { method: 'squash' });
+      const before = await mainTip(repo);
+      commitOn('ahead', before, { 'ahead.txt': 'ahead\n' });
+      await remote('push', repo, 'ahead:main');
+      git('checkout', '-q', '-B', 'caught-up', 'b');
+      git('merge', '-q', '--no-edit', 'ahead');
+      await remote('push', repo, 'caught-up:b');
+
+      const { mergeCommitSha } = await mergeGroup(repo, 2, { method });
+
+      expect(await mainTip(repo)).toBe(mergeCommitSha);
+      // The rebase drops the merge of main, so each method lands one commit on top of ahead.
+      expect(git('rev-list', '--count', `ahead..${mergeCommitSha}`)).toBe('1');
+      const message = git('show', '-s', '--format=%B', mergeCommitSha);
+      expect(message).toContain('b: two.txt, one.txt');
+      expect(message).not.toContain('a: one.txt');
+      expect(message).not.toContain('ahead: ahead.txt');
+      expect(message).not.toContain('Land a (#1)');
+      const second = (await api().get(pulls(repo, '/2/files')).expect(200))
+        .body;
+      expect(second.files.map((file: { path: string }) => file.path)).toEqual([
+        'one.txt',
+        'two.txt',
+      ]);
+    },
+  );
+
   it('refuses the whole group, naming the request, when a ruleset refuses one of them', async () => {
     const repo = await stacked();
     await api()

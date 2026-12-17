@@ -74,7 +74,7 @@ export class StackMergeService {
     private readonly materializer: RepositoryMaterializerService,
   ) {}
 
-  /** The request and every unmerged entry below it, bottom first, merging into `baseRef`; a request not in a stack is a group of one. `belowHeadSha` is the head of the entry directly below, merged or not, when the member's head holds it: always for every member but the first, which otherwise reads from the merge base. Throws PullRequestNotOpenError / PullRequestDraftError / StackNotRebasedError naming the request at fault. */
+  /** The request and every unmerged entry below it, bottom first, merging into `baseRef`; a request not in a stack is a group of one. `belowHeadSha` is the head of the entry directly below, merged or not, when the member's head holds it: always for every member but the first, which otherwise reads from the merge base, as it does too once the head below is not at or past it. Throws PullRequestNotOpenError / PullRequestDraftError / StackNotRebasedError naming the request at fault. */
   async group(p: PullRequestRef & { requesterId: string }) {
     const { pullRequest, base } = await this.pullRequests.load({
       ...p,
@@ -179,6 +179,7 @@ export class StackMergeService {
       git: LiveComparison;
       mergeCommitSha: string;
       verdict: RulesetVerdict;
+      belowHeadSha: string | null;
     }[] = [];
     for (const [index, member] of members.entries()) {
       const { named } = member;
@@ -192,12 +193,25 @@ export class StackMergeService {
       );
       if (git.headSha !== member.headSha)
         throw new PullRequestHeadMovedError(named);
-      const from = member.belowHeadSha ?? git.mergeBase;
+      // The bottom reads from the merged entry below only while that head is at or past the merge base; once the base is merged in, the merge base is the later one.
+      const belowHeadSha =
+        index === 0 &&
+        member.belowHeadSha &&
+        git.mergeBase &&
+        !(await isAncestor(
+          git.baseDirectory,
+          git.mergeBase,
+          member.belowHeadSha,
+        ))
+          ? null
+          : member.belowHeadSha;
+      const from = belowHeadSha ?? git.mergeBase;
       if (!from) throw new UnrelatedHistoriesError();
       if (from === git.headSha) throw new NothingToMergeError(named);
       const mergeCommitSha = await this.builder.build(git, {
         method,
-        mergeBase: member.belowHeadSha ?? undefined,
+        mergeBase: belowHeadSha ?? undefined,
+        below: member.belowHeadSha ?? undefined,
         title: named === undefined ? p.title : undefined,
         message: named === undefined ? p.message : undefined,
         committer,
@@ -210,9 +224,9 @@ export class StackMergeService {
         method,
         mergeCommitSha,
         // The group's bottom lands on the base tip itself, so it is judged up to date against that, whatever its range is read from.
-        belowHeadSha: index > 0 ? member.belowHeadSha! : undefined,
+        belowHeadSha: index > 0 ? belowHeadSha! : undefined,
       });
-      merges.push({ member, git, mergeCommitSha, verdict });
+      merges.push({ member, git, mergeCommitSha, verdict, belowHeadSha });
     }
 
     const first = merges[0]!;
@@ -367,7 +381,13 @@ export class StackMergeService {
               actor: { userId: p.requesterId, verdict },
             });
 
-            for (const { member, git, mergeCommitSha, verdict } of merges) {
+            for (const {
+              member,
+              git,
+              mergeCommitSha,
+              verdict,
+              belowHeadSha,
+            } of merges) {
               const { issueId } = member.pullRequest;
               await tx
                 .update(schema.pullRequest)
@@ -377,7 +397,7 @@ export class StackMergeService {
                   headSha: git.headSha,
                   mergedAt: new Date(),
                   // After a squash or rebase the merge's first parent is a copy of the request below, without its head, so a request above another is read from that head instead.
-                  closedBaseSha: member.belowHeadSha,
+                  closedBaseSha: belowHeadSha,
                 })
                 .where(eq(schema.pullRequest.id, member.pullRequestId));
               await closeIssue(tx, {
