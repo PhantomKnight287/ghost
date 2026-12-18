@@ -19,7 +19,6 @@ import { PullRefsService } from '../git/pull-refs/pull-refs.service.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { landingCommit } from '../../lib/git/merge/landing-commit.js';
 import { lockBaseBranch } from '../../lib/pull-requests/base-branch-lock.js';
-import type { BranchTip } from '../../lib/pull-requests/advance-stack.js';
 import {
   closePullRequest,
   RETARGETED,
@@ -118,15 +117,16 @@ export class PullRequestPushesService {
     });
 
     // Requests whose head went first: one this push merged advances its stack, so a request based on that head moves to the stack base instead of closing with its deleted base.
-    const headGone = (pull: (typeof affected)[number]) =>
-      pull.headRepositoryId === repositoryId && deleted.has(pull.headRef);
-    const headsFirst = affected.toSorted(
-      (a, b) => Number(headGone(b)) - Number(headGone(a)),
-    );
-    for (const pull of headsFirst) {
-      const headDeleted = headGone(pull)
-        ? deleted.get(pull.headRef)
-        : undefined;
+    const headsFirst = affected
+      .map((pull) => ({
+        pull,
+        headDeleted:
+          pull.headRepositoryId === repositoryId
+            ? deleted.get(pull.headRef)
+            : undefined,
+      }))
+      .toSorted((a, b) => Number(!!b.headDeleted) - Number(!!a.headDeleted));
+    for (const { pull, headDeleted } of headsFirst) {
       const baseDeleted =
         pull.baseRepositoryId === repositoryId
           ? deleted.get(pull.baseRef)
@@ -183,10 +183,12 @@ export class PullRequestPushesService {
       baseSha,
       baseBefore,
     });
-    const branchTip: BranchTip = (repositoryId, branch, executor) =>
-      this.ranges.branchTip(repositoryId, branch, executor);
     const closed = await this.db.transaction(async (tx) => {
-      const target = { issueId: pull.issueId, actorId: pushedBy, branchTip };
+      const target = {
+        issueId: pull.issueId,
+        actorId: pushedBy,
+        branchTip: this.ranges.branchTip,
+      };
       const tried = await closePullRequest(tx, {
         ...target,
         closing,
@@ -288,8 +290,7 @@ export class PullRequestPushesService {
           },
           baseRef: pull.baseRef,
           onBase: true,
-          branchTip: (repositoryId, branch, executor) =>
-            this.ranges.branchTip(repositoryId, branch, executor),
+          branchTip: this.ranges.branchTip,
         }),
       );
       // onBase: a request retargeted since answers null, never RETARGETED

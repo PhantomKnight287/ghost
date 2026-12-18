@@ -490,6 +490,28 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
     expect(pull!.state).toBe('open');
   });
 
+  it('leaves open a request moved off the deleted base, though no range was worked out for its close', async () => {
+    const [a] = await pulls([{ head: 'a', base: 'main' }]);
+
+    const closed = await db.transaction(async (tx) =>
+      closePullRequest(tx, {
+        issueId: await issueOf(a!),
+        actorId: null,
+        branchTip,
+        closing: null,
+        baseRef: 'gone',
+        onBase: true,
+      }),
+    );
+
+    expect(closed).toBeNull();
+    const [pull] = await db
+      .select({ state: schema.pullRequest.state })
+      .from(schema.pullRequest)
+      .where(eq(schema.pullRequest.id, a!));
+    expect(pull!.state).toBe('open');
+  });
+
   it('leaves the next request alone while the stack base is gone, for the deletion to close', async () => {
     const { ids } = await stacked([
       { head: 'a', base: 'main', state: 'merged' },

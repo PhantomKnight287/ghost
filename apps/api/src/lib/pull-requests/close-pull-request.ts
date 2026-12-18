@@ -87,8 +87,11 @@ export async function closePullRequest(
         // A stack joined or left since the unlocked read was not locked first: let go of the rows and start over.
         if ((joined?.stackId ?? null) !== (read?.stackId ?? null))
           savepoint.rollback();
-        if (closing && pull && pull.baseRef !== baseRef)
-          return onBase ? null : RETARGETED;
+        if (pull && pull.baseRef !== baseRef) {
+          if (onBase) return null;
+          // Without a range there is nothing worked out on the old base to go stale.
+          if (closing) return RETARGETED;
+        }
         const merged = closing?.state === 'merged' ? closing : null;
         const row = await closeIssue(savepoint, {
           issueId,

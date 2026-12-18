@@ -27,11 +27,12 @@ export class PullRequestRangesService {
   ) {}
 
   /** The commit the branch named exactly `branch` points at, or null once the repository or the branch is gone; `executor` is the transaction a caller already holds, so the lookup takes no second connection. */
-  async branchTip(
+  // A property, so callers hand it on as a BranchTip without binding it.
+  readonly branchTip = async (
     repositoryId: string | null,
     branch: string,
     executor: Executor = this.db,
-  ) {
+  ) => {
     if (!repositoryId) return null;
     const [repository] = await executor
       .select()
@@ -44,7 +45,7 @@ export class PullRequestRangesService {
       gitDir: await this.materializer.open(repository),
     }).catch(() => '');
     return oid.trim() || null;
-  }
+  };
 
   /** What closing the request records: the range it closed on, or, when its base already holds its head through a merge commit, the merge it really is, as a push whose merge is still being recorded leaves it. `tips` stands in for a branch a push just deleted or moved; with `baseBefore`, the base that push replaced, a head the push brought in is merged by it, a fast-forward included. Null when either branch is gone, the base cannot read the head because its pull ref was never copied, or the base took the head by a fast-forward whose earlier base is not known here; the request then keeps no range and is read as before. A git that fails is null too, so a close never waits on storage: the request is left for the backfill to pin. */
   async atClose(

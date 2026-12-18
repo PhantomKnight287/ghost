@@ -461,8 +461,8 @@ export class StackMergeService {
             const retargeted = await advanceStack(tx, {
               pullRequestId: first.member.pullRequestId,
               landedOn: baseRef,
-              branchTip: (repositoryId, branch, executor) =>
-                this.pullRequests.branchTip(repositoryId, branch, executor),
+              // The base is locked and was just moved to the target's merge, so no storage read can fail the merge after its push.
+              branchTip: async () => last.mergeCommitSha,
             });
             return { seq, retargeted };
           });

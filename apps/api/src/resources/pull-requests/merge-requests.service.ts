@@ -295,7 +295,8 @@ export class MergeRequestsService implements OnApplicationBootstrap {
           assertOwner: async () => {
             const held = await client
               .query<{ held: boolean }>(
-                "select exists (select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted) as held",
+                "select exists (select 1 from pg_locks, hashtextextended($1, 0) as key where locktype = 'advisory' and pid = pg_backend_pid() and granted and objsubid = 1 and classid::bigint = (key >> 32) & 4294967295 and objid::bigint = key & 4294967295) as held",
+                [row.id],
               )
               .then(
                 ({ rows }) => rows[0]!.held,

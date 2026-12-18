@@ -7,7 +7,7 @@ import { type Database, schema } from '@ghost/db';
 import type { INestApplication } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DATABASE } from '../src/database/database.module.js';
 import { PullRequestRangesService } from '../src/services/pull-requests/pull-request-ranges.service.js';
@@ -193,6 +193,41 @@ describe.skipIf(!hasBackends)('pull requests merged by a push', () => {
         .expect(200)
     ).body;
     expect([above.state, above.base.ref]).toEqual(['open', 'main']);
+  });
+
+  it('closes a request whose head was deleted though it was retargeted while its close was worked out', async () => {
+    const head = await branch('gone-head');
+    const number = await open('gone-head');
+    const db = app.get<Database>(DATABASE);
+    const own = and(
+      eq(schema.pullRequest.baseRepositoryId, repositoryId),
+      eq(schema.pullRequest.headRef, 'gone-head'),
+    );
+    const ranges = app.get(PullRequestRangesService);
+    const atClose = ranges.atClose.bind(ranges);
+    const spy = vi
+      .spyOn(ranges, 'atClose')
+      .mockImplementationOnce(async (request, tips) => {
+        const closing = await atClose(request, tips);
+        await db
+          .update(schema.pullRequest)
+          .set({ baseRef: 'elsewhere' })
+          .where(own);
+        return (
+          closing ?? { state: 'closed', closedBaseSha: head, headSha: head }
+        );
+      });
+    try {
+      await push(':gone-head');
+      expect((await settled(number, 'closed')).state).toBe('closed');
+    } finally {
+      spy.mockRestore();
+    }
+    const [row] = await db
+      .select({ closedBaseSha: schema.pullRequest.closedBaseSha })
+      .from(schema.pullRequest)
+      .where(own);
+    expect(row!.closedBaseSha).toBeNull();
   });
 
   it('records a close that arrives before the merging push is recorded as the merge', async () => {

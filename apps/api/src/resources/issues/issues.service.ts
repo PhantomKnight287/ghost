@@ -746,8 +746,7 @@ export class IssuesService {
               ...target,
               closing,
               baseRef: request.baseRef,
-              branchTip: (repositoryId, branch, executor) =>
-                this.ranges.branchTip(repositoryId, branch, executor),
+              branchTip: this.ranges.branchTip,
             })
           : await closeIssue(tx, target);
         if (!row) throw new IssueNotOpenError('closed');

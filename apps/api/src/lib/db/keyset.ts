@@ -1,5 +1,16 @@
 import { HttpStatus } from '@nestjs/common';
-import { and, asc, desc, eq, gt, gte, lt, or, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import { DomainError } from '../../domain/errors.js';
@@ -56,7 +67,14 @@ export function keyset<Keys extends Record<string, AnyPgColumn>>({
           undefined,
         )
       : undefined,
-    orderBy: columns.map((column) => order(column)),
+    // Ordered by the same millisecond the cursor compares by, so rows sharing one follow their tie key both ways.
+    orderBy: columns.map((column) =>
+      order(
+        column.dataType === 'date'
+          ? sql`date_trunc('milliseconds', ${column})`
+          : column,
+      ),
+    ),
     // One row past the page says whether another page follows.
     limit: limit + 1,
     page<Row extends Record<keyof Keys, unknown>>(rows: Row[]) {
