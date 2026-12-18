@@ -45,6 +45,8 @@ import {
   RepositoryTemplatesResolver,
 } from '../../graphql/resolvers/repository/repository-templates.resolver.js';
 import { ThreadTemplateNodesService } from '../../graphql/resolvers/repository/thread-template-nodes.service.js';
+import { ChecksModule } from '../../../resources/checks/checks.module.js';
+import { RulesetVerdictsService } from '../../../services/rulesets/ruleset-verdicts.service.js';
 import { ThreadTemplatesModule } from '../../../resources/thread-templates/thread-templates.module.js';
 import { GithubCodeownersController } from './codeowners.controller.js';
 import { ReposController } from './repos.controller.js';
@@ -57,6 +59,7 @@ import { GithubReposService } from './repos.service.js';
     RepositoriesModule,
     PullRequestsModule,
     ThreadTemplatesModule,
+    ChecksModule,
   ],
   controllers: [ReposController, GithubCodeownersController],
   providers: [
@@ -85,6 +88,7 @@ import { GithubReposService } from './repos.service.js';
     RepositoryAccessService,
     CommitVerificationService,
     CommitSigningService,
+    RulesetVerdictsService,
     UsersService,
     GitObjectNodesService,
     RepositoryRefsResolver,

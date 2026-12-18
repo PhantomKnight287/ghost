@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { capturing } from './gh-capture.js';
@@ -10,7 +11,11 @@ export const GH_E2E_HOST = process.env.GH_E2E_HOST;
 const certDir = path.resolve(import.meta.dirname, '../.gh-e2e');
 const certPath = path.join(certDir, 'cert.pem');
 
-const ghEnv = (configDir: string, token?: string) => ({
+/** Where gh looks for installed extensions; HOME is the config dir here, so a suite that needs them points at the real one. */
+export const realDataHome =
+  process.env.XDG_DATA_HOME ?? path.join(homedir(), '.local/share');
+
+const ghEnv = (configDir: string, token?: string, dataHome?: string) => ({
   PATH: process.env.PATH ?? '',
   HOME: configDir,
   GH_CONFIG_DIR: configDir,
@@ -23,6 +28,7 @@ const ghEnv = (configDir: string, token?: string) => ({
   SSL_CERT_FILE: certPath,
   GIT_SSL_CAINFO: certPath,
   ...(token && { GH_ENTERPRISE_TOKEN: token }),
+  ...(dataHome && { XDG_DATA_HOME: dataHome }),
 });
 
 export function tlsFiles() {
@@ -45,16 +51,18 @@ export function runGh(
     input,
     cwd,
     terminal,
+    dataHome,
   }: {
     configDir: string;
     token?: string;
     input?: string;
     cwd?: string;
     terminal?: boolean;
+    dataHome?: string;
   },
 ) {
   const stopCapturing = capturing(args);
-  const { GH_PROMPT_DISABLED, ...env } = ghEnv(configDir, token);
+  const { GH_PROMPT_DISABLED, ...env } = ghEnv(configDir, token, dataHome);
   const child = terminal
     ? spawn('python3', [inTerminal, 'gh', ...args], {
         env: { ...env, GH_EDITOR: 'true' },

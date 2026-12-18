@@ -1,6 +1,6 @@
 import { type Database, schema } from '@ghost/db';
 import DataLoader from 'dataloader';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import type { GithubRequest } from '../../github/auth/github-request.js';
 import { rulesetColumns } from '../rulesets/ruleset-columns.js';
@@ -76,7 +76,9 @@ export function createLoaders(db: Database) {
               inArray(schema.ruleset.repositoryId, [...ids]),
               eq(schema.ruleset.enforcement, 'active'),
             ),
-          );
+          )
+          // Ref.rules pages through these by offset, so every read must list them alike; a ruleset's rules come sorted by type.
+          .orderBy(asc(schema.ruleset.createdAt), asc(schema.ruleset.id));
         return ids.map((id) => rows.filter((row) => row.repositoryId === id));
       },
     ),

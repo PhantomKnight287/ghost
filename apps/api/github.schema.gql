@@ -560,6 +560,14 @@ type MergePullRequestPayload {
   pullRequest: PullRequest
 }
 
+type MergeQueue implements Node {
+  id: ID!
+}
+
+type MergeQueueEntry implements Node {
+  id: ID!
+}
+
 enum MergeStateStatus {
   BEHIND
   BLOCKED
@@ -710,6 +718,7 @@ type PullRequest implements Assignable & Labelable & Node & UniformResourceLocat
   locked: Boolean!
   maintainerCanModify: Boolean!
   mergeCommit: Commit
+  mergeQueueEntry: MergeQueueEntry
   mergeStateStatus: MergeStateStatus!
   mergeable: MergeableState!
   merged: Boolean!
@@ -919,6 +928,7 @@ type Ref implements Node {
   id: ID!
   name: String!
   prefix: String!
+  rules(after: String, first: Int): RepositoryRuleConnection
   target: GitObject
 }
 
@@ -1042,6 +1052,7 @@ type Repository implements Node & UniformResourceLocatable {
   label(name: String!): Label
   labels(after: String, first: Int, orderBy: LabelOrder, query: String): LabelConnection
   mergeCommitAllowed: Boolean!
+  mergeQueue(branch: String): MergeQueue
   name: String!
   nameWithOwner: String!
   object(expression: String, oid: GitObjectID): GitObject
@@ -1049,7 +1060,7 @@ type Repository implements Node & UniformResourceLocatable {
   parent: Repository
   pullRequest(number: Int!): PullRequest
   pullRequestTemplates: [PullRequestTemplate!]
-  pullRequests(after: String, baseRefName: String, first: Int, headRefName: String, labels: [String!], orderBy: IssueOrder, states: [PullRequestState!]): PullRequestConnection!
+  pullRequests(after: String, baseRefName: String, first: Int, headRefName: String, labels: [String!], last: Int, orderBy: IssueOrder, states: [PullRequestState!]): PullRequestConnection!
   pushedAt: DateTime
   rebaseMergeAllowed: Boolean!
   ref(qualifiedName: String!): Ref
@@ -1062,6 +1073,7 @@ type Repository implements Node & UniformResourceLocatable {
   sshUrl: GitSSHRemote!
   updatedAt: DateTime!
   url: URI!
+  viewerDefaultMergeMethod: PullRequestMergeMethod!
   viewerPermission: RepositoryPermission
   visibility: RepositoryVisibility!
 }

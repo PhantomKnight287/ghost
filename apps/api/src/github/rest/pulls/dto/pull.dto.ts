@@ -8,6 +8,7 @@ import {
   IsString,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 import { AUTHOR_ASSOCIATION } from '../../issues/dto/issue.dto.js';
@@ -94,7 +95,7 @@ export class GithubCreatePullDTO {
 
 export class GithubUpdatePullDTO {
   @ApiPropertyOptional()
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @MinLength(1)
   @MaxLength(200)
@@ -112,9 +113,10 @@ export class GithubUpdatePullDTO {
   state?: 'open' | 'closed';
 
   @ApiPropertyOptional({
-    description: 'Only the current base: Ghost cannot retarget a request.',
+    description:
+      'Branch to merge into, in this repository. Refused with 422 for a request in a stack, which moves only with its stack.',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   base?: string;
 
@@ -202,6 +204,38 @@ export class GithubPullBranchDTO {
       'Null once the head fork is deleted or the viewer cannot read it.',
   })
   repo: GithubRepositoryDTO | null;
+}
+
+export class GithubPullStackBaseDTO {
+  @ApiProperty({ example: 'main' })
+  ref: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "The tip of the stack's base branch now; null once the branch is gone.",
+  })
+  sha: string | null;
+}
+
+export class GithubPullStackDTO {
+  @ApiProperty()
+  id: number;
+
+  @ApiProperty({ description: "The stack's number in its repository." })
+  number: number;
+
+  @ApiProperty({ description: 'How many pull requests the stack holds.' })
+  size: number;
+
+  @ApiProperty({
+    description: "This pull request's place in the stack, 1 at the bottom.",
+  })
+  position: number;
+
+  @ApiProperty({ type: GithubPullStackBaseDTO })
+  base: GithubPullStackBaseDTO;
 }
 
 export class GithubTeamDTO {
@@ -378,6 +412,13 @@ export class GithubPullDTO {
 
   @ApiProperty()
   draft: boolean;
+
+  @ApiProperty({
+    type: GithubPullStackDTO,
+    nullable: true,
+    description: 'The stack the pull request is in; null outside one.',
+  })
+  stack: GithubPullStackDTO | null;
 
   @ApiPropertyOptional({ description: SINGLE })
   merged?: boolean;

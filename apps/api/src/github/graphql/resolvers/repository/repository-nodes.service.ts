@@ -21,6 +21,10 @@ import {
   toUserNode,
 } from '../../../../lib/github/nodes.js';
 import { githubOrigins } from '../../../../lib/github/origins.js';
+import { RepositoryMaterializerService } from '../../../../services/git/materializer/repository-materializer.service.js';
+import { RulesetVerdictsService } from '../../../../services/rulesets/ruleset-verdicts.service.js';
+import type { GraphqlContext } from '../../../../lib/github/loaders.js';
+import { refTargeted } from '../../../../lib/rulesets/ref-pattern.js';
 import { rulesetColumns } from '../../../../lib/rulesets/ruleset-columns.js';
 import {
   GITHUB_ROLE_IDS,
@@ -47,6 +51,7 @@ import {
   LabelOrderField,
   OrderDirection,
   type PullRequestAllowedMergeMethods,
+  PullRequestMergeMethod,
   PullRequestState,
   type RepositoryRulesetBypassActorBypassMode,
   type RepositoryRulesetTarget,
@@ -57,7 +62,10 @@ import { IssueFilters, IssueOrder, LabelOrder } from '../../inputs.js';
 import { AppNode } from '../../types/app.type.js';
 import { TeamNode } from '../../types/placeholders.type.js';
 import { PullRequestNode } from '../../types/pull-request.type.js';
-import type { RepositoryRulesetNode } from '../../types/ruleset.type.js';
+import type {
+  RepositoryRuleNode,
+  RepositoryRulesetNode,
+} from '../../types/ruleset.type.js';
 import { RepositoryNode } from '../../types/repository.type.js';
 import { IssueNodesService } from '../issue/issue-nodes.service.js';
 
@@ -69,6 +77,8 @@ export class RepositoryNodesService {
     private readonly config: ConfigService,
     private readonly issuesService: IssuesService,
     private readonly issueNodes: IssueNodesService,
+    private readonly verdicts: RulesetVerdictsService,
+    private readonly materializer: RepositoryMaterializerService,
   ) {}
 
   async repository(owner: string, name: string, viewer: GithubViewer | null) {
@@ -305,12 +315,7 @@ export class RepositoryNodesService {
           },
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
-          ruleNodes: row.rules.map((rule) => ({
-            kind: 'RepositoryRule',
-            id: encodeNodeId('RepositoryRule', `${row.id}:${rule.type}`),
-            type: rule.type.toUpperCase() as RepositoryRuleType,
-            parameters: ruleParameters(rule),
-          })),
+          ruleNodes: row.rules.map((rule) => ruleNode(row.id, rule)),
           bypassActorNodes: admin
             ? row.bypassActors.map((actor, index) => ({
                 kind: 'RepositoryRulesetBypassActor',
@@ -340,6 +345,41 @@ export class RepositoryNodesService {
       ),
       { first, after },
     );
+  }
+
+  /** The rules of the active rulesets whose conditions target `qualifiedName`, matched as the push and merge paths match them. */
+  async refRules(
+    repository: RepositoryNode,
+    qualifiedName: string,
+    loaders: GraphqlContext['loaders'],
+    first?: number,
+    after?: string,
+  ) {
+    const rows = await loaders.activeRulesetsByRepositoryId.load(
+      repository.ghostId,
+    );
+    if (rows.length === 0) return sliceConnection([], { first, after });
+    // The row names a default branch only when one was chosen; otherwise HEAD does, as for merges.
+    const defaultBranch = await this.verdicts.defaultBranchOf(
+      repository,
+      await this.materializer.open({
+        id: repository.ghostId,
+        defaultBranch: repository.defaultBranch,
+      }),
+    );
+    return sliceConnection(
+      rows
+        .filter((row) => refTargeted(row, qualifiedName, defaultBranch))
+        .flatMap((row) => row.rules.map((rule) => ruleNode(row.id, rule))),
+      { first, after },
+    );
+  }
+
+  /** The first merge method the repository allows, in the order GitHub lists them. */
+  defaultMergeMethod(repository: RepositoryNode) {
+    if (repository.mergeCommitAllowed) return PullRequestMergeMethod.MERGE;
+    if (repository.squashMergeAllowed) return PullRequestMergeMethod.SQUASH;
+    return PullRequestMergeMethod.REBASE;
   }
 
   async assignableUsers(
@@ -444,9 +484,15 @@ export class RepositoryNodesService {
     headRefName?: string,
     baseRefName?: string,
     orderBy?: IssueOrder,
+    last?: number,
   ) {
     const sort =
       orderBy?.field === IssueOrderField.UPDATED_AT ? 'updated' : 'created';
+    // `last: n` is the tail of the list GitHub orders ascending by default, so it reads the other end and reverses; `before` is not supported.
+    const ascending =
+      last == null
+        ? orderBy?.direction === OrderDirection.ASC
+        : orderBy?.direction === OrderDirection.DESC;
     const page = await this.issuesService.getIssues(
       {
         username: repository.ownerLogin,
@@ -455,14 +501,16 @@ export class RepositoryNodesService {
         query: {
           state: 'all',
           sort,
-          direction: orderBy?.direction === OrderDirection.ASC ? 'asc' : 'desc',
+          direction: ascending ? 'asc' : 'desc',
           cursor: after,
           // The controller's ValidationPipe caps limit at 100; GraphQL arguments skip it.
-          limit: Math.min(first ?? 30, 100),
+          limit: Math.min(first ?? last ?? 30, 100),
           labels: labels?.join(','),
         },
       },
       {
+        // `after` is a place in the order the list is shown in, which the tail reads backwards.
+        cursorDirection: (last == null) === ascending ? 'asc' : 'desc',
         pullRequests: {
           states: states?.map(
             (state) => state.toLowerCase() as Lowercase<PullRequestState>,
@@ -472,15 +520,26 @@ export class RepositoryNodesService {
         },
       },
     );
-    const nodes = await this.issueNodes.toNodes(page.issues, repository);
+    const issues = last == null ? page.issues : page.issues.toReversed();
+    const nodes = await this.issueNodes.toNodes(issues, repository);
+    const edges = nodes.map((node, index) => ({
+      node,
+      cursor: issueCursor(issues[index]!, sort),
+    }));
     return {
       nodes,
-      edges: nodes.map((node, index) => ({
-        node,
-        cursor: issueCursor(page.issues[index]!, sort),
-      })),
+      edges,
       totalCount: page.total,
-      pageInfo: keysetPageInfo(page, after),
+      // The tail ends the list, and the rows the fetch left over lie before it.
+      pageInfo:
+        last == null
+          ? keysetPageInfo(page, after)
+          : {
+              hasNextPage: false,
+              hasPreviousPage: page.hasMore,
+              startCursor: edges[0]?.cursor ?? null,
+              endCursor: edges.at(-1)?.cursor ?? null,
+            },
     };
   }
 
@@ -527,6 +586,18 @@ export class RepositoryNodesService {
     `);
     return rows.rows.map((row) => row.id);
   }
+}
+
+function ruleNode(
+  rulesetId: string,
+  rule: Ruleset['rules'][number],
+): RepositoryRuleNode {
+  return {
+    kind: 'RepositoryRule',
+    id: encodeNodeId('RepositoryRule', `${rulesetId}:${rule.type}`),
+    type: rule.type.toUpperCase() as RepositoryRuleType,
+    parameters: ruleParameters(rule),
+  };
 }
 
 /** GitHub's GraphQL parameters for the rules that take any; null for the rest. */

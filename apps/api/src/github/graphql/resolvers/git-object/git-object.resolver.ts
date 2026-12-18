@@ -18,6 +18,7 @@ import {
   GitSignature,
   TagNode,
 } from '../../types/git-object.type.js';
+import { RepositoryRuleConnection } from '../../types/ruleset.type.js';
 import { CommitNode } from '../../types/pull-request.type.js';
 import { ReleaseNode } from '../../types/release.type.js';
 import {
@@ -76,6 +77,16 @@ export class RepositoryRefsResolver {
 @AllowAnonymous()
 export class RefResolver {
   constructor(private readonly gitObjects: GitObjectNodesService) {}
+
+  @ResolveField(() => RepositoryRuleConnection, { nullable: true })
+  rules(
+    @Parent() ref: RefNode,
+    @Context() context: GraphqlContext,
+    @Args('first', { type: () => Int, nullable: true }) first?: number,
+    @Args('after', { type: () => String, nullable: true }) after?: string,
+  ) {
+    return this.gitObjects.refRules(ref, first, after, context);
+  }
 
   @ResolveField(() => GitObject, { nullable: true })
   target(@Parent() ref: RefNode, @Context() context: GraphqlContext) {

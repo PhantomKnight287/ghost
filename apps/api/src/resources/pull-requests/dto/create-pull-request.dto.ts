@@ -50,7 +50,7 @@ export class CreatePullRequestRequestDTO {
 export class UpdatePullRequestRequestDTO {
   @ApiPropertyOptional({ example: 'Add a rate limiter' })
   @IsString()
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @MinLength(1)
   @MaxLength(200)
   title?: string;
@@ -65,4 +65,14 @@ export class UpdatePullRequestRequestDTO {
   @ValidateIf((_, value) => value !== null)
   @MaxLength(20000)
   body?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Branch to merge into, in this repository. Refused for a request in a stack, which moves only with its stack.',
+    example: 'main',
+  })
+  @IsString()
+  @ValidateIf((_, value) => value !== undefined)
+  @Matches(REF_PATTERN)
+  base?: string;
 }

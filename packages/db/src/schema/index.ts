@@ -14,6 +14,7 @@ export * from "./pull-requests.js";
 export * from "./releases.js";
 export * from "./repository.js";
 export * from "./rulesets.js";
+export * from "./stacks.js";
 export * from "./stars.js";
 export * from "./storage.js";
 export * from "./webhooks.js";

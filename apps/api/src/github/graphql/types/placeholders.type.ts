@@ -128,6 +128,22 @@ export class BranchProtectionRuleNode {
   requiresStrictStatusChecks: boolean;
 }
 
+@ObjectType('MergeQueue', { implements: () => [Node] })
+export class MergeQueueNode {
+  kind = 'MergeQueue';
+
+  @Field(() => ID)
+  id: string;
+}
+
+@ObjectType('MergeQueueEntry', { implements: () => [Node] })
+export class MergeQueueEntryNode {
+  kind = 'MergeQueueEntry';
+
+  @Field(() => ID)
+  id: string;
+}
+
 @ObjectType('AutoMergeRequest')
 export class AutoMergeRequestNode {
   @Field(() => String, { nullable: true })

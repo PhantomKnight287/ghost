@@ -155,12 +155,15 @@ export async function rebaseCommits({
   alternates,
   onto,
   from,
+  exclude = [],
   to,
   committer,
   sign,
 }: MergeContext & {
   onto: string;
   from: string;
+  /** Other commits whose history is not the head's own, such as a merged stack entry below it. */
+  exclude?: string[];
   to: string;
   committer: { name: string; email: string };
   sign?: CommitSigner;
@@ -179,6 +182,7 @@ export async function rebaseCommits({
       to,
       `^${from}`,
       `^${onto}`,
+      ...exclude.map((sha) => `^${sha}`),
     ],
     gitDir,
     env: alternatesEnv(alternates),

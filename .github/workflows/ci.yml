@@ -170,6 +170,12 @@ jobs:
 
       - run: gh --version
 
+      # The gh-stack suite drives the real extension, pinned so a new release can't break CI unannounced; installing from github.com needs a token.
+      - name: Install gh-stack
+        run: gh extension install github/gh-stack --pin v0.3.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       # Builds the workspace packages the API imports from dist, then type-checks it.
       - run: bunx turbo run check-types --filter=@ghost/api
 
@@ -183,6 +189,7 @@ jobs:
         run: bunx vitest run --config ./vitest.config.e2e.ts --no-file-parallelism
         env:
           GH_CAPTURE_DIR: ${{ runner.temp }}/gh-capture
+          GH_STACK_REQUIRED: "1"
 
       # What real gh sent, to refresh apps/api/test/fixtures/gh-capture with `gh run download -n gh-capture`.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -25,6 +25,14 @@ export class SameBranchPullRequestError extends DomainError {
   }
 }
 
+export class BaseIsHeadError extends DomainError {
+  status: number = HttpStatus.UNPROCESSABLE_ENTITY;
+
+  constructor() {
+    super('The base branch cannot be the head branch');
+  }
+}
+
 export class UnrelatedHistoriesError extends DomainError {
   status: number = HttpStatus.BAD_REQUEST;
 
@@ -36,8 +44,11 @@ export class UnrelatedHistoriesError extends DomainError {
 export class PullRequestNotOpenError extends DomainError {
   status: number = HttpStatus.CONFLICT;
 
-  constructor(state: string) {
-    super(`This pull request is ${state}`);
+  /** `number` names another request of the merging group. */
+  constructor(state: string, number?: number) {
+    super(
+      `${number ? `Pull request #${number}` : 'This pull request'} is ${state}`,
+    );
   }
 }
 
@@ -56,8 +67,10 @@ export class PullRequestConflictError extends DomainError {
 export class NothingToMergeError extends DomainError {
   status: number = HttpStatus.CONFLICT;
 
-  constructor() {
-    super('The base branch already contains every commit from the head branch');
+  constructor(number?: number) {
+    super(
+      `The base branch already contains every commit from ${number ? `the head branch of pull request #${number}` : 'the head branch'}`,
+    );
   }
 }
 
@@ -85,9 +98,9 @@ export class PullRequestHeadDeletedError extends DomainError {
 export class PullRequestDraftError extends DomainError {
   status: number = HttpStatus.CONFLICT;
 
-  constructor() {
+  constructor(number?: number) {
     super(
-      'This pull request is a draft; mark it ready for review before merging',
+      `${number ? `Pull request #${number}` : 'This pull request'} is a draft; mark it ready for review before merging`,
     );
   }
 }
@@ -229,6 +242,26 @@ export class FileNotInPullRequestError extends DomainError {
 
   constructor(path: string) {
     super(`${path} is not part of this pull request's diff`);
+  }
+}
+
+/** The head is no longer the one the caller saw or the merge was built from. */
+export class PullRequestHeadMovedError extends DomainError {
+  status: number = HttpStatus.CONFLICT;
+
+  constructor(number?: number) {
+    super(
+      `${number ? `The head branch of pull request #${number}` : 'Head branch'} was modified. Review and try the merge again.`,
+    );
+  }
+}
+
+/** The base an unstacked request targets changed after its merge was built against the old one. */
+export class PullRequestBaseChangedError extends DomainError {
+  status: number = HttpStatus.CONFLICT;
+
+  constructor() {
+    super('Base branch was modified. Review and try the merge again.');
   }
 }
 

@@ -29,9 +29,14 @@ import {
   EmptyReviewError,
   InvalidLineRangeError,
   OwnPullRequestReviewError,
+  PullRequestAlreadyOpenError,
   PullRequestNotOpenError,
   ReviewLineNotInDiffError,
 } from '../../lib/pull-requests/pull-requests.errors.js';
+import {
+  InvalidStackError,
+  StackLockedError,
+} from '../../lib/pull-requests/stacks.errors.js';
 import {
   InvalidRuleParametersError,
   RequiredSignaturesNeedKeyError,
@@ -105,9 +110,12 @@ const UNPROCESSABLE: (new (...args: never[]) => DomainError)[] = [
   OwnPullRequestReviewError,
   EmptyReviewError,
   PullRequestNotOpenError,
+  PullRequestAlreadyOpenError,
   RulesetNameTakenError,
   InvalidRuleParametersError,
   RequiredSignaturesNeedKeyError,
+  InvalidStackError,
+  StackLockedError,
 ];
 
 const DOCUMENTATION_URL = 'https://docs.github.com/rest';

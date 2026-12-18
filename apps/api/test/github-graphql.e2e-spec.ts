@@ -1215,4 +1215,151 @@ describe.skipIf(!hasBackends)('GitHub GraphQL', () => {
     const anonymous = await mutate('markFileAsViewed').expect(200);
     expect(anonymous.body.errors[0].type).toBe('FORBIDDEN');
   });
+
+  it("answers the queries gh stack sends: merge queue, auto-merge, default merge method and a ref's rules", async () => {
+    const ruleset = await request(app.getHttpServer())
+      .post(`/api/repositories/${username}/public-repo/rulesets`)
+      .set('cookie', owner.cookie)
+      .send({
+        name: 'main needs a pull request',
+        target: 'branch',
+        enforcement: 'active',
+        include: ['main'],
+        exclude: [],
+        bypassActors: [],
+        rules: [
+          {
+            type: 'pull_request',
+            parameters: {
+              required_approving_review_count: 0,
+              dismiss_stale_reviews_on_push: false,
+              require_code_owner_review: false,
+              require_last_push_approval: false,
+              required_review_thread_resolution: false,
+              allowed_merge_methods: ['merge', 'squash', 'rebase'],
+            },
+          },
+        ],
+      })
+      .expect(201);
+    const pullFields =
+      'id number state url title body headRefName headRefOid baseRefName baseRefOid isDraft merged mergeQueueEntry { id } autoMergeRequest { enabledAt }';
+    // The query strings gh-stack's shurcooL structs generate, with its variable names.
+    const queries = {
+      FindPRForBranch: `query FindPRForBranch($head: String!, $name: String!, $owner: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $head, states: [OPEN], first: 1) { nodes { id number url title body baseRefName baseRefOid isDraft mergeQueueEntry { id } autoMergeRequest { enabledAt } } } } }`,
+      FindPRByNumber: `query FindPRByNumber($name: String!, $number: Int!, $owner: String!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { ${pullFields} } } }`,
+      FindPRDetailsForBranch: `query FindPRDetailsForBranch($head: String!, $name: String!, $owner: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $head, last: 1) { nodes { number state url isDraft merged mergeQueueEntry { id } headRefOid mergeCommit { oid } } } } }`,
+      RepoMergeConfig: `query RepoMergeConfig($name: String!, $owner: String!) { repository(owner: $owner, name: $name) { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod } }`,
+      BaseBranchMergeQueue: `query BaseBranchMergeQueue($branch: String!, $name: String!, $owner: String!, $qualified: String!) { repository(owner: $owner, name: $name) { mergeQueue(branch: $branch) { id } ref(qualifiedName: $qualified) { rules(first: 50) { nodes { type } } } } }`,
+    };
+    const run = async (name: keyof typeof queries, variables: object) => {
+      const response = await graphql(
+        queries[name],
+        { owner: username, name: 'public-repo', ...variables },
+        owner.key,
+      ).expect(200);
+      expect(response.body.errors).toBeUndefined();
+      return response.body.data.repository;
+    };
+
+    const byBranch = await run('FindPRForBranch', { head: 'feature' });
+    expect(byBranch.pullRequests.nodes).toEqual([
+      expect.objectContaining({
+        number: pullRequestNumber,
+        mergeQueueEntry: null,
+        autoMergeRequest: null,
+      }),
+    ]);
+    const byNumber = await run('FindPRByNumber', { number: pullRequestNumber });
+    expect(byNumber.pullRequest).toMatchObject({
+      mergeQueueEntry: null,
+      autoMergeRequest: null,
+    });
+    const details = await run('FindPRDetailsForBranch', { head: 'feature' });
+    expect(details.pullRequests.nodes[0]).toMatchObject({
+      number: pullRequestNumber,
+      mergeQueueEntry: null,
+    });
+    expect((await run('RepoMergeConfig', {})).viewerDefaultMergeMethod).toBe(
+      'MERGE',
+    );
+    const queue = await run('BaseBranchMergeQueue', {
+      branch: 'main',
+      qualified: 'refs/heads/main',
+    });
+    expect(queue.mergeQueue).toBeNull();
+    expect(queue.ref.rules.nodes).toContainEqual({ type: 'PULL_REQUEST' });
+    const feature = await run('BaseBranchMergeQueue', {
+      branch: 'feature',
+      qualified: 'refs/heads/feature',
+    });
+    expect(feature.ref.rules.nodes).toEqual([]);
+
+    // `last: 1` is the newest request on a head, whatever state the older one is in.
+    const api = request(app.getHttpServer());
+    await api
+      .patch(
+        `/api/repositories/${username}/public-repo/pulls/${pullRequestNumber}/close`,
+      )
+      .set('cookie', owner.cookie)
+      .expect(200);
+    const newer = await api
+      .post(`/api/repositories/${username}/public-repo/pulls`)
+      .set('cookie', owner.cookie)
+      .send({ title: 'Newer', base: 'main', head: 'feature' })
+      .expect(201);
+    const lastOne = await run('FindPRDetailsForBranch', { head: 'feature' });
+    expect(
+      lastOne.pullRequests.nodes.map((node: { number: number }) => node.number),
+    ).toEqual([newer.body.number]);
+
+    // The tail of a list shown oldest first, after a cursor handed out in that order, with pageInfo read the way it is shown.
+    const ascending = async (page: string, after?: string) => {
+      const response = await graphql(
+        `query($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(headRefName: "feature", orderBy: { field: CREATED_AT, direction: ASC }, ${page}, after: $after) { edges { cursor node { number } } pageInfo { hasNextPage hasPreviousPage startCursor endCursor } } } }`,
+        { owner: username, name: 'public-repo', after },
+        owner.key,
+      ).expect(200);
+      expect(response.body.errors).toBeUndefined();
+      return response.body.data.repository.pullRequests as {
+        edges: { cursor: string; node: { number: number } }[];
+        pageInfo: object;
+      };
+    };
+    const all = (await ascending('first: 100')).edges;
+    expect(all.at(-1)!.node.number).toBe(newer.body.number);
+    const tail = await ascending('last: 1');
+    expect(tail.edges.map((edge) => edge.node.number)).toEqual([
+      newer.body.number,
+    ]);
+    expect(tail.pageInfo).toEqual({
+      hasNextPage: false,
+      hasPreviousPage: true,
+      startCursor: all.at(-1)!.cursor,
+      endCursor: all.at(-1)!.cursor,
+    });
+    // After the oldest, the tail is still the newest, with any requests between before it; after the one before it, nothing lies between, the cursor's own row included.
+    for (const [after, hasPreviousPage] of [
+      [all[0]!.cursor, all.length > 2],
+      [all.at(-2)!.cursor, false],
+    ] as const) {
+      const page = await ascending('last: 1', after);
+      expect(page.edges.map((edge) => edge.node.number)).toEqual([
+        newer.body.number,
+      ]);
+      expect(page.pageInfo).toMatchObject({
+        hasNextPage: false,
+        hasPreviousPage,
+      });
+    }
+    // After the newest, nothing follows: its own row is not read again.
+    expect((await ascending('last: 1', all.at(-1)!.cursor)).edges).toEqual([]);
+
+    await request(app.getHttpServer())
+      .delete(
+        `/api/repositories/${username}/public-repo/rulesets/${ruleset.body.id}`,
+      )
+      .set('cookie', owner.cookie)
+      .expect(204);
+  });
 });

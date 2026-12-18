@@ -149,6 +149,12 @@ generate it once and back it up with the rest of `.env`. Commits GitHub signed,
 such as the merges in an imported repository, show as verified without any
 setup.
 
+## Database
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `MERGE_LOCK_CONNECTIONS` | Postgres connections, apart from the API's main pool, that each hold one running pull request merge (`merge-async`) for as long as it runs. A merge asked for while all are taken is refused with `503`, to be retried | `10` |
+
 ## Rate limits
 
 The API counts requests in Redis, one window a minute per caller. `REDIS_URL`

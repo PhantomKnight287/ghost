@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { MaterializerModule } from '../../materializer/materializer.module.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import { CodeownersService } from '../../services/codeowners/codeowners.service.js';
+import { MergeBuilderService } from '../../services/pull-requests/merge-builder.service.js';
 import { PullRequestRulesService } from '../../services/rulesets/pull-request-rules.service.js';
 import { RuleSuitesService } from '../../services/rulesets/rule-suites.service.js';
 import { RulesetVerdictsService } from '../../services/rulesets/ruleset-verdicts.service.js';
@@ -23,6 +24,9 @@ import { ReviewRequestsService } from './review-requests.service.js';
 import { ReviewThreadsService } from './review-threads.service.js';
 import { ReviewsController } from './reviews.controller.js';
 import { ReviewsService } from './reviews.service.js';
+import { MergeRequestsService } from './merge-requests.service.js';
+import { StackMergeService } from './stack-merge.service.js';
+import { StacksService } from './stacks.service.js';
 import { ViewedFilesService } from './viewed-files.service.js';
 import { ViewerPullRequestsController } from './viewer-pull-requests.controller.js';
 
@@ -42,10 +46,14 @@ import { ViewerPullRequestsController } from './viewer-pull-requests.controller.
   ],
   providers: [
     PullRequestsService,
+    MergeBuilderService,
     ViewedFilesService,
     ReviewsService,
     ReviewRequestsService,
     ReviewThreadsService,
+    StacksService,
+    StackMergeService,
+    MergeRequestsService,
     UsersService,
     RepositoryAccessService,
     PushTransactionService,
@@ -64,6 +72,9 @@ import { ViewerPullRequestsController } from './viewer-pull-requests.controller.
     ReviewRequestsService,
     ReviewThreadsService,
     PullRequestRulesService,
+    StacksService,
+    StackMergeService,
+    MergeRequestsService,
   ],
 })
 export class PullRequestsModule {}

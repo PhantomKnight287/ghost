@@ -26,6 +26,7 @@ import { LabelConnection } from '../../types/label.type.js';
 import { Actor, RepositoryOwner } from '../../types/node.interface.js';
 import {
   AutoMergeRequestNode,
+  MergeQueueEntryNode,
   MilestoneNode,
   ProjectV2ItemConnection,
   ReactionGroup,
@@ -344,6 +345,12 @@ export class PullRequestResolver {
 
   @ResolveField(() => AutoMergeRequestNode, { nullable: true })
   autoMergeRequest() {
+    return null;
+  }
+
+  /** Ghost has no merge queue, so no pull request is ever queued. */
+  @ResolveField(() => MergeQueueEntryNode, { nullable: true })
+  mergeQueueEntry() {
     return null;
   }
 

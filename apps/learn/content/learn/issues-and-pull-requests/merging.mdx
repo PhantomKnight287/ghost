@@ -3,7 +3,7 @@ title: Merging
 description: Merge, squash and rebase, all built in the base cache and landed through commitPush, and the one shortcut that would corrupt a log.
 ---
 
-`POST /api/repositories/:owner/:repo/pulls/:number/merge` takes `method`: `merge` (default), `squash` or `rebase` (<Adr file="0027-squash-and-rebase-carry-the-head-along" />). All three build their result in the **base** cache, with the head lent as an alternate, then land it with `commitPush` like any push. Code: <Source path="apps/api/src/resources/pull-requests/pull-requests.service.ts" symbol="mergePullRequest" />.
+`POST /api/repositories/:owner/:repo/pulls/:number/merge` takes `method`: `merge` (default), `squash` or `rebase` (<Adr file="0027-squash-and-rebase-carry-the-head-along" />). All three build their result in the **base** cache, with the head lent as an alternate, then land it with `commitPush` like any push. A stacked request merges together with every unmerged request below it, bottom up, each built onto the merge of the one below and landed in the same one push (<Adr file="0045-stacks-are-rows-and-merge-as-one-push" />); a request in no stack is a group of one. Code: <Source path="apps/api/src/resources/pull-requests/stack-merge.service.ts" symbol="mergeGroup" />, with the building and packing in <Source path="apps/api/src/services/pull-requests/merge-builder.service.ts" symbol="build" /> and <Source path="apps/api/src/services/pull-requests/merge-builder.service.ts" symbol="pack" />.
 
 | Method | Builds |
 | --- | --- |
@@ -27,7 +27,7 @@ Why include the head tip even for squash and rebase, where it becomes unreachabl
 
 ## Concurrency
 
-The CAS's `oldOid` is the base tip the merge was built against. If someone pushes to the base meanwhile, the CAS fails with `NonFastForwardError` and the merge can be retried against the new tip. The uploaded entry is an orphan, i.e. garbage. Inside the commit, the pull request row is locked `FOR UPDATE`, so it cannot be closed or turned into a draft between the check and the push.
+The CAS's `oldOid` is the base tip the merge was built against. If someone pushes to the base meanwhile, the CAS fails with `NonFastForwardError` and the merge can be retried against the new tip. The uploaded entry is an orphan, i.e. garbage. Inside the commit, the stack row is locked first, then every member's pull request row `FOR UPDATE` in position order, so no request of the group can be closed, turned into a draft or pushed to between the check and the push, and the stack cannot change under it. Closing a stacked request takes the stack lock first too, so the two never wait on each other in opposite orders.
 
 ## Conflicts vs errors
 
@@ -35,7 +35,7 @@ The CAS's `oldOid` is the base tip the merge was built against. If someone pushe
 
 ## After landing
 
-In order: the merge is billed (the account must have room left), LFS objects the head's pointers name are copied into the base, the row becomes `merged` with `mergeCommitSha` and `mergedAt`, the issue closes with a `merged` event, references in the body and commits close what they promise (only into the default branch), pull refs resync for every other request into that base, and the timeline and events are recorded.
+One pack carries the whole group, and one `commitPush` moves the base once, from the tip the bottom request was built on to the target's merge. In order: the merge is billed (the account must have room left), LFS objects the head's pointers name are copied into the base, each member's row becomes `merged` with its own `mergeCommitSha` and `mergedAt`, its issue closes with a `merged` event, the next unmerged stack entry is retargeted at the stack base, references in the body and commits close what they promise (only into the default branch), pull refs resync for every other request into that base, and the timeline and events are recorded.
 
 Rebased commits lose their signatures, as with any `git rebase`. A head made only of merge commits rebases to nothing and is refused.
 

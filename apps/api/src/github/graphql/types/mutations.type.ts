@@ -458,7 +458,7 @@ export class UpdatePullRequestInput {
   @Field(() => String, { nullable: true })
   body?: string | null;
 
-  /** Ghost's branches never move once a request is open; any other base answers UNPROCESSABLE. */
+  /** Retargets the request at another branch, except a stacked one, which moves only with its stack and answers UNPROCESSABLE. */
   @Allow()
   @Field(() => String, { nullable: true })
   baseRefName?: string | null;

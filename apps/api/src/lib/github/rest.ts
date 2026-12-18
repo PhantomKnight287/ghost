@@ -21,6 +21,7 @@ import type { GithubLabelDTO } from '../../github/rest/issues/dto/label.dto.js';
 import type {
   GithubPullCommitDTO,
   GithubPullDTO,
+  GithubPullStackDTO,
 } from '../../github/rest/pulls/dto/pull.dto.js';
 import type { GithubReviewDTO } from '../../github/rest/pulls/dto/review-comment.dto.js';
 import type {
@@ -366,6 +367,7 @@ export type PullRestSource = {
   base: RestRepositoryObject;
   head: RestRepositoryObject | null;
   reviewers: RequestedReviewers;
+  stack: GithubPullStackDTO | null;
 };
 
 /** The figures only a single pull request's response carries, from PullRequestsService.getPullRequest. */
@@ -465,6 +467,7 @@ export function toPullRest(
     author_association: authorAssociation(issue.authorUsername, context),
     auto_merge: null,
     draft: pull.draft,
+    stack: pull.stack,
     ...(detail && {
       merged,
       mergeable: detail.mergeable,

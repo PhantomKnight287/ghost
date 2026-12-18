@@ -7,7 +7,7 @@ import { type Database, schema } from '@ghost/db';
 import type { INestApplication } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DATABASE } from '../src/database/database.module.js';
 import { PullRequestRangesService } from '../src/services/pull-requests/pull-request-ranges.service.js';
@@ -161,6 +161,73 @@ describe.skipIf(!hasBackends)('pull requests merged by a push', () => {
       mergeCommitSha: head,
     });
     expect(await changed(number)).toEqual(['fast-gone.txt']);
+  });
+
+  it('advances the stack when the push merging its bottom request deletes that head, rather than closing the request above on it', async () => {
+    await branch('stack-a');
+    git('checkout', '-q', '-B', 'stack-b', 'stack-a');
+    commit('stack-b.txt', 'stack-b');
+    await push('stack-b');
+    git('checkout', '-q', 'main');
+    const lower = await open('stack-a');
+    const upper = (
+      await api()
+        .post(pulls())
+        .set('cookie', user.cookie)
+        .send({ title: 'stack-b', base: 'stack-a', head: 'stack-b' })
+        .expect(201)
+    ).body.number as number;
+    await api()
+      .post(`/api/v3/repos/${owner}/${repo}/stacks`)
+      .set('authorization', `token ${user.key}`)
+      .send({ pull_requests: [lower, upper] })
+      .expect(201);
+    git('merge', '-q', '--ff-only', 'stack-a');
+    await push('main', ':stack-a');
+
+    expect((await settled(lower, 'merged')).state).toBe('merged');
+    const above = (
+      await api()
+        .get(`/api/v3/repos/${owner}/${repo}/pulls/${upper}`)
+        .set('authorization', `token ${user.key}`)
+        .expect(200)
+    ).body;
+    expect([above.state, above.base.ref]).toEqual(['open', 'main']);
+  });
+
+  it('closes a request whose head was deleted though it was retargeted while its close was worked out', async () => {
+    const head = await branch('gone-head');
+    const number = await open('gone-head');
+    const db = app.get<Database>(DATABASE);
+    const own = and(
+      eq(schema.pullRequest.baseRepositoryId, repositoryId),
+      eq(schema.pullRequest.headRef, 'gone-head'),
+    );
+    const ranges = app.get(PullRequestRangesService);
+    const atClose = ranges.atClose.bind(ranges);
+    const spy = vi
+      .spyOn(ranges, 'atClose')
+      .mockImplementationOnce(async (request, tips) => {
+        const closing = await atClose(request, tips);
+        await db
+          .update(schema.pullRequest)
+          .set({ baseRef: 'elsewhere' })
+          .where(own);
+        return (
+          closing ?? { state: 'closed', closedBaseSha: head, headSha: head }
+        );
+      });
+    try {
+      await push(':gone-head');
+      expect((await settled(number, 'closed')).state).toBe('closed');
+    } finally {
+      spy.mockRestore();
+    }
+    const [row] = await db
+      .select({ closedBaseSha: schema.pullRequest.closedBaseSha })
+      .from(schema.pullRequest)
+      .where(own);
+    expect(row!.closedBaseSha).toBeNull();
   });
 
   it('records a close that arrives before the merging push is recorded as the merge', async () => {
@@ -448,6 +515,90 @@ describe.skipIf(!hasBackends)('pull requests merged by a push', () => {
         mergeCommitSha: mergeCommit,
       });
       expect(await changed(number)).toEqual(['landed.txt']);
+    });
+  });
+
+  describe('a stack whose requests merge by a push', () => {
+    const v3 = (number: number) =>
+      `/api/v3/repos/${owner}/${repo}/pulls/${number}`;
+    const baseOf = async (number: number) =>
+      (
+        await api()
+          .get(v3(number))
+          .set('authorization', `token ${user.key}`)
+          .expect(200)
+      ).body.base.ref as string;
+    /** `name` off `from`, with one file of its own, pushed, and a request from it into `from`. */
+    const stacked = async (name: string, from: string) => {
+      git('checkout', '-q', '-B', name, from);
+      commit(`${name}.txt`, name);
+      await push(name);
+      git('checkout', '-q', 'main');
+      return (
+        await api()
+          .post(pulls())
+          .set('cookie', user.cookie)
+          .send({ title: name, base: from, head: name })
+          .expect(201)
+      ).body.number as number;
+    };
+    const stack = async (numbers: number[]) =>
+      (
+        await api()
+          .post(`/api/v3/repos/${owner}/${repo}/stacks`)
+          .set('authorization', `token ${user.key}`)
+          .send({ pull_requests: numbers })
+          .expect(201)
+      ).body.number as number;
+
+    it('retargets the next request at the stack base once the bottom merges', async () => {
+      const bottom = await stacked('a', 'main');
+      const next = await stacked('b', 'a');
+      await stack([bottom, next]);
+
+      git('merge', '-q', '--no-ff', '-m', 'merge a', 'a');
+      await push('main');
+
+      expect((await settled(bottom, 'merged')).state).toBe('merged');
+      expect(await baseOf(next)).toBe('main');
+      const { body } = await api()
+        .get(`/api/repositories/${owner}/${repo}/issues/${next}/timeline`)
+        .expect(200);
+      expect(
+        body.timeline
+          .filter(
+            (item: { kind: string; event?: { type: string } }) =>
+              item.kind === 'event' && item.event!.type === 'base_ref_changed',
+          )
+          .map((item: { event: unknown }) => item.event),
+      ).toEqual([
+        expect.objectContaining({
+          details: { from: 'a', to: 'main' },
+          actorUsername: '',
+        }),
+      ]);
+      expect(await changed(next)).toEqual(['b.txt']);
+    });
+
+    it('leaves the stack as it is when a request is folded into the one below', async () => {
+      const bottom = await stacked('fold-a', 'main');
+      const middle = await stacked('fold-b', 'fold-a');
+      const top = await stacked('fold-c', 'fold-b');
+      const number = await stack([bottom, middle, top]);
+
+      git('checkout', '-q', 'fold-a');
+      git('merge', '-q', '--no-ff', '-m', 'fold b into a', 'fold-b');
+      await push('fold-a');
+      git('checkout', '-q', 'main');
+
+      expect((await settled(middle, 'merged')).state).toBe('merged');
+      expect(await baseOf(top)).toBe('fold-b');
+      expect(await baseOf(bottom)).toBe('main');
+      const { body } = await api()
+        .get(`/api/v3/repos/${owner}/${repo}/stacks/${number}`)
+        .set('authorization', `token ${user.key}`)
+        .expect(200);
+      expect(body.pull_requests).toHaveLength(3);
     });
   });
 });

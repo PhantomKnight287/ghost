@@ -9,8 +9,8 @@ import { mergeStateOf } from '../../../lib/github/merge-state.js';
 import { DATABASE } from '../../../database/database.module.js';
 import { orNull } from '../../../lib/github/authorize.js';
 import {
-  GithubConflictError,
   GithubNotFoundError,
+  GithubValidationError,
   NotMergeableError,
   UnprocessableError,
 } from '../../../lib/github/github.errors.js';
@@ -35,11 +35,14 @@ import {
   PullRequestNotOpenError,
 } from '../../../lib/pull-requests/pull-requests.errors.js';
 import { visibleReview } from '../../../lib/pull-requests/reviews.js';
+import { BranchNotFoundError } from '../../../lib/repositories/repositories.errors.js';
 import { RulesetViolationError } from '../../../lib/rulesets/rulesets.errors.js';
 import type { IssueDTO } from '../../../resources/issues/dto/issue.dto.js';
 import { IssuesService } from '../../../resources/issues/issues.service.js';
+import { MergeRequestsService } from '../../../resources/pull-requests/merge-requests.service.js';
 import { PullRequestsService } from '../../../resources/pull-requests/pull-requests.service.js';
 import { ReviewRequestsService } from '../../../resources/pull-requests/review-requests.service.js';
+import { StacksService } from '../../../resources/pull-requests/stacks.service.js';
 import type {
   GithubRepositoryTarget,
   GithubViewer,
@@ -48,6 +51,7 @@ import { RepositoryNodesService } from '../../graphql/resolvers/repository/repos
 import type { RepositoryNode } from '../../graphql/types/repository.type.js';
 import type { GithubPageQueryDTO } from '../issues/dto/issue.dto.js';
 import { GithubIssuesService } from '../issues/issues.service.js';
+import type { GithubMergeAsyncDTO } from './dto/merge-async.dto.js';
 import type {
   GithubCreatePullDTO,
   GithubListPullsQueryDTO,
@@ -79,6 +83,8 @@ export class GithubPullsService {
     private readonly issues: IssuesService,
     private readonly pulls: PullRequestsService,
     private readonly reviewRequests: ReviewRequestsService,
+    private readonly stacks: StacksService,
+    private readonly merges: MergeRequestsService,
     private readonly repositories: RepositoryNodesService,
     private readonly config: ConfigService,
   ) {}
@@ -246,15 +252,24 @@ export class GithubPullsService {
       requesterId: signedIn.userId,
     };
     const current = await this.pulls.load(ref);
-    if (body.base !== undefined && body.base !== current.pullRequest.baseRef)
-      throw new UnprocessableError(
-        'Ghost cannot change the base branch of a pull request',
-      );
-    if (body.title !== undefined || body.body !== undefined)
-      await this.pulls.updatePullRequest({
-        ...ref,
-        body: { title: body.title, body: body.body },
-      });
+    if (
+      body.title !== undefined ||
+      body.body !== undefined ||
+      body.base !== undefined
+    )
+      await this.pulls
+        .updatePullRequest({
+          ...ref,
+          body: { title: body.title, body: body.body, base: body.base },
+        })
+        .catch((error: unknown) => {
+          // GitHub names the field for a base that is not a branch, where Ghost answers 404 for the branch.
+          if (error instanceof BranchNotFoundError)
+            throw new GithubValidationError([
+              { resource: 'PullRequest', field: 'base', code: 'invalid' },
+            ]);
+          throw error;
+        });
     // Setting the state a request already has is a no-op on GitHub; Ghost refuses it.
     const state = current.pullRequest.state;
     if (body.state === 'closed' && state === 'open')
@@ -355,21 +370,13 @@ export class GithubPullsService {
       number,
       requesterId: signedIn.userId,
     };
-    if (body.sha) {
-      // ponytail: checked before the merge, not under its lock; a push landing in between merges the newer head.
-      const { headSha } = await this.pulls.getPullRequest(ref);
-      if (headSha !== body.sha)
-        throw new GithubConflictError(
-          'Head branch was modified. Review and try the merge again.',
-        );
-    }
     try {
-      const { mergeCommitSha } = await this.pulls.mergePullRequest({
+      const { mergeCommitSha } = await this.merges.mergeLegacy({
         ...ref,
         method: body.merge_method,
         title: body.commit_title || undefined,
         message: body.commit_message,
-        compat: true,
+        expectedHeadSha: body.sha,
       });
       return {
         sha: mergeCommitSha,
@@ -388,6 +395,49 @@ export class GithubPullsService {
         throw new NotMergeableError(error.message);
       throw error;
     }
+  }
+
+  /** GitHub's merge-async: the request and every unmerged stack entry below it, merged in the background. */
+  async mergeAsync(
+    { owner, repo, viewer }: GithubRepositoryTarget,
+    number: number,
+    body: GithubMergeAsyncDTO,
+  ) {
+    const { repository, viewer: signedIn } = await this.github.writable(
+      owner,
+      repo,
+      viewer,
+      'PUT /repos/:owner/:repo/pulls/:number/merge-async',
+    );
+    return this.merges.submit({
+      ...this.github.ref(repository, signedIn),
+      number,
+      requesterId: signedIn.userId,
+      method: body.merge_method,
+      action: body.merge_action ?? 'default',
+      sha: body.sha,
+      title: body.commit_title || undefined,
+      message: body.commit_message,
+      bypassRules: body.bypass_rules,
+    });
+  }
+
+  async mergeAsyncResult(
+    { owner, repo, viewer }: GithubRepositoryTarget,
+    number: number,
+    uuid: string,
+  ) {
+    const { repository, viewer: signedIn } = await this.github.writable(
+      owner,
+      repo,
+      viewer,
+      'GET /repos/:owner/:repo/pulls/:number/merge-async/:uuid',
+    );
+    return this.merges.read({
+      ...this.github.ref(repository, signedIn),
+      number,
+      uuid,
+    });
   }
 
   /** The issue behind a pull request number; 404 for an issue, as GitHub answers `/pulls/:number` for one. */
@@ -454,16 +504,20 @@ export class GithubPullsService {
       ],
       labels: issues.flatMap((issue) => issue.labels),
     });
-    // Requests sharing a base branch share one in-flight lookup.
-    const baseTip = new Map<string, Promise<string | null>>();
+    const stacks = await this.stacks.stackOf(
+      [...rows.values()].map((row) => row.id),
+    );
+    // Requests and stacks sharing a base branch share one in-flight lookup.
+    const tips = new Map<string, Promise<string | null>>();
+    const baseTip = (ref: string) => {
+      if (!tips.has(ref))
+        tips.set(ref, this.pulls.branchTip(repository.ghostId, ref));
+      return tips.get(ref)!;
+    };
     return Promise.all(
       issues.map(async (issue, index) => {
         const row = rows.get(issue.id)!;
-        if (!baseTip.has(row.baseRef))
-          baseTip.set(
-            row.baseRef,
-            this.pulls.branchTip(row.baseRepositoryId, row.baseRef),
-          );
+        const stack = stacks.get(row.id);
         // The stored head is only refreshed on merge, so an open request reads its branch.
         const headSha =
           (row.state === 'open' &&
@@ -478,7 +532,7 @@ export class GithubPullsService {
             baseRef: row.baseRef,
             headRef: row.headRef,
             headSha,
-            baseSha: (await baseTip.get(row.baseRef)) ?? null,
+            baseSha: await baseTip(row.baseRef),
             mergeCommitSha: row.mergeCommitSha,
             mergedAt: row.mergedAt,
             base,
@@ -486,6 +540,18 @@ export class GithubPullsService {
               ? (heads.get(row.headRepositoryId) ?? null)
               : null,
             reviewers: reviewers[index]!,
+            stack: stack
+              ? {
+                  id: stack.id,
+                  number: stack.number,
+                  size: stack.size,
+                  position: stack.position,
+                  base: {
+                    ref: stack.baseRef,
+                    sha: await baseTip(stack.baseRef),
+                  },
+                }
+              : null,
           },
           context,
           detail,

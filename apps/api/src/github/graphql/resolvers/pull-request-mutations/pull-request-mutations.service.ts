@@ -8,6 +8,7 @@ import {
 } from '../../../../lib/github/node-id.js';
 import { IssuesService } from '../../../../resources/issues/issues.service.js';
 import { PullRequestsService } from '../../../../resources/pull-requests/pull-requests.service.js';
+import { MergeRequestsService } from '../../../../resources/pull-requests/merge-requests.service.js';
 import { ReviewRequestsService } from '../../../../resources/pull-requests/review-requests.service.js';
 import { ReviewThreadsService } from '../../../../resources/pull-requests/review-threads.service.js';
 import type { GithubViewer } from '../../../auth/github-request.js';
@@ -27,6 +28,7 @@ import { PullRequestNodesService } from '../pull-request/pull-request-nodes.serv
 export class PullRequestMutationsService {
   constructor(
     private readonly pulls: PullRequestsService,
+    private readonly merges: MergeRequestsService,
     private readonly reviewRequests: ReviewRequestsService,
     private readonly issues: IssuesService,
     private readonly mutations: IssueMutationsService,
@@ -85,10 +87,6 @@ export class PullRequestMutationsService {
     );
     requireWriteScope(signedIn, 'updatePullRequest', repository);
     const current = await this.node(repository, ref.number, signedIn);
-    if (input.baseRefName != null && input.baseRefName !== current.baseRefName)
-      throw new UnprocessableError(
-        'Ghost cannot change the base branch of a pull request',
-      );
     if (
       input.state === PullRequestUpdateState.OPEN &&
       current.state === PullRequestState.MERGED
@@ -106,10 +104,18 @@ export class PullRequestMutationsService {
       signedIn.userId,
       loaders,
       async () => {
-        if (input.title != null || input.body !== undefined)
+        if (
+          input.title != null ||
+          input.body !== undefined ||
+          input.baseRefName != null
+        )
           await this.pulls.updatePullRequest({
             ...ref,
-            body: { title: input.title ?? undefined, body: input.body },
+            body: {
+              title: input.title ?? undefined,
+              body: input.body,
+              base: input.baseRefName ?? undefined,
+            },
           });
         // Setting the state a request already has is a no-op on GitHub; Ghost refuses it.
         if (
@@ -192,15 +198,7 @@ export class PullRequestMutationsService {
       viewer,
       loaders,
       async (ref) => {
-        if (input.expectedHeadOid) {
-          // ponytail: checked before the merge, not under its lock; a push landing in between merges the newer head.
-          const { headSha } = await this.pulls.getPullRequest(ref);
-          if (headSha !== input.expectedHeadOid)
-            throw new UnprocessableError(
-              'Head branch was modified. Review and try the merge again.',
-            );
-        }
-        await this.pulls.mergePullRequest({
+        await this.merges.mergeLegacy({
           ...ref,
           method: input.mergeMethod
             ? (input.mergeMethod.toLowerCase() as Lowercase<
@@ -209,7 +207,7 @@ export class PullRequestMutationsService {
             : undefined,
           title: input.commitHeadline || undefined,
           message: input.commitBody ?? undefined,
-          compat: true,
+          expectedHeadSha: input.expectedHeadOid ?? undefined,
         });
       },
     );

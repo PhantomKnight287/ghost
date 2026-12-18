@@ -11,11 +11,13 @@ import { RepositoryAccessService } from '../git/repository-access/repository-acc
 import { UsersService } from '../users/users.service.js';
 import { IssueReferencesService } from './issue-references.service.js';
 import type { PullRequestRangesService } from '../pull-requests/pull-request-ranges.service.js';
+import type { PullRefsService } from '../git/pull-refs/pull-refs.service.js';
 
 // These issues never close a pull request, so no branch range is kept.
 const noRanges = {
   atClose: async () => null,
 } as unknown as PullRequestRangesService;
+const noPullRefs = {} as PullRefsService;
 
 const CONNECTION = process.env.TEST_DATABASE_URL;
 const MIGRATIONS = path.resolve(
@@ -58,6 +60,7 @@ describe.skipIf(!CONNECTION)('issue references', () => {
       new RepositoryAccessService(db),
       references,
       noRanges,
+      noPullRefs,
     );
   });
 
@@ -344,6 +347,55 @@ describe.skipIf(!CONNECTION)('issue references', () => {
     await expect(issues.reopenIssue(ref)).rejects.toThrow(
       PullRequestReopenError,
     );
+  });
+
+  it('works a manual close out again on the base a request was retargeted to meanwhile', async () => {
+    const pull = await open('retargeted', null, true);
+    await db.insert(schema.pullRequest).values({
+      issueId: pull.id,
+      baseRepositoryId: repository.id,
+      baseRef: 'main',
+      headRepositoryId: repository.id,
+      headRef: 'retargeted',
+      headSha: 'eeee',
+    });
+    // The first range is worked out on main, and a retarget to release commits before the close takes the request.
+    let reads = 0;
+    const ranges = {
+      atClose: async () => {
+        reads++;
+        if (reads > 1) return null;
+        await db
+          .update(schema.pullRequest)
+          .set({ baseRef: 'release' })
+          .where(eq(schema.pullRequest.issueId, pull.id));
+        return { state: 'closed', closedBaseSha: 'ffff', headSha: 'eeee' };
+      },
+    } as unknown as PullRequestRangesService;
+    const closing = new IssuesService(
+      db,
+      new UsersService(db),
+      new RepositoryAccessService(db),
+      references,
+      ranges,
+      noPullRefs,
+    );
+
+    await closing.closeIssue({
+      username: 'refspec-owner',
+      repo: 'app',
+      number: pull.number,
+      requesterId: OWNER,
+    });
+    expect(reads).toBe(2);
+    const [row] = await db
+      .select({
+        state: schema.pullRequest.state,
+        closedBaseSha: schema.pullRequest.closedBaseSha,
+      })
+      .from(schema.pullRequest)
+      .where(eq(schema.pullRequest.issueId, pull.id));
+    expect(row).toEqual({ state: 'closed', closedBaseSha: null });
   });
 
   it('reports a merged pull request as merged rather than closed', async () => {

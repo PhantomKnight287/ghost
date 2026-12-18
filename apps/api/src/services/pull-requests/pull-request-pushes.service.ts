@@ -18,7 +18,11 @@ import { RepositoryMaterializerService } from '../git/materializer/repository-ma
 import { PullRefsService } from '../git/pull-refs/pull-refs.service.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { landingCommit } from '../../lib/git/merge/landing-commit.js';
-import { closePullRequest } from '../../lib/pull-requests/close-pull-request.js';
+import { lockBaseBranch } from '../../lib/pull-requests/base-branch-lock.js';
+import {
+  closePullRequest,
+  RETARGETED,
+} from '../../lib/pull-requests/close-pull-request.js';
 import { PullRequestRangesService } from './pull-request-ranges.service.js';
 
 /** Puts what a push did to open pull requests into their timelines: commits added to a head, and a head brought into its base, which merges the request. Every writer of a branch calls it once the push has landed: git pushes, applied suggestions, and merges into a branch another request is from. */
@@ -76,39 +80,53 @@ export class PullRequestPushesService {
     if (deleted.size === 0) return;
     const moved = branchMoves(transitions);
 
-    const affected = await this.db
-      .select({
-        id: schema.pullRequest.id,
-        issueId: schema.pullRequest.issueId,
-        baseRepositoryId: schema.pullRequest.baseRepositoryId,
-        baseRef: schema.pullRequest.baseRef,
-        headRepositoryId: schema.pullRequest.headRepositoryId,
-        headRef: schema.pullRequest.headRef,
-      })
-      .from(schema.pullRequest)
-      .innerJoin(schema.issue, eq(schema.issue.id, schema.pullRequest.issueId))
-      .where(
-        and(
-          eq(schema.pullRequest.state, 'open'),
-          lte(schema.issue.createdAt, receivedAt),
-          or(
-            and(
-              eq(schema.pullRequest.headRepositoryId, repositoryId),
-              inArray(schema.pullRequest.headRef, [...deleted.keys()]),
-            ),
-            and(
-              eq(schema.pullRequest.baseRepositoryId, repositoryId),
-              inArray(schema.pullRequest.baseRef, [...deleted.keys()]),
+    const affected = await this.db.transaction(async (tx) => {
+      // A retarget onto one of these branches checks it still exists under the same lock, so it either committed before this read or was refused. Sorted, so two deletions take them in one order.
+      for (const branch of [...deleted.keys()].sort())
+        await lockBaseBranch(tx, repositoryId, branch);
+      return tx
+        .select({
+          id: schema.pullRequest.id,
+          issueId: schema.pullRequest.issueId,
+          baseRepositoryId: schema.pullRequest.baseRepositoryId,
+          baseRef: schema.pullRequest.baseRef,
+          headRepositoryId: schema.pullRequest.headRepositoryId,
+          headRef: schema.pullRequest.headRef,
+        })
+        .from(schema.pullRequest)
+        .innerJoin(
+          schema.issue,
+          eq(schema.issue.id, schema.pullRequest.issueId),
+        )
+        .where(
+          and(
+            eq(schema.pullRequest.state, 'open'),
+            lte(schema.issue.createdAt, receivedAt),
+            or(
+              and(
+                eq(schema.pullRequest.headRepositoryId, repositoryId),
+                inArray(schema.pullRequest.headRef, [...deleted.keys()]),
+              ),
+              and(
+                eq(schema.pullRequest.baseRepositoryId, repositoryId),
+                inArray(schema.pullRequest.baseRef, [...deleted.keys()]),
+              ),
             ),
           ),
-        ),
-      );
+        );
+    });
 
-    for (const pull of affected) {
-      const headDeleted =
-        pull.headRepositoryId === repositoryId
-          ? deleted.get(pull.headRef)
-          : undefined;
+    // Requests whose head went first: one this push merged advances its stack, so a request based on that head moves to the stack base instead of closing with its deleted base.
+    const headsFirst = affected
+      .map((pull) => ({
+        pull,
+        headDeleted:
+          pull.headRepositoryId === repositoryId
+            ? deleted.get(pull.headRef)
+            : undefined,
+      }))
+      .toSorted((a, b) => Number(!!b.headDeleted) - Number(!!a.headDeleted));
+    for (const { pull, headDeleted } of headsFirst) {
       const baseDeleted =
         pull.baseRepositoryId === repositoryId
           ? deleted.get(pull.baseRef)
@@ -165,13 +183,29 @@ export class PullRequestPushesService {
       baseSha,
       baseBefore,
     });
-    await this.db.transaction(async (tx) => {
-      const closed = await closePullRequest(tx, {
+    const closed = await this.db.transaction(async (tx) => {
+      const target = {
         issueId: pull.issueId,
         actorId: pushedBy,
+        branchTip: this.ranges.branchTip,
+      };
+      const tried = await closePullRequest(tx, {
+        ...target,
         closing,
+        baseRef: pull.baseRef,
+        // a deleted base closes only the requests still on it, and one advanced off it since stays open
+        onBase: !headDeleted,
       });
-      if (closed && headDeleted)
+      // A deleted head closes the request whatever it targets now, without the range worked out on its old base.
+      const closed =
+        tried === RETARGETED
+          ? await closePullRequest(tx, {
+              ...target,
+              closing: null,
+              baseRef: pull.baseRef,
+            })
+          : tried;
+      if (closed && closed !== RETARGETED && headDeleted)
         await tx.insert(schema.issueEvent).values({
           issueId: pull.issueId,
           actorId: pushedBy,
@@ -180,7 +214,9 @@ export class PullRequestPushesService {
           // the close was written at the same now(); the deletion that caused it reads first
           createdAt: sql`now() - interval '1 millisecond'`,
         });
+      return closed === RETARGETED ? null : closed;
     });
+    if (closed?.retargeted) this.pullRefs.syncInBackground(closed.retargeted);
   }
 
   /** Marks merged each open request whose head this push brought into its base, as GitHub does for a merge made outside it. The base just before the push is kept, so the request still reads as the change it was. */
@@ -242,7 +278,7 @@ export class PullRequestPushesService {
       });
       if (!landing) continue;
 
-      await this.db.transaction((tx) =>
+      const closed = await this.db.transaction((tx) =>
         closePullRequest(tx, {
           issueId: pull.issueId,
           actorId: pushedBy,
@@ -252,8 +288,14 @@ export class PullRequestPushesService {
             closedBaseSha: before,
             headSha: head,
           },
+          baseRef: pull.baseRef,
+          onBase: true,
+          branchTip: this.ranges.branchTip,
         }),
       );
+      // onBase: a request retargeted since answers null, never RETARGETED
+      if (closed && closed !== RETARGETED && closed.retargeted)
+        this.pullRefs.syncInBackground(closed.retargeted);
     }
   }
 

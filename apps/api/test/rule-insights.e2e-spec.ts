@@ -519,7 +519,8 @@ describe.skipIf(!hasBackends)('rule insights', { timeout: 30_000 }, () => {
         .mockRejectedValueOnce(new Error('bookkeeping failed'));
 
       try {
-        await merge(number, { bypassRules: true }).expect(500);
+        // The merge has landed, so it answers as merged whatever the bookkeeping did.
+        await merge(number, { bypassRules: true }).expect(201);
       } finally {
         afterPush.mockRestore();
       }

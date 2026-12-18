@@ -27,3 +27,4 @@ GitHub closes a request whose base branch is deleted too, unless it retargets it
 - A request opened while its head or base branch is missing, before the push that deleted it is recorded or from before this decision, still reads at its last known head with nothing to merge rather than answering 404.
 - Restoring a deleted head branch records no event and reopens nothing by itself.
 - Only requests opened before the deleting push was received are closed by it; one opened on a branch restored since stays open.
+- Deleting a base branch closes a request even when it is stacked on that branch, until a later part of [0045](0045-stacks-are-rows-and-merge-as-one-push.md) moves such requests instead.
