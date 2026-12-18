@@ -37,9 +37,14 @@ import {
 } from '../../lib/git/diff/diff.js';
 import { RepositoryMaterializerService } from '../../services/git/materializer/repository-materializer.service.js';
 import { mergeTree } from '../../lib/git/merge/merge.js';
-import { resolveCommit, toBranchRef } from '../../lib/git/tree/resolve-ref.js';
+import {
+  BRANCH_PREFIX,
+  resolveCommit,
+  toBranchRef,
+} from '../../lib/git/tree/resolve-ref.js';
 import { IssuesService } from '../issues/issues.service.js';
 import { FileNotInPullRequestError } from '../../lib/pull-requests/pull-requests.errors.js';
+import { lockBaseBranch } from '../../lib/pull-requests/base-branch-lock.js';
 import { viewedState } from '../../lib/pull-requests/viewed-state.js';
 import { ViewedFilesService } from './viewed-files.service.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
@@ -813,36 +818,53 @@ export class PullRequestsService {
   ) {
     const { pullRequest } = await this.load(params);
     const { base, ...edits } = params.body;
+    const { write } = await this.issues.editIssue({ ...params, body: edits });
     if (base !== undefined && base !== pullRequest.baseRef)
-      await this.changeBase({ ...params, base });
-    await this.issues.updateIssue({ ...params, body: edits });
+      await this.changeBase({ ...params, base, write });
+    else if (write) await this.db.transaction(write);
     return this.expandPullRequest((await this.load(params)).pullRequest);
   }
 
-  /** Retargets an open request at another branch of its base repository; a stacked one moves only with its stack. */
+  /** Retargets an open request at another branch of its base repository, named as a branch or by its full ref; a stacked one moves only with its stack. `write`, an edit of the request's issue, commits with the retarget or not at all. */
   async changeBase(
-    params: PullRequestRef & { requesterId: string; base: string },
+    params: PullRequestRef & {
+      requesterId: string;
+      base: string;
+      write?: ((tx: Executor) => Promise<unknown>) | null;
+    },
   ) {
     const { pullRequest, base } = await this.load(params);
     if (pullRequest.authorId !== params.requesterId) {
       await this.access.authorize({ ...params, operation: 'write' });
     }
-    if (!(await this.branchTip(base.id, params.base)))
-      throw new BranchNotFoundError(params.base);
+    // One name is stored, compared and recorded, whichever form the caller sent; pull refs and merges read it as a branch.
+    const branch = params.base.startsWith(BRANCH_PREFIX)
+      ? params.base.slice(BRANCH_PREFIX.length)
+      : params.base;
+    if (branch.startsWith('refs/')) throw new BranchNotFoundError(params.base);
     if (
       pullRequest.headRepositoryId === base.id &&
-      pullRequest.headRef === params.base
+      pullRequest.headRef === branch
     )
       throw new BaseIsHeadError();
 
     const branches = {
       baseRepositoryId: base.id,
-      baseRef: params.base,
+      baseRef: branch,
       headRepositoryId: pullRequest.headRepositoryId!,
       headRef: pullRequest.headRef,
     };
     const changing = this.db.transaction(async (tx) => {
-      // Stacking locks the request's row too, so it is read only once the lock is held.
+      // Checked under the lock a push deleting the branch records its closes under, so either that sees this request on the branch or this sees the branch gone.
+      await lockBaseBranch(tx, base.id, branch);
+      if (!(await this.branchTip(base.id, branch)))
+        throw new BranchNotFoundError(branch);
+      // issue before request, as closing and reopening take them; stacking locks the request's row too, so it is read only once the lock is held
+      await tx
+        .select({ id: schema.issue.id })
+        .from(schema.issue)
+        .where(eq(schema.issue.id, pullRequest.issueId))
+        .for('update');
       await tx
         .select({ id: schema.pullRequest.id })
         .from(schema.pullRequest)
@@ -863,21 +885,24 @@ export class PullRequestsService {
         })
         .from(schema.pullRequest)
         .where(eq(schema.pullRequest.id, pullRequest.id));
+      // Already there, by this name or a concurrent change to the same base; otherwise the duplicate check would find this request itself.
+      if (current!.baseRef === branch) {
+        await params.write?.(tx);
+        return false;
+      }
       if (current!.stacked) throw new StackedBaseChangeError();
       if (current!.state !== 'open')
         throw new PullRequestNotOpenError(current!.state);
-      // A concurrent change to the same base got here first; otherwise the duplicate check would find this request itself.
-      if (current!.baseRef === params.base) return false;
       await this.refuseDuplicate(tx, branches);
       await tx
         .update(schema.pullRequest)
-        .set({ baseRef: params.base })
+        .set({ baseRef: branch })
         .where(eq(schema.pullRequest.id, pullRequest.id));
       await tx.insert(schema.issueEvent).values({
         issueId: pullRequest.issueId,
         actorId: params.requesterId,
         type: 'base_ref_changed',
-        details: { from: current!.baseRef, to: params.base },
+        details: { from: current!.baseRef, to: branch },
       });
       await publishEvent(tx, {
         type: 'issue.edited',
@@ -885,6 +910,7 @@ export class PullRequestsService {
         actorId: params.requesterId,
         payload: { issueId: pullRequest.issueId },
       });
+      await params.write?.(tx);
       return true;
     });
     const changed = await changing.catch(async (error: unknown) => {

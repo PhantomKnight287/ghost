@@ -1313,6 +1313,41 @@ describe.skipIf(!hasBackends)('GitHub GraphQL', () => {
       lastOne.pullRequests.nodes.map((node: { number: number }) => node.number),
     ).toEqual([newer.body.number]);
 
+    // The tail of a list shown oldest first, after a cursor handed out in that order, with pageInfo read the way it is shown.
+    const ascending = async (page: string, after?: string) => {
+      const response = await graphql(
+        `query($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { pullRequests(headRefName: "feature", orderBy: { field: CREATED_AT, direction: ASC }, ${page}, after: $after) { edges { cursor node { number } } pageInfo { hasNextPage hasPreviousPage startCursor endCursor } } } }`,
+        { owner: username, name: 'public-repo', after },
+        owner.key,
+      ).expect(200);
+      expect(response.body.errors).toBeUndefined();
+      return response.body.data.repository.pullRequests as {
+        edges: { cursor: string; node: { number: number } }[];
+        pageInfo: object;
+      };
+    };
+    const all = (await ascending('first: 100')).edges;
+    expect(all.at(-1)!.node.number).toBe(newer.body.number);
+    const tail = await ascending('last: 1');
+    expect(tail.edges.map((edge) => edge.node.number)).toEqual([
+      newer.body.number,
+    ]);
+    expect(tail.pageInfo).toEqual({
+      hasNextPage: false,
+      hasPreviousPage: true,
+      startCursor: all.at(-1)!.cursor,
+      endCursor: all.at(-1)!.cursor,
+    });
+    // After the oldest, the tail is still the newest, with the requests between before it.
+    const afterOldest = await ascending('last: 1', all[0]!.cursor);
+    expect(afterOldest.edges.map((edge) => edge.node.number)).toEqual([
+      newer.body.number,
+    ]);
+    expect(afterOldest.pageInfo).toMatchObject({
+      hasNextPage: false,
+      hasPreviousPage: true,
+    });
+
     await request(app.getHttpServer())
       .delete(
         `/api/repositories/${username}/public-repo/rulesets/${ruleset.body.id}`,

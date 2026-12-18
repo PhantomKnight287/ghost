@@ -4,9 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { type Database, type Pool, schema } from '@ghost/db';
+import { type Database, type Pool, type PoolClient, schema } from '@ghost/db';
 import type { INestApplication } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -15,9 +15,19 @@ import {
   DATABASE_CONNECTION,
   MERGE_LOCK_POOL,
 } from '../src/database/database.module.js';
+import { finishMergeRequest } from '../src/lib/pull-requests/settle-merge-request.js';
 import { MergeRequestsService } from '../src/resources/pull-requests/merge-requests.service.js';
 import { StackMergeService } from '../src/resources/pull-requests/stack-merge.service.js';
 import { hasBackends, signUp, startApp } from './harness.js';
+
+// The owner's own record of its outcome, so a test can fail it; settlement writes through the module's own binding, untouched.
+vi.mock('../src/lib/pull-requests/settle-merge-request.js', async (actual) => {
+  const module =
+    await actual<
+      typeof import('../src/lib/pull-requests/settle-merge-request.js')
+    >();
+  return { ...module, finishMergeRequest: vi.fn(module.finishMergeRequest) };
+});
 
 type Account = Awaited<ReturnType<typeof signUp>> & { username: string };
 
@@ -370,10 +380,7 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
 
   it('leaves a merge it could not record pending, for settlement to record', async () => {
     const repo = await stacked();
-    const merges = app.get(MergeRequestsService) as unknown as {
-      finish: (...args: unknown[]) => Promise<unknown>;
-    };
-    vi.spyOn(merges, 'finish').mockRejectedValueOnce(
+    vi.mocked(finishMergeRequest).mockRejectedValueOnce(
       new Error('connection lost'),
     );
     try {
@@ -556,5 +563,74 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     const { body } = await submit(repo, 2).expect(202);
     await poll(repo, 1, body.details.uuid).expect(404);
     await settled(repo, 2, body.details.uuid);
+  });
+
+  it('settles a pending merge a poll finds long after its owner went, rather than losing it', async () => {
+    const repo = await stacked();
+    const orphan = await pendingRow(repo, 1);
+    await db
+      .update(schema.pullRequestMergeRequest)
+      .set({ updatedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) })
+      .where(eq(schema.pullRequestMergeRequest.id, orphan));
+
+    expect((await poll(repo, 1, orphan).expect(200)).body).toEqual({
+      status: 'failed',
+      details: { message: INTERRUPTED },
+    });
+  });
+
+  it('answers 409 when the request joined a stack after its group was read', async () => {
+    const repo = await stacked();
+    await api()
+      .post(`/api/v3/repos/${owner.username}/${repo}/stacks/1/unstack`)
+      .set('authorization', `token ${owner.key}`)
+      .expect(204);
+    const service = app.get(StackMergeService);
+    const group = service.group.bind(service);
+    const spy = vi.spyOn(service, 'group').mockImplementationOnce(async (p) => {
+      const read = await group(p);
+      await api()
+        .post(`/api/v3/repos/${owner.username}/${repo}/stacks`)
+        .set('authorization', `token ${owner.key}`)
+        .send({ pull_requests: [1, 2] })
+        .expect(201);
+      return read;
+    });
+    try {
+      const { body } = await submit(repo, 2).expect(409);
+      expect(body.message).toBe(
+        'The stack changed while the merge was being built; try again',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('records a merge whose lock connection dropped as interrupted, landing nothing and staying up', async () => {
+    const repo = await stacked();
+    const before = await mainTip(repo);
+    const locks = app.get<Pool>(MERGE_LOCK_POOL);
+    const connect = locks.connect.bind(locks);
+    let held!: PoolClient & { processID: number };
+    const spy = vi
+      .spyOn(locks, 'connect')
+      .mockImplementationOnce(
+        async () => (held = (await connect()) as typeof held),
+      );
+    const release = holdMerge();
+    try {
+      const { body } = await submit(repo, 2).expect(202);
+      await db.execute(sql`select pg_terminate_backend(${held.processID})`);
+      release();
+
+      expect(await settled(repo, 2, body.details.uuid)).toEqual({
+        status: 'failed',
+        details: { message: INTERRUPTED },
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await mainTip(repo)).toBe(before);
+    expect((await pull(repo, 2)).state).toBe('open');
   });
 });

@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { asc, eq } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
+import type { Executor } from '../../lib/db/executor.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { listCommits } from '../../lib/git/commits/list-commits.js';
@@ -16,10 +17,12 @@ import {
 import { advanceStack } from '../../lib/pull-requests/advance-stack.js';
 import {
   StackChangedError,
+  StackedLegacyMergeError,
   StackNotRebasedError,
 } from '../../lib/pull-requests/stacks.errors.js';
 import {
   NothingToMergeError,
+  PullRequestBaseChangedError,
   PullRequestDraftError,
   PullRequestHeadMovedError,
   PullRequestNotOpenError,
@@ -74,8 +77,8 @@ export class StackMergeService {
     private readonly materializer: RepositoryMaterializerService,
   ) {}
 
-  /** The request and every unmerged entry below it, bottom first, merging into `baseRef`; a request not in a stack is a group of one. `belowHeadSha` is the head of the entry directly below, merged or not, when the member's head holds it: always for every member but the first, which otherwise reads from the merge base, as it does too once the head below is not at or past it. Throws PullRequestNotOpenError / PullRequestDraftError / StackNotRebasedError naming the request at fault. */
-  async group(p: PullRequestRef & { requesterId: string }) {
+  /** The request and every unmerged entry below it, bottom first, merging into `baseRef`; a request not in a stack is a group of one. `belowHeadSha` is the head of the entry directly below, merged or not, when the member's head holds it: always for every member but the first, which otherwise reads from the merge base, as it does too once the head below is not at or past it. Throws PullRequestNotOpenError / PullRequestDraftError / StackNotRebasedError naming the request at fault, and StackedLegacyMergeError for a stacked request when `compat` asks for GitHub's synchronous merge. */
+  async group(p: PullRequestRef & { requesterId: string; compat?: boolean }) {
     const { pullRequest, base } = await this.pullRequests.load({
       ...p,
       operation: 'write',
@@ -85,6 +88,7 @@ export class StackMergeService {
     const membership = (await this.stacks.stackOf([pullRequest.id])).get(
       pullRequest.id,
     );
+    if (p.compat && membership) throw new StackedLegacyMergeError();
     const stack = membership
       ? await this.stacks.get({
           repositoryId: base.id,
@@ -111,9 +115,13 @@ export class StackMergeService {
     const gitDir = stack ? await this.materializer.open(base) : null;
     const members = [];
     for (const [index, entry] of entries.entries()) {
-      if (entry.merged) continue;
       const named =
         entry.number === pullRequest.number ? undefined : entry.number;
+      // A merge that committed since the request was read open: going on would take in every entry above it.
+      if (entry.merged) {
+        if (named === undefined) throw new PullRequestNotOpenError('merged');
+        continue;
+      }
       if (entry.state !== 'open')
         throw new PullRequestNotOpenError(entry.state, named);
       if (entry.draft) throw new PullRequestDraftError(named);
@@ -162,8 +170,10 @@ export class StackMergeService {
       expectedHeadSha?: string;
       /** The merger ticked the box to merge over what they may bypass. */
       bypassRules?: boolean;
-      /** GitHub's APIs merge over bypassable requirements without asking, as GitHub does. */
+      /** GitHub's synchronous APIs merge over bypassable requirements without asking, as GitHub does, and never merge a stack's group: those go through merge-async. */
       compat?: boolean;
+      /** Run where the merge commits, before the base moves: throws once the caller can no longer stand behind the merge. */
+      assertOwner?: (tx: Executor) => Promise<void>;
     },
   ) {
     const { stackId, base, baseRef, members } = await this.group(p);
@@ -300,6 +310,7 @@ export class StackMergeService {
                 .select({
                   state: schema.pullRequest.state,
                   draft: schema.pullRequest.draft,
+                  baseRef: schema.pullRequest.baseRef,
                 })
                 .from(schema.pullRequest)
                 .where(eq(schema.pullRequest.id, member.pullRequestId))
@@ -307,6 +318,9 @@ export class StackMergeService {
               if (locked!.draft) throw new PullRequestDraftError(named);
               if (locked!.state !== 'open')
                 throw new PullRequestNotOpenError(locked!.state, named);
+              // A stacked request's base moves only with its stack, which the stack check below covers.
+              if (!stackId && locked!.baseRef !== baseRef)
+                throw new PullRequestBaseChangedError();
               if (
                 (await this.pullRequests.branchTip(
                   member.pullRequest.headRepositoryId,
@@ -372,6 +386,7 @@ export class StackMergeService {
               );
               await this.lfs.record(tx, lfsObjects, base.id);
             }
+            await p.assertOwner?.(tx);
 
             const { seq } = await this.pushTransaction.commitPush({
               repoId: base.id,
@@ -424,6 +439,7 @@ export class StackMergeService {
             // From the group's bottom, once every member reads merged: the next unmerged entry is the one above the target.
             const retargeted = await advanceStack(tx, {
               pullRequestId: first.member.pullRequestId,
+              landedOn: baseRef,
             });
             return { seq, retargeted };
           });
@@ -475,11 +491,17 @@ export class StackMergeService {
         );
       }
     }
-    await this.pullRequests.afterPush({
-      repositoryId: base.id,
-      transitions: verdict.transitions,
-      pushedBy: p.requesterId,
-    });
+    await this.pullRequests
+      .afterPush({
+        repositoryId: base.id,
+        transitions: verdict.transitions,
+        pushedBy: p.requesterId,
+      })
+      .catch((error: unknown) =>
+        this.logger.warn(
+          `Bookkeeping after merging into ${base.id} failed: ${errorMessage(error)}`,
+        ),
+      );
 
     return { mergeCommitSha: last.mergeCommitSha, seq };
   }

@@ -20,16 +20,19 @@ export function keyset<Keys extends Record<string, AnyPgColumn>>({
   limit,
   keys,
   direction = 'desc',
+  cursorDirection = direction,
 }: {
   cursor: string | undefined;
   limit: number;
   keys: Keys;
   direction?: 'asc' | 'desc';
+  /** The order `cursor` was handed out in, when this reads the other end of it: rows past the cursor in that order, fetched from the far end. */
+  cursorDirection?: 'asc' | 'desc';
 }) {
   const names = Object.keys(keys);
   const columns = Object.values(keys);
   const order = direction === 'asc' ? asc : desc;
-  const past = direction === 'asc' ? gt : lt;
+  const past = cursorDirection === 'asc' ? gt : lt;
   const values = cursor ? decode(cursor, columns) : undefined;
 
   return {

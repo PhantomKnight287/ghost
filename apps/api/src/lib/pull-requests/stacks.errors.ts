@@ -105,3 +105,12 @@ export class StackNotRebasedError extends DomainError {
     );
   }
 }
+
+/** The connection holding a merge's lock dropped before the merge landed, so another instance may already be recording it as interrupted. */
+export class MergeInterruptedError extends DomainError {
+  status: number = HttpStatus.CONFLICT;
+
+  constructor() {
+    super('The merge was interrupted; try again.');
+  }
+}

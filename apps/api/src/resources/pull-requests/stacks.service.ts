@@ -4,6 +4,7 @@ import { and, asc, count, eq, exists, inArray, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
+import { settleMergeRequest } from '../../lib/pull-requests/settle-merge-request.js';
 import { assertChain, type ChainLink } from '../../lib/pull-requests/stacks.js';
 import {
   InvalidStackError,
@@ -77,7 +78,7 @@ export class StacksService {
       requesterId: actorId,
       operation: 'write',
     });
-    const stackId = await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       const links = await this.links(tx, repositoryId, numbers);
       assertChain(links);
       // Bumping the counter row-locks the repository, so concurrent creates take turns; a dissolved stack's number is never taken again.
@@ -98,9 +99,8 @@ export class StacksService {
         })
         .returning({ id: schema.pullRequestStack.id });
       await this.enter(tx, { id: stack!.id, number }, links, 1, actorId);
-      return stack!.id;
+      return (await this.rows([stack!.id], true, tx))[0]!;
     });
-    return (await this.rows([stackId]))[0]!;
   }
 
   /** `numbers` go on top of the stack, bottom first. */
@@ -121,7 +121,7 @@ export class StacksService {
       operation: 'write',
     });
     const stack = await this.find(repositoryId, stackNumber);
-    await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       await this.lock(tx, stack.id);
       const entries = await tx
         .select({
@@ -142,10 +142,10 @@ export class StacksService {
         );
       const top = entries.at(-1)!;
       const links = await this.links(tx, repositoryId, numbers);
-      assertChain(links, top);
+      assertChain(links, { baseRef: stack.baseRef, topHeadRef: top.headRef });
       await this.enter(tx, stack, links, top.position + 1, actorId);
+      return (await this.rows([stack.id], true, tx))[0]!;
     });
-    return (await this.rows([stack.id]))[0]!;
   }
 
   /** Removes every entry that is neither merged nor part of a pending merge; null when none remain and the stack is gone. */
@@ -164,8 +164,26 @@ export class StacksService {
       operation: 'write',
     });
     const stack = await this.find(repositoryId, stackNumber);
-    const dissolved = await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       await this.lock(tx, stack.id);
+      // A merge whose owner is gone holds no entries: settled first, it no longer reads as pending below.
+      const pendingMerges = await tx
+        .select({ id: schema.pullRequestMergeRequest.id })
+        .from(schema.pullRequestMergeRequest)
+        .innerJoin(
+          schema.pullRequestStackEntry,
+          eq(
+            schema.pullRequestStackEntry.pullRequestId,
+            schema.pullRequestMergeRequest.pullRequestId,
+          ),
+        )
+        .where(
+          and(
+            eq(schema.pullRequestStackEntry.stackId, stack.id),
+            eq(schema.pullRequestMergeRequest.status, 'pending'),
+          ),
+        );
+      for (const { id } of pendingMerges) await settleMergeRequest(tx, id);
       const entries = await tx
         .select({
           pullRequestId: schema.pullRequestStackEntry.pullRequestId,
@@ -219,13 +237,13 @@ export class StacksService {
           details: { stackId: stack.id, stackNumber: stack.number },
         })),
       );
-      if (removed.length < entries.length) return false;
+      if (removed.length < entries.length)
+        return (await this.rows([stack.id], true, tx))[0]!;
       await tx
         .delete(schema.pullRequestStack)
         .where(eq(schema.pullRequestStack.id, stack.id));
-      return true;
+      return null;
     });
-    return dissolved ? null : (await this.rows([stack.id]))[0]!;
   }
 
   async get({
@@ -236,7 +254,10 @@ export class StacksService {
     stackNumber: number;
   }) {
     const stack = await this.find(repositoryId, stackNumber);
-    return (await this.rows([stack.id]))[0]!;
+    // Dissolved since it was found.
+    const [row] = await this.rows([stack.id]);
+    if (!row) throw new StackNotFoundError();
+    return row;
   }
 
   /** A page of the repository's stacks by number, or only the one holding `pullRequestNumber`, with how many there are in all. */
@@ -358,6 +379,7 @@ export class StacksService {
       .select({
         id: schema.pullRequestStack.id,
         number: schema.pullRequestStack.number,
+        baseRef: schema.pullRequestStack.baseRef,
       })
       .from(schema.pullRequestStack)
       .where(
@@ -445,10 +467,14 @@ export class StacksService {
     );
   }
 
-  /** Stacks by id, in the order given, each with its entries bottom first; without `bases` no base tip is read and `baseSha` is null. */
-  private async rows(stackIds: string[], bases = true): Promise<StackRow[]> {
+  /** Stacks by id, in the order given, each with its entries bottom first; without `bases` no base tip is read and `baseSha` is null. A write reads them through its own transaction, so what it answers is what it committed. */
+  private async rows(
+    stackIds: string[],
+    bases = true,
+    executor: Executor = this.db,
+  ): Promise<StackRow[]> {
     if (stackIds.length === 0) return [];
-    const rows = await this.db
+    const rows = await executor
       .select({
         stack: {
           id: schema.pullRequestStack.id,

@@ -21,9 +21,12 @@ function chain(): ChainLink[] {
   ];
 }
 
-function failure(links: ChainLink[], below?: { headRef: string }) {
+function failure(
+  links: ChainLink[],
+  stack?: { baseRef: string; topHeadRef: string },
+) {
   try {
-    assertChain(links, below);
+    assertChain(links, stack);
   } catch (error) {
     expect(error).toBeInstanceOf(InvalidStackError);
     expect((error as InvalidStackError).status).toBe(422);
@@ -44,7 +47,10 @@ describe('assertChain', () => {
 
   it('accepts a single link that extends a stack', () => {
     expect(() =>
-      assertChain([link(5, { baseRef: 'top' })], { headRef: 'top' }),
+      assertChain([link(5, { baseRef: 'top' })], {
+        baseRef: 'main',
+        topHeadRef: 'top',
+      }),
     ).not.toThrow();
   });
 
@@ -85,8 +91,32 @@ describe('assertChain', () => {
   });
 
   it('rejects a first link not based on the top of the stack below', () => {
-    expect(failure([link(5, { baseRef: 'main' })], { headRef: 'top' })).toBe(
+    expect(
+      failure([link(5, { baseRef: 'main' })], {
+        baseRef: 'main',
+        topHeadRef: 'top',
+      }),
+    ).toBe(
       'Pull request #5 must be based on top, the head of the top of the stack',
     );
+  });
+
+  it('rejects a request from the stack base', () => {
+    const links = [
+      link(2, { baseRef: 'main', headRef: 'a' }),
+      link(3, { baseRef: 'a', headRef: 'main' }),
+    ];
+    expect(failure(links)).toBe(
+      'Pull request #3 comes from main, the base of the stack',
+    );
+  });
+
+  it('rejects a request from the base of the stack it extends', () => {
+    expect(
+      failure([link(5, { baseRef: 'top', headRef: 'main' })], {
+        baseRef: 'main',
+        topHeadRef: 'top',
+      }),
+    ).toBe('Pull request #5 comes from main, the base of the stack');
   });
 });

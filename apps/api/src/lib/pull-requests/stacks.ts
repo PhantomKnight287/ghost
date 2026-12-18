@@ -9,15 +9,16 @@ export type ChainLink = {
   stacked: boolean;
 };
 
-/** Throws InvalidStackError naming the first broken rule; `below` is the current top when extending. */
+/** Throws InvalidStackError naming the first broken rule; `stack` is the stack being extended, by its base and its current top's head. */
 export function assertChain(
   links: ChainLink[],
-  below?: { headRef: string },
+  stack?: { baseRef: string; topHeadRef: string },
 ): void {
-  if (links.length < 2 && !below) {
+  if (links.length < 2 && !stack) {
     throw new InvalidStackError('A stack needs at least two pull requests');
   }
 
+  const base = stack?.baseRef ?? links[0]!.baseRef;
   const seen = new Set<number>();
   for (const link of links) {
     if (seen.has(link.number)) {
@@ -37,12 +38,18 @@ export function assertChain(
         `Pull request #${link.number} is already in a stack`,
       );
     }
+    // Once the entries below merged it would be retargeted onto its own head.
+    if (link.headRef === base) {
+      throw new InvalidStackError(
+        `Pull request #${link.number} comes from ${base}, the base of the stack`,
+      );
+    }
   }
 
   const first = links[0]!;
-  if (below && first.baseRef !== below.headRef) {
+  if (stack && first.baseRef !== stack.topHeadRef) {
     throw new InvalidStackError(
-      `Pull request #${first.number} must be based on ${below.headRef}, the head of the top of the stack`,
+      `Pull request #${first.number} must be based on ${stack.topHeadRef}, the head of the top of the stack`,
     );
   }
   for (let i = 1; i < links.length; i++) {

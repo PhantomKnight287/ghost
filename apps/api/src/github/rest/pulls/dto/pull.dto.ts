@@ -8,6 +8,7 @@ import {
   IsString,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 import { AUTHOR_ASSOCIATION } from '../../issues/dto/issue.dto.js';
@@ -94,7 +95,7 @@ export class GithubCreatePullDTO {
 
 export class GithubUpdatePullDTO {
   @ApiPropertyOptional()
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @MinLength(1)
   @MaxLength(200)
@@ -115,7 +116,7 @@ export class GithubUpdatePullDTO {
     description:
       'Branch to merge into, in this repository. Refused with 422 for a request in a stack, which moves only with its stack.',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   base?: string;
 

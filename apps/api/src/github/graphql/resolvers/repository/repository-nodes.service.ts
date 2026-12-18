@@ -509,6 +509,8 @@ export class RepositoryNodesService {
         },
       },
       {
+        // `after` is a place in the order the list is shown in, which the tail reads backwards.
+        cursorDirection: (last == null) === ascending ? 'asc' : 'desc',
         pullRequests: {
           states: states?.map(
             (state) => state.toLowerCase() as Lowercase<PullRequestState>,
@@ -520,14 +522,24 @@ export class RepositoryNodesService {
     );
     const issues = last == null ? page.issues : page.issues.toReversed();
     const nodes = await this.issueNodes.toNodes(issues, repository);
+    const edges = nodes.map((node, index) => ({
+      node,
+      cursor: issueCursor(issues[index]!, sort),
+    }));
     return {
       nodes,
-      edges: nodes.map((node, index) => ({
-        node,
-        cursor: issueCursor(issues[index]!, sort),
-      })),
+      edges,
       totalCount: page.total,
-      pageInfo: keysetPageInfo(page, after),
+      // The tail ends the list, and the rows the fetch left over lie before it.
+      pageInfo:
+        last == null
+          ? keysetPageInfo(page, after)
+          : {
+              hasNextPage: false,
+              hasPreviousPage: page.hasMore,
+              startCursor: edges[0]?.cursor ?? null,
+              endCursor: edges.at(-1)?.cursor ?? null,
+            },
     };
   }
 

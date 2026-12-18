@@ -7,10 +7,13 @@ import { promisify } from 'node:util';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { type Database, schema } from '@ghost/db';
+import { type Database, type Pool, type PoolClient, schema } from '@ghost/db';
 import { eq, sql } from 'drizzle-orm';
 
-import { DATABASE } from '../src/database/database.module.js';
+import {
+  DATABASE,
+  DATABASE_CONNECTION,
+} from '../src/database/database.module.js';
 import { StacksService } from '../src/resources/pull-requests/stacks.service.js';
 import { hasBackends, signUp, startApp } from './harness.js';
 
@@ -95,10 +98,41 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
       );
   }, 120_000);
 
+  /** Connections holding merges' locks, as the instances running them would. */
+  const owners = new Map<string, PoolClient>();
+
   afterAll(async () => {
+    for (const client of owners.values()) client.release(true);
     await app?.close();
     if (work) rmSync(work, { recursive: true, force: true });
   });
+
+  /** A pending merge whose owner is still running it: settlement leaves it be while its lock is held. */
+  const pendingMerge = async (pull: {
+    id: string;
+    headSha: string;
+    stackId?: string;
+  }) => {
+    const [row] = await db
+      .insert(schema.pullRequestMergeRequest)
+      .values({
+        pullRequestId: pull.id,
+        stackId: pull.stackId,
+        requesterId: owner.userId,
+        mergeMethod: 'merge',
+        mergeAction: 'direct_merge',
+        expectedHeadSha: pull.headSha,
+      })
+      .returning({ id: schema.pullRequestMergeRequest.id });
+    const client = await app
+      .get<{ pool: Pool }>(DATABASE_CONNECTION)
+      .pool.connect();
+    await client.query('select pg_advisory_lock(hashtextextended($1, 0))', [
+      row!.id,
+    ]);
+    owners.set(row!.id, client);
+    return row!.id;
+  };
 
   const numbers = (body: { pull_requests: Entry[] }) =>
     body.pull_requests.map((entry) => entry.number);
@@ -262,14 +296,7 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
         eq(schema.pullRequestStack.numericId, stack.id),
       )
       .where(eq(schema.issue.numericId, stack.pull_requests[0].id));
-    await db.insert(schema.pullRequestMergeRequest).values({
-      pullRequestId: pull!.id,
-      stackId: pull!.stackId,
-      requesterId: owner.userId,
-      mergeMethod: 'merge',
-      mergeAction: 'direct_merge',
-      expectedHeadSha: pull!.headSha,
-    });
+    await pendingMerge(pull!);
 
     const { body } = await post(
       `${repo}/stacks/${stack.number}/unstack`,
@@ -313,18 +340,29 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
       .update(schema.pullRequestMergeRequest)
       .set({ status: 'failed' })
       .where(eq(schema.pullRequestMergeRequest.pullRequestId, lower.id));
-    await db.insert(schema.pullRequestMergeRequest).values({
-      pullRequestId: upper.id,
-      requesterId: owner.userId,
-      mergeMethod: 'merge',
-      mergeAction: 'direct_merge',
-      expectedHeadSha: upper.headSha,
-    });
+    const merge = await pendingMerge(upper);
 
     await post(`${repo}/stacks/3/unstack`).expect(422);
     expect(numbers((await get(`${repo}/stacks/3`).expect(200)).body)).toEqual([
       2, 3,
     ]);
+
+    // Its owner gone, the merge holds nothing: unstack settles it first and takes every entry out.
+    owners.get(merge)!.release(true);
+    owners.delete(merge);
+    await post(`${repo}/stacks/3/unstack`).expect(204);
+    await get(`${repo}/stacks/3`).expect(404);
+    const [settled] = await db
+      .select({
+        status: schema.pullRequestMergeRequest.status,
+        message: schema.pullRequestMergeRequest.message,
+      })
+      .from(schema.pullRequestMergeRequest)
+      .where(eq(schema.pullRequestMergeRequest.id, merge));
+    expect(settled).toEqual({
+      status: 'failed',
+      message: 'The merge was interrupted; try again.',
+    });
   });
 
   it("records joining and leaving a stack on the request's timeline", async () => {

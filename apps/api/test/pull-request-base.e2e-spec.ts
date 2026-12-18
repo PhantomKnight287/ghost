@@ -8,9 +8,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { type Database, schema } from '@ghost/db';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../src/database/database.module.js';
+import { IssuesService } from '../src/resources/issues/issues.service.js';
 import { PullRequestsService } from '../src/resources/pull-requests/pull-requests.service.js';
 import { hasBackends, signUp, startApp } from './harness.js';
 
@@ -255,6 +256,80 @@ describe.skipIf(!hasBackends)('Pull request base changes', () => {
       })
       .expect(200);
     expect(body.data.updatePullRequest.pullRequest.baseRefName).toBe('a');
+  });
+
+  it('stores a base given as a full branch ref by its branch name, and refuses a ref that is no branch', async () => {
+    const { body } = await send('patch', `${repo}/pulls/3`, {
+      base: 'refs/heads/b',
+    }).expect(200);
+    expect(body.base.ref).toBe('b');
+    const [change] = await db
+      .select({ details: schema.issueEvent.details })
+      .from(schema.issueEvent)
+      .where(
+        and(
+          eq(schema.issueEvent.issueId, await issueIdOf(3)),
+          eq(schema.issueEvent.type, 'base_ref_changed'),
+        ),
+      )
+      .orderBy(desc(schema.issueEvent.createdAt))
+      .limit(1);
+    expect(change!.details).toEqual({ from: 'a', to: 'b' });
+
+    const refused = await send('patch', `${repo}/pulls/3`, {
+      base: 'refs/tags/b',
+    }).expect(422);
+    expect(refused.body.errors).toEqual([
+      { resource: 'PullRequest', field: 'base', code: 'invalid' },
+    ]);
+  });
+
+  it('refuses a null base or title before changing anything', async () => {
+    await send('patch', `${repo}/pulls/3`, { base: null }).expect(422);
+    await send('patch', `${repo}/pulls/3`, {
+      base: 'main',
+      title: null,
+    }).expect(422);
+    await v3()
+      .patch(`/api/repositories/${username}/tower/pulls/3`)
+      .set('cookie', owner.cookie)
+      .send({ base: null })
+      .expect(400);
+    await v3()
+      .patch(`/api/repositories/${username}/tower/pulls/3`)
+      .set('cookie', owner.cookie)
+      .send({ base: 'main', title: null })
+      .expect(400);
+    expect((await get(`${repo}/pulls/3`).expect(200)).body.base.ref).toBe('b');
+  });
+
+  it('commits a retarget together with the edits sent with it, or neither', async () => {
+    const issues = app.get(IssuesService);
+    const edit = issues.editIssue.bind(issues);
+    const spy = vi
+      .spyOn(issues, 'editIssue')
+      .mockImplementationOnce(async (params) => ({
+        ...(await edit(params)),
+        write: async () => {
+          throw new Error('the edit failed');
+        },
+      }));
+    try {
+      await send('patch', `${repo}/pulls/3`, {
+        base: 'main',
+        title: 'Renamed',
+      }).expect(500);
+    } finally {
+      spy.mockRestore();
+    }
+    const unchanged = (await get(`${repo}/pulls/3`).expect(200)).body;
+    expect([unchanged.base.ref, unchanged.title]).toEqual(['b', 'Land c on b']);
+
+    const { body } = await send('patch', `${repo}/pulls/3`, {
+      base: 'main',
+      title: 'Renamed',
+    }).expect(200);
+    expect([body.base.ref, body.title]).toEqual(['main', 'Renamed']);
   });
 
   it('refuses to change the base of a stacked request, and carries its stack', async () => {

@@ -50,7 +50,7 @@ export class CreatePullRequestRequestDTO {
 export class UpdatePullRequestRequestDTO {
   @ApiPropertyOptional({ example: 'Add a rate limiter' })
   @IsString()
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @MinLength(1)
   @MaxLength(200)
   title?: string;
@@ -72,7 +72,7 @@ export class UpdatePullRequestRequestDTO {
     example: 'main',
   })
   @IsString()
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @Matches(REF_PATTERN)
   base?: string;
 }

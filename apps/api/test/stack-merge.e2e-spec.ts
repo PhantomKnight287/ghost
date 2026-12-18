@@ -5,11 +5,12 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { type Database, schema } from '@ghost/db';
 import type { INestApplication } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DATABASE } from '../src/database/database.module.js';
+import { MergeInterruptedError } from '../src/lib/pull-requests/stacks.errors.js';
 import { StackMergeService } from '../src/resources/pull-requests/stack-merge.service.js';
 import { PullRequestsModule } from '../src/resources/pull-requests/pull-requests.module.js';
 import { PullRequestsService } from '../src/resources/pull-requests/pull-requests.service.js';
@@ -110,28 +111,28 @@ describe.skipIf(!hasBackends)('merging a stack', { timeout: 60_000 }, () => {
   const pushEntries = async (repo: string) => {
     const id = await repositoryId(repo);
     const index = await app.get(WalStoreService).readIndex(id);
+    // One statement, one snapshot: a write moving from pending to completed between two reads would be missed by both.
     const pullRefWrites = new Set(
       (
         await db
-          .select({ id: schema.pullRequestRefWrite.id })
+          .select({
+            id: sql<string>`substr(${schema.pullRequestRefWrite.id}, ${'prw_'.length + 1})`,
+          })
           .from(schema.pullRequestRefWrite)
           .innerJoin(
             schema.pullRequest,
             eq(schema.pullRequest.id, schema.pullRequestRefWrite.pullRequestId),
           )
           .where(eq(schema.pullRequest.baseRepositoryId, id))
-      ).map((row) => row.id.slice('prw_'.length)),
-    );
-    const pending = new Set(
-      (
-        await db
-          .select({ id: schema.pullRequestRefWritePending.id })
-          .from(schema.pullRequestRefWritePending)
+          .unionAll(
+            db
+              .select({ id: schema.pullRequestRefWritePending.id })
+              .from(schema.pullRequestRefWritePending),
+          )
       ).map((row) => row.id),
     );
-    return index!.index.layers.filter(
-      ({ ulid }) => !pullRefWrites.has(ulid) && !pending.has(ulid),
-    ).length;
+    return index!.index.layers.filter(({ ulid }) => !pullRefWrites.has(ulid))
+      .length;
   };
   const repository = async () => {
     const name = `tower${++repos}`;
@@ -612,6 +613,89 @@ describe.skipIf(!hasBackends)('merging a stack', { timeout: 60_000 }, () => {
     } finally {
       references.mockRestore();
       synced.mockRestore();
+      pushed.mockRestore();
+    }
+  });
+
+  it('refuses a lone request whose base changed while its merge was built, leaving main where it was', async () => {
+    const repo = await repository();
+    await open(repo, 'a', 'main');
+    const before = await mainTip(repo);
+    const { id } = await pull(repo, 1);
+    const builder = app.select(PullRequestsModule).get(MergeBuilderService);
+    const pack = builder.pack.bind(builder);
+    const spy = vi
+      .spyOn(builder, 'pack')
+      .mockImplementationOnce(async (directory, merges) => {
+        await db
+          .update(schema.pullRequest)
+          .set({ baseRef: 'c' })
+          .where(eq(schema.pullRequest.id, id));
+        return pack(directory, merges);
+      });
+    try {
+      await expect(mergeGroup(repo, 1)).rejects.toThrow(
+        'Base branch was modified. Review and try the merge again.',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await pull(repo, 1)).state).toBe('open');
+    expect(await mainTip(repo)).toBe(before);
+  });
+
+  it('refuses a request that merged since it was read open, rather than merging the entries above it', async () => {
+    const repo = await stacked();
+    const before = await mainTip(repo);
+    const { id } = await pull(repo, 1);
+    const stacks = app.get(StacksService);
+    const get = stacks.get.bind(stacks);
+    const spy = vi.spyOn(stacks, 'get').mockImplementationOnce(async (p) => {
+      await db
+        .update(schema.pullRequest)
+        .set({ state: 'merged' })
+        .where(eq(schema.pullRequest.id, id));
+      return get(p);
+    });
+    try {
+      await expect(mergeGroup(repo, 1)).rejects.toThrow(
+        'This pull request is merged',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await states(repo)).toEqual(['merged', 'open', 'open']);
+    expect(await mainTip(repo)).toBe(before);
+  });
+
+  it('lands nothing when the caller can no longer stand behind the merge', async () => {
+    const repo = await stacked();
+    const before = await mainTip(repo);
+
+    await expect(
+      mergeGroup(repo, 3, {
+        assertOwner: async () => {
+          throw new MergeInterruptedError();
+        },
+      }),
+    ).rejects.toThrow('The merge was interrupted; try again.');
+    expect(await states(repo)).toEqual(['open', 'open', 'open']);
+    expect(await mainTip(repo)).toBe(before);
+  });
+
+  it('answers the merge once it has landed, though the bookkeeping after the push fails', async () => {
+    const repo = await repository();
+    await open(repo, 'a', 'main');
+    const pushed = vi
+      .spyOn(app.get(PullRequestsService), 'afterPush')
+      .mockRejectedValueOnce(new Error('bookkeeping unavailable'));
+    try {
+      const { mergeCommitSha } = await mergeGroup(repo, 1);
+
+      expect(pushed).toHaveBeenCalledOnce();
+      expect(await mainTip(repo)).toBe(mergeCommitSha);
+      expect((await pull(repo, 1)).state).toBe('merged');
+    } finally {
       pushed.mockRestore();
     }
   });

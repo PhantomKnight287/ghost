@@ -256,6 +256,15 @@ export class PullRequestHeadMovedError extends DomainError {
   }
 }
 
+/** The base an unstacked request targets changed after its merge was built against the old one. */
+export class PullRequestBaseChangedError extends DomainError {
+  status: number = HttpStatus.CONFLICT;
+
+  constructor() {
+    super('Base branch was modified. Review and try the merge again.');
+  }
+}
+
 export class PullRequestMovedError extends DomainError {
   status: number = HttpStatus.CONFLICT;
 

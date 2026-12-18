@@ -18,6 +18,7 @@ import { RepositoryMaterializerService } from '../git/materializer/repository-ma
 import { PullRefsService } from '../git/pull-refs/pull-refs.service.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { landingCommit } from '../../lib/git/merge/landing-commit.js';
+import { lockBaseBranch } from '../../lib/pull-requests/base-branch-lock.js';
 import { closePullRequest } from '../../lib/pull-requests/close-pull-request.js';
 import { PullRequestRangesService } from './pull-request-ranges.service.js';
 
@@ -76,33 +77,41 @@ export class PullRequestPushesService {
     if (deleted.size === 0) return;
     const moved = branchMoves(transitions);
 
-    const affected = await this.db
-      .select({
-        id: schema.pullRequest.id,
-        issueId: schema.pullRequest.issueId,
-        baseRepositoryId: schema.pullRequest.baseRepositoryId,
-        baseRef: schema.pullRequest.baseRef,
-        headRepositoryId: schema.pullRequest.headRepositoryId,
-        headRef: schema.pullRequest.headRef,
-      })
-      .from(schema.pullRequest)
-      .innerJoin(schema.issue, eq(schema.issue.id, schema.pullRequest.issueId))
-      .where(
-        and(
-          eq(schema.pullRequest.state, 'open'),
-          lte(schema.issue.createdAt, receivedAt),
-          or(
-            and(
-              eq(schema.pullRequest.headRepositoryId, repositoryId),
-              inArray(schema.pullRequest.headRef, [...deleted.keys()]),
-            ),
-            and(
-              eq(schema.pullRequest.baseRepositoryId, repositoryId),
-              inArray(schema.pullRequest.baseRef, [...deleted.keys()]),
+    const affected = await this.db.transaction(async (tx) => {
+      // A retarget onto one of these branches checks it still exists under the same lock, so it either committed before this read or was refused. Sorted, so two deletions take them in one order.
+      for (const branch of [...deleted.keys()].sort())
+        await lockBaseBranch(tx, repositoryId, branch);
+      return tx
+        .select({
+          id: schema.pullRequest.id,
+          issueId: schema.pullRequest.issueId,
+          baseRepositoryId: schema.pullRequest.baseRepositoryId,
+          baseRef: schema.pullRequest.baseRef,
+          headRepositoryId: schema.pullRequest.headRepositoryId,
+          headRef: schema.pullRequest.headRef,
+        })
+        .from(schema.pullRequest)
+        .innerJoin(
+          schema.issue,
+          eq(schema.issue.id, schema.pullRequest.issueId),
+        )
+        .where(
+          and(
+            eq(schema.pullRequest.state, 'open'),
+            lte(schema.issue.createdAt, receivedAt),
+            or(
+              and(
+                eq(schema.pullRequest.headRepositoryId, repositoryId),
+                inArray(schema.pullRequest.headRef, [...deleted.keys()]),
+              ),
+              and(
+                eq(schema.pullRequest.baseRepositoryId, repositoryId),
+                inArray(schema.pullRequest.baseRef, [...deleted.keys()]),
+              ),
             ),
           ),
-        ),
-      );
+        );
+    });
 
     for (const pull of affected) {
       const headDeleted =
@@ -170,6 +179,9 @@ export class PullRequestPushesService {
         issueId: pull.issueId,
         actorId: pushedBy,
         closing,
+        baseRef: pull.baseRef,
+        // a deleted head closes the request whatever it targets now; a deleted base only the requests still on it
+        onBase: !headDeleted,
       });
       if (closed && headDeleted)
         await tx.insert(schema.issueEvent).values({
@@ -254,6 +266,8 @@ export class PullRequestPushesService {
             closedBaseSha: before,
             headSha: head,
           },
+          baseRef: pull.baseRef,
+          onBase: true,
         }),
       );
       if (closed?.retargeted) this.pullRefs.syncInBackground(closed.retargeted);

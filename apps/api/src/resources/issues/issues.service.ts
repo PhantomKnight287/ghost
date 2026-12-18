@@ -70,6 +70,8 @@ const LABEL_NAME = /^(?!\.\.?$)\S(?:[\s\S]*\S)?$/;
 /** Filters and paging the GitHub REST layer needs beyond Ghost's own list: offset pages, pull requests alongside issues, `since`, and any or no assignee. */
 export type IssueListOptions = {
   offset?: number;
+  /** The order the query's cursor was handed out in, when the page is read from the other end; defaults to the query's direction. */
+  cursorDirection?: 'asc' | 'desc';
   includePullRequests?: boolean;
   /** Lists only pull requests, narrowed by their own state and branches; overrides `includePullRequests`. */
   pullRequests?: {
@@ -365,6 +367,7 @@ export class IssuesService {
       cursor: query.cursor,
       limit: query.limit ?? DEFAULT_PAGE_SIZE,
       direction: query.direction,
+      cursorDirection: options.cursorDirection,
       keys:
         sort === 'comments'
           ? {
@@ -573,63 +576,97 @@ export class IssuesService {
       body: { title?: string; body?: string | null };
     },
   ) {
+    const { issue, base, write } = await this.editIssue(params);
+    const updated = write ? await this.db.transaction(write) : issue;
+    return this.expandIssue(updated, params.requesterId, base.viewerRole);
+  }
+
+  /** Loads and authorizes an edit, and hands back its writes, null when it changes nothing, for the caller to run in a transaction: its own, or one an edit must commit together with, as a pull request's retarget does. */
+  async editIssue(
+    params: IssueRef & {
+      requesterId: string;
+      body: { title?: string; body?: string | null };
+    },
+  ) {
     const { issue, base } = await this.load(params);
     if (issue.authorId !== params.requesterId) {
       await this.access.authorize({ ...params, operation: 'write' });
     }
 
     const { title, body } = params.body;
-    if (title === undefined && body === undefined) {
-      return this.expandIssue(issue, params.requesterId, base.viewerRole);
-    }
-
-    const oldTitle = issue.title;
-    const updated = await this.db.transaction(async (tx) => {
-      const [row] = await tx
-        .update(schema.issue)
-        .set({
-          ...(title === undefined ? {} : { title }),
-          ...(body === undefined ? {} : { body }),
-        })
-        .where(eq(schema.issue.id, issue.id))
-        .returning();
-      if (!row) throw new IssueNotFoundError();
-
-      if (title !== undefined && title !== oldTitle) {
-        await this.recordEvent(tx, issue.id, params.requesterId, 'renamed', {
-          oldTitle,
-          newTitle: title,
-        });
-      }
-      if (body !== undefined) {
-        await this.recordEvent(tx, issue.id, params.requesterId, 'edited', {});
-        await this.references.record(
-          tx,
-          {
-            type: 'issue',
-            id: issue.id,
-            repository: base,
-            issueId: issue.id,
-            actorId: params.requesterId,
-          },
+    if (title === undefined && body === undefined)
+      return { issue, base, write: null };
+    return {
+      issue,
+      base,
+      write: (tx: Executor) =>
+        this.writeEdit(tx, {
+          issue,
+          base,
+          requesterId: params.requesterId,
+          title,
           body,
-        );
-      }
-      if (
-        (title !== undefined && title !== oldTitle) ||
-        (body !== undefined && body !== issue.body)
-      ) {
-        await publishEvent(tx, {
-          type: 'issue.edited',
-          repositoryId: base.id,
-          actorId: params.requesterId,
-          payload: { issueId: issue.id },
-        });
-      }
-      return row;
-    });
+        }),
+    };
+  }
 
-    return this.expandIssue(updated, params.requesterId, base.viewerRole);
+  private async writeEdit(
+    tx: Executor,
+    {
+      issue,
+      base,
+      requesterId,
+      title,
+      body,
+    }: Awaited<ReturnType<IssuesService['load']>> & {
+      requesterId: string;
+      title?: string;
+      body?: string | null;
+    },
+  ) {
+    const oldTitle = issue.title;
+    const [row] = await tx
+      .update(schema.issue)
+      .set({
+        ...(title === undefined ? {} : { title }),
+        ...(body === undefined ? {} : { body }),
+      })
+      .where(eq(schema.issue.id, issue.id))
+      .returning();
+    if (!row) throw new IssueNotFoundError();
+
+    if (title !== undefined && title !== oldTitle) {
+      await this.recordEvent(tx, issue.id, requesterId, 'renamed', {
+        oldTitle,
+        newTitle: title,
+      });
+    }
+    if (body !== undefined) {
+      await this.recordEvent(tx, issue.id, requesterId, 'edited', {});
+      await this.references.record(
+        tx,
+        {
+          type: 'issue',
+          id: issue.id,
+          repository: base,
+          issueId: issue.id,
+          actorId: requesterId,
+        },
+        body,
+      );
+    }
+    if (
+      (title !== undefined && title !== oldTitle) ||
+      (body !== undefined && body !== issue.body)
+    ) {
+      await publishEvent(tx, {
+        type: 'issue.edited',
+        repositoryId: base.id,
+        actorId: requesterId,
+        payload: { issueId: issue.id },
+      });
+    }
+    return row;
   }
 
   /** Deletes an issue and everything hanging off it, for good; its number is never given out again. Admins only, except an app's bot acting through an installation, whose `issues: write` AppPermissionGuard has already checked. Pull requests cannot be deleted. */
@@ -696,7 +733,11 @@ export class IssuesService {
     const { retargeted, ...closed } = await this.db.transaction(async (tx) => {
       const target = { issueId: issue.id, actorId: params.requesterId };
       const row = request
-        ? await closePullRequest(tx, { ...target, closing })
+        ? await closePullRequest(tx, {
+            ...target,
+            closing,
+            baseRef: request.baseRef,
+          })
         : await closeIssue(tx, target);
       if (!row) throw new IssueNotOpenError('closed');
       return { retargeted: null, ...row };
