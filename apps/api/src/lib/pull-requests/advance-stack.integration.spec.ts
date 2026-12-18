@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Executor } from '../db/executor.js';
 import { advanceStack } from './advance-stack.js';
-import { closePullRequest } from './close-pull-request.js';
+import { closePullRequest, RETARGETED } from './close-pull-request.js';
 
 const CONNECTION = process.env.TEST_DATABASE_URL;
 const MIGRATIONS = path.resolve(
@@ -75,8 +75,14 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
     );
     return { ids, stackId: stack!.id };
   };
+  /** Branches the stack base is gone from; every other branch stands. */
+  let gone = new Set<string>();
+  const branchTip = async (_repositoryId: string, branch: string) =>
+    gone.has(branch) ? null : 'tip';
   const advance = (pullRequestId: string, landedOn = 'main') =>
-    db.transaction((tx) => advanceStack(tx, { pullRequestId, landedOn }));
+    db.transaction((tx) =>
+      advanceStack(tx, { pullRequestId, landedOn, branchTip }),
+    );
   const issueOf = async (id: string) =>
     (
       await db
@@ -156,6 +162,7 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
       .returning();
     repositoryId = repository!.id;
     issues = 0;
+    gone = new Set();
   });
 
   afterAll(async () => {
@@ -364,6 +371,7 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
           closePullRequest(tx, {
             issueId,
             actorId: null,
+            branchTip,
             closing: null,
             baseRef: 'a',
           }),
@@ -393,7 +401,7 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
     const issueId = await issueOf(a!);
     // Each attempt opens one savepoint: a second means the close let go of its rows and started over, now taking the stack first.
     let attempts = 0;
-    let closing!: Promise<{ retargeted: string | null } | null>;
+    let closing!: ReturnType<typeof closePullRequest>;
     // Stacking locks the requests' rows, as StacksService.create does.
     await whileHolding(
       async (tx) => {
@@ -423,6 +431,7 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
             {
               issueId,
               actorId: null,
+              branchTip,
               closing: merging,
               baseRef: 'main',
               onBase: true,
@@ -433,7 +442,7 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
       },
     );
 
-    expect((await closing)?.retargeted).toBe(b);
+    expect(await closing).toMatchObject({ retargeted: b });
     expect(attempts).toBe(2);
     expect(await baseOf(b!)).toBe('main');
   });
@@ -445,6 +454,7 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
       closePullRequest(tx, {
         issueId: await issueOf(a!),
         actorId: null,
+        branchTip,
         closing: merging,
         baseRef: 'main',
         onBase: true,
@@ -459,31 +469,35 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
     expect(pull!.state).toBe('open');
   });
 
-  it('closes a request retargeted since without the range worked out on its old base', async () => {
+  it('answers RETARGETED for a request retargeted since its close was worked out, so the caller can work it out again', async () => {
     const [a] = await pulls([{ head: 'a', base: 'release' }]);
 
     const closed = await db.transaction(async (tx) =>
       closePullRequest(tx, {
         issueId: await issueOf(a!),
         actorId: null,
+        branchTip,
         closing: merging,
         baseRef: 'main',
       }),
     );
 
-    expect(closed).not.toBeNull();
+    expect(closed).toBe(RETARGETED);
     const [pull] = await db
-      .select({
-        state: schema.pullRequest.state,
-        closedBaseSha: schema.pullRequest.closedBaseSha,
-        mergeCommitSha: schema.pullRequest.mergeCommitSha,
-      })
+      .select({ state: schema.pullRequest.state })
       .from(schema.pullRequest)
       .where(eq(schema.pullRequest.id, a!));
-    expect(pull).toEqual({
-      state: 'closed',
-      closedBaseSha: null,
-      mergeCommitSha: null,
-    });
+    expect(pull!.state).toBe('open');
+  });
+
+  it('leaves the next request alone while the stack base is gone, for the deletion to close', async () => {
+    const { ids } = await stacked([
+      { head: 'a', base: 'main', state: 'merged' },
+      { head: 'b', base: 'a' },
+    ]);
+    gone.add('main');
+
+    expect(await advance(ids[0]!)).toBeNull();
+    expect(await baseOf(ids[1]!)).toBe('a');
   });
 });

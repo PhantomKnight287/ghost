@@ -19,7 +19,11 @@ import { PullRefsService } from '../git/pull-refs/pull-refs.service.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { landingCommit } from '../../lib/git/merge/landing-commit.js';
 import { lockBaseBranch } from '../../lib/pull-requests/base-branch-lock.js';
-import { closePullRequest } from '../../lib/pull-requests/close-pull-request.js';
+import type { BranchTip } from '../../lib/pull-requests/advance-stack.js';
+import {
+  closePullRequest,
+  RETARGETED,
+} from '../../lib/pull-requests/close-pull-request.js';
 import { PullRequestRangesService } from './pull-request-ranges.service.js';
 
 /** Puts what a push did to open pull requests into their timelines: commits added to a head, and a head brought into its base, which merges the request. Every writer of a branch calls it once the push has landed: git pushes, applied suggestions, and merges into a branch another request is from. */
@@ -113,11 +117,16 @@ export class PullRequestPushesService {
         );
     });
 
-    for (const pull of affected) {
-      const headDeleted =
-        pull.headRepositoryId === repositoryId
-          ? deleted.get(pull.headRef)
-          : undefined;
+    // Requests whose head went first: one this push merged advances its stack, so a request based on that head moves to the stack base instead of closing with its deleted base.
+    const headGone = (pull: (typeof affected)[number]) =>
+      pull.headRepositoryId === repositoryId && deleted.has(pull.headRef);
+    const headsFirst = affected.toSorted(
+      (a, b) => Number(headGone(b)) - Number(headGone(a)),
+    );
+    for (const pull of headsFirst) {
+      const headDeleted = headGone(pull)
+        ? deleted.get(pull.headRef)
+        : undefined;
       const baseDeleted =
         pull.baseRepositoryId === repositoryId
           ? deleted.get(pull.baseRef)
@@ -174,16 +183,27 @@ export class PullRequestPushesService {
       baseSha,
       baseBefore,
     });
+    const branchTip: BranchTip = (repositoryId, branch, executor) =>
+      this.ranges.branchTip(repositoryId, branch, executor);
     const closed = await this.db.transaction(async (tx) => {
-      const closed = await closePullRequest(tx, {
-        issueId: pull.issueId,
-        actorId: pushedBy,
+      const target = { issueId: pull.issueId, actorId: pushedBy, branchTip };
+      const tried = await closePullRequest(tx, {
+        ...target,
         closing,
         baseRef: pull.baseRef,
-        // a deleted head closes the request whatever it targets now; a deleted base only the requests still on it
+        // a deleted base closes only the requests still on it, and one advanced off it since stays open
         onBase: !headDeleted,
       });
-      if (closed && headDeleted)
+      // A deleted head closes the request whatever it targets now, without the range worked out on its old base.
+      const closed =
+        tried === RETARGETED
+          ? await closePullRequest(tx, {
+              ...target,
+              closing: null,
+              baseRef: pull.baseRef,
+            })
+          : tried;
+      if (closed && closed !== RETARGETED && headDeleted)
         await tx.insert(schema.issueEvent).values({
           issueId: pull.issueId,
           actorId: pushedBy,
@@ -192,7 +212,7 @@ export class PullRequestPushesService {
           // the close was written at the same now(); the deletion that caused it reads first
           createdAt: sql`now() - interval '1 millisecond'`,
         });
-      return closed;
+      return closed === RETARGETED ? null : closed;
     });
     if (closed?.retargeted) this.pullRefs.syncInBackground(closed.retargeted);
   }
@@ -268,9 +288,13 @@ export class PullRequestPushesService {
           },
           baseRef: pull.baseRef,
           onBase: true,
+          branchTip: (repositoryId, branch, executor) =>
+            this.ranges.branchTip(repositoryId, branch, executor),
         }),
       );
-      if (closed?.retargeted) this.pullRefs.syncInBackground(closed.retargeted);
+      // onBase: a request retargeted since answers null, never RETARGETED
+      if (closed && closed !== RETARGETED && closed.retargeted)
+        this.pullRefs.syncInBackground(closed.retargeted);
     }
   }
 

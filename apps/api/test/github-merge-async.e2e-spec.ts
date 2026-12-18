@@ -8,7 +8,15 @@ import { type Database, type Pool, type PoolClient, schema } from '@ghost/db';
 import type { INestApplication } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 import {
   DATABASE,
@@ -130,7 +138,7 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     }
     throw new Error(`merge ${uuid} is still pending`);
   };
-  /** Holds every mergeGroup until the returned release is called. */
+  /** Holds every mergeGroup until the returned release is called, or the test ends, however it ends. */
   const holdMerge = () => {
     const service = app.get(StackMergeService);
     const original = service.mergeGroup.bind(service);
@@ -142,10 +150,12 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
         await gate;
         return original(...args);
       });
-    return () => {
+    const letGo = () => {
       release();
       spy.mockRestore();
     };
+    onTestFinished(letGo);
+    return letGo;
   };
   const pendingRow = async (repo: string, number: number) => {
     const { id } = await pull(repo, number);
@@ -620,7 +630,11 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     const release = holdMerge();
     try {
       const { body } = await submit(repo, 2).expect(202);
-      await db.execute(sql`select pg_terminate_backend(${held.processID})`);
+      // With a timeout it waits for the backend to end, so the lock is gone before the merge checks it.
+      const { rows } = await db.execute<{ terminated: boolean }>(
+        sql`select pg_terminate_backend(${held.processID}, 5000) as terminated`,
+      );
+      expect(rows[0]!.terminated).toBe(true);
       release();
 
       expect(await settled(repo, 2, body.details.uuid)).toEqual({

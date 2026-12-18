@@ -831,7 +831,7 @@ export class PullRequestsService {
     params: PullRequestRef & {
       requesterId: string;
       base: string;
-      write?: ((tx: Executor) => Promise<unknown>) | null;
+      write?: ((tx: Executor, alsoEdited?: boolean) => Promise<unknown>) | null;
     },
   ) {
     const { pullRequest, base } = await this.load(params);
@@ -858,7 +858,7 @@ export class PullRequestsService {
     const changing = this.db.transaction(async (tx) => {
       // Checked under the lock a push deleting the branch records its closes under, so either that sees this request on the branch or this sees the branch gone.
       await lockBaseBranch(tx, base.id, branch);
-      if (!(await this.branchTip(base.id, branch)))
+      if (!(await this.branchTip(base.id, branch, tx)))
         throw new BranchNotFoundError(branch);
       // issue before request, as closing, merging and reopening take them; stacking locks the request's row too, so it is read only once the lock is held. No key update: rows naming the issue can still be added meanwhile.
       await tx
@@ -905,13 +905,15 @@ export class PullRequestsService {
         type: 'base_ref_changed',
         details: { from: current!.baseRef, to: branch },
       });
-      await publishEvent(tx, {
-        type: 'issue.edited',
-        repositoryId: base.id,
-        actorId: params.requesterId,
-        payload: { issueId: pullRequest.issueId },
-      });
-      await params.write?.(tx);
+      // One issue.edited for the retarget and the edits sent with it.
+      if (params.write) await params.write(tx, true);
+      else
+        await publishEvent(tx, {
+          type: 'issue.edited',
+          repositoryId: base.id,
+          actorId: params.requesterId,
+          payload: { issueId: pullRequest.issueId },
+        });
       return true;
     });
     const changed = await changing.catch(async (error: unknown) => {
@@ -1059,8 +1061,8 @@ export class PullRequestsService {
   }
 
   /** A side's branch tip as it stands now, without the merge base and test merge `open` works out; null once its repository or branch is gone. */
-  branchTip(repositoryId: string | null, branch: string) {
-    return this.ranges.branchTip(repositoryId, branch);
+  branchTip(repositoryId: string | null, branch: string, executor?: Executor) {
+    return this.ranges.branchTip(repositoryId, branch, executor);
   }
 
   /** The test merge `refs/pull/<n>/merge` holds in the base, or null when there is none, as while the request conflicts. */

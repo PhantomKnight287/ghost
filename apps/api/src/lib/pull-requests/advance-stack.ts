@@ -2,21 +2,34 @@ import { schema } from '@ghost/db';
 import { asc, eq } from 'drizzle-orm';
 
 import { publishEvent } from '../events/events.js';
-import type { Transaction } from '../db/executor.js';
+import type { Executor, Transaction } from '../db/executor.js';
 import { pgErrorCode } from '../db/pg-error-code.js';
+import { lockBaseBranch } from './base-branch-lock.js';
+
+/** Where a branch points, read through the caller's transaction; null once it is gone. */
+export type BranchTip = (
+  repositoryId: string,
+  branch: string,
+  executor: Executor,
+) => Promise<string | null>;
 
 const UNIQUE_VIOLATION = '23505';
 
-/** When the merged request is its stack's lowest unmerged entry and it landed on `landedOn`, the stack's base, retargets the next unmerged entry to the stack base and records base_ref_changed (actor null = Ghost). Returns the retargeted pull request id. It locks the stack row, and a stack is locked before any of its requests' or their issues' rows, so the transaction must already hold the stack lock if it has locked or written any of those rows; entries the transaction already marked merged read as merged. */
+/** When the merged request is its stack's lowest unmerged entry and it landed on `landedOn`, the stack's base, retargets the next unmerged entry to the stack base and records base_ref_changed (actor null = Ghost). Returns the retargeted pull request id; none while the stack base is gone, which a deletion ordered before it under the base-branch lock has already recorded. It takes the stack base's branch lock, then the stack row, and both come before any of the stack's requests' or their issues' rows: a transaction that has locked or written any of those rows must already hold both; entries the transaction already marked merged read as merged. */
 export async function advanceStack(
   tx: Transaction,
-  { pullRequestId, landedOn }: { pullRequestId: string; landedOn: string },
+  {
+    pullRequestId,
+    landedOn,
+    branchTip,
+  }: { pullRequestId: string; landedOn: string; branchTip: BranchTip },
 ): Promise<string | null> {
   // Read unlocked: a request in no stack, or folded into the one below, needs no lock at all.
   const [membership] = await tx
     .select({
       stackId: schema.pullRequestStackEntry.stackId,
       stackBaseRef: schema.pullRequestStack.baseRef,
+      repositoryId: schema.pullRequestStack.repositoryId,
     })
     .from(schema.pullRequestStackEntry)
     .innerJoin(
@@ -26,6 +39,8 @@ export async function advanceStack(
     .where(eq(schema.pullRequestStackEntry.pullRequestId, pullRequestId));
   // Landed anywhere but the stack base, it was folded into the request below, whose branch the next one still targets.
   if (!membership || landedOn !== membership.stackBaseRef) return null;
+  // A stack's base and repository never change, so the unlocked read names the right branch.
+  await lockBaseBranch(tx, membership.repositoryId, membership.stackBaseRef);
 
   // Waits out an add or unstack, which take this lock NOWAIT and fail with StackBusyError while it is held.
   const [stack] = await tx
@@ -68,6 +83,8 @@ export async function advanceStack(
     next.headRef === stack.baseRef
   )
     return null;
+
+  if (!(await branchTip(stack.repositoryId, stack.baseRef, tx))) return null;
 
   // An open request already comparing these branches keeps them, however recently it was opened: the savepoint keeps pull_request_open_branch_idx from failing the merge this runs in.
   const retargeted = await tx

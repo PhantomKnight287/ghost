@@ -29,7 +29,10 @@ import { publishEvent } from '../../lib/events/events.js';
 import { assertNotImporting } from '../../lib/imports/importing.js';
 import { canEditThread } from '../../lib/issues/can-edit-thread.js';
 import { closeIssue } from '../../lib/issues/close-issue.js';
-import { closePullRequest } from '../../lib/pull-requests/close-pull-request.js';
+import {
+  closePullRequest,
+  RETARGETED,
+} from '../../lib/pull-requests/close-pull-request.js';
 import {
   CannotDeletePullRequestError,
   InvalidLabelNameError,
@@ -599,13 +602,15 @@ export class IssuesService {
     return {
       issue,
       base,
-      write: (tx: Executor) =>
+      // `alsoEdited`: the caller changed the issue in the same transaction, so this publishes its one issue.edited.
+      write: (tx: Executor, alsoEdited = false) =>
         this.writeEdit(tx, {
           issue,
           base,
           requesterId: params.requesterId,
           title,
           body,
+          alsoEdited,
         }),
     };
   }
@@ -618,10 +623,12 @@ export class IssuesService {
       requesterId,
       title,
       body,
+      alsoEdited,
     }: Awaited<ReturnType<IssuesService['load']>> & {
       requesterId: string;
       title?: string;
       body?: string | null;
+      alsoEdited: boolean;
     },
   ) {
     const oldTitle = issue.title;
@@ -656,6 +663,7 @@ export class IssuesService {
       );
     }
     if (
+      alsoEdited ||
       (title !== undefined && title !== oldTitle) ||
       (body !== undefined && body !== issue.body)
     ) {
@@ -720,30 +728,36 @@ export class IssuesService {
     }
     if (issue.state !== 'open') throw new IssueNotOpenError(issue.state);
 
-    // Read before the transaction: git has no part in it, and the branches may move on once the request is closed.
-    const [request] = issue.isPullRequest
-      ? await this.db
-          .select()
-          .from(schema.pullRequest)
-          .where(eq(schema.pullRequest.issueId, issue.id))
-      : [];
-    // a request whose base already holds its head is merged, though the push that did it may still be being recorded
-    const closing = request ? await this.ranges.atClose(request) : null;
+    // Read before the transaction: git has no part in it, and the branches may move on once the request is closed. A request retargeted meanwhile is read again, so its close is worked out on the base it targets.
+    for (;;) {
+      const [request] = issue.isPullRequest
+        ? await this.db
+            .select()
+            .from(schema.pullRequest)
+            .where(eq(schema.pullRequest.issueId, issue.id))
+        : [];
+      // a request whose base already holds its head is merged, though the push that did it may still be being recorded
+      const closing = request ? await this.ranges.atClose(request) : null;
 
-    const { retargeted, ...closed } = await this.db.transaction(async (tx) => {
-      const target = { issueId: issue.id, actorId: params.requesterId };
-      const row = request
-        ? await closePullRequest(tx, {
-            ...target,
-            closing,
-            baseRef: request.baseRef,
-          })
-        : await closeIssue(tx, target);
-      if (!row) throw new IssueNotOpenError('closed');
-      return { retargeted: null, ...row };
-    });
-    if (retargeted) this.pullRefs.syncInBackground(retargeted);
-    return this.expandIssue(closed, params.requesterId, base.viewerRole);
+      const outcome = await this.db.transaction(async (tx) => {
+        const target = { issueId: issue.id, actorId: params.requesterId };
+        const row = request
+          ? await closePullRequest(tx, {
+              ...target,
+              closing,
+              baseRef: request.baseRef,
+              branchTip: (repositoryId, branch, executor) =>
+                this.ranges.branchTip(repositoryId, branch, executor),
+            })
+          : await closeIssue(tx, target);
+        if (!row) throw new IssueNotOpenError('closed');
+        return row === RETARGETED ? row : { retargeted: null, ...row };
+      });
+      if (outcome === RETARGETED) continue;
+      const { retargeted, ...closed } = outcome;
+      if (retargeted) this.pullRefs.syncInBackground(retargeted);
+      return this.expandIssue(closed, params.requesterId, base.viewerRole);
+    }
   }
 
   /** A pull request reopens only through PullRequestsService.reopenPullRequest, which passes `reopenPullRequest` to reopen its row in the same transaction. */

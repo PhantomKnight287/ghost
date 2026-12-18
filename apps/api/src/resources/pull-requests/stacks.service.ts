@@ -513,12 +513,18 @@ export class StacksService {
       .leftJoin(schema.user, eq(schema.user.id, schema.issue.authorId))
       .where(inArray(schema.pullRequestStack.id, stackIds))
       .orderBy(asc(schema.pullRequestStackEntry.position));
-    // Entries sharing a branch share one in-flight lookup.
+    // Entries sharing a branch share one lookup, and the lookups run one after another: inside a transaction they share its one connection.
     const tips = new Map<string, Promise<string | null>>();
+    let queue: Promise<unknown> = Promise.resolve();
     const tip = (repositoryId: string | null, ref: string) => {
       const key = `${repositoryId}\0${ref}`;
-      if (!tips.has(key))
-        tips.set(key, this.ranges.branchTip(repositoryId, ref));
+      if (!tips.has(key)) {
+        const lookup = queue.then(() =>
+          this.ranges.branchTip(repositoryId, ref, executor),
+        );
+        queue = lookup.catch(() => undefined);
+        tips.set(key, lookup);
+      }
       return tips.get(key)!;
     };
     const entries = await Promise.all(

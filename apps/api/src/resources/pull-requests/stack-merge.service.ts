@@ -15,6 +15,7 @@ import {
   MAX_CLOSING_COMMITS,
 } from '../../lib/issues/close-issue.js';
 import { advanceStack } from '../../lib/pull-requests/advance-stack.js';
+import { lockBaseBranch } from '../../lib/pull-requests/base-branch-lock.js';
 import {
   StackChangedError,
   StackedLegacyMergeError,
@@ -152,6 +153,9 @@ export class StackMergeService {
       });
       if (named === undefined) break;
     }
+    // The request left the stack since its membership was read, and what is left below it is not what was asked for.
+    if (members.at(-1)?.pullRequestId !== pullRequest.id)
+      throw new StackChangedError();
     return {
       stackId: stack?.id ?? null,
       base,
@@ -174,9 +178,13 @@ export class StackMergeService {
       compat?: boolean;
       /** Run where the merge commits, before the base moves: throws once the caller can no longer stand behind the merge. */
       assertOwner?: (tx: Executor) => Promise<void>;
+      /** The stack the merge was accepted for, null for a lone request: a group read from any other is refused. */
+      admittedStackId?: string | null;
     },
   ) {
     const { stackId, base, baseRef, members } = await this.group(p);
+    if (p.admittedStackId !== undefined && p.admittedStackId !== stackId)
+      throw new StackChangedError();
     const target = members.at(-1)!;
     if (p.expectedHeadSha && p.expectedHeadSha !== target.headSha)
       throw new PullRequestHeadMovedError();
@@ -302,7 +310,8 @@ export class StackMergeService {
 
           // The rows stay locked until the merge is recorded, so no request can be closed, turned into a draft or pushed to between these checks and the push. Nothing that can fail after the push belongs in here: a rollback would leave the branch merged and the requests open.
           return this.db.transaction(async (tx) => {
-            // The stack before any request row, in StacksService's order, and each issue before its request, as closing and reopening take them.
+            // The base branch, then the stack, before any request row, in StacksService's order, and each issue before its request, as closing and reopening take them.
+            await lockBaseBranch(tx, base.id, baseRef);
             if (stackId) await this.stacks.lock(tx, stackId);
             await tx
               .select({ id: schema.issue.id })
@@ -336,6 +345,7 @@ export class StackMergeService {
                 (await this.pullRequests.branchTip(
                   member.pullRequest.headRepositoryId,
                   member.pullRequest.headRef,
+                  tx,
                 )) !== member.headSha
               )
                 throw new PullRequestHeadMovedError(named);
@@ -451,6 +461,8 @@ export class StackMergeService {
             const retargeted = await advanceStack(tx, {
               pullRequestId: first.member.pullRequestId,
               landedOn: baseRef,
+              branchTip: (repositoryId, branch, executor) =>
+                this.pullRequests.branchTip(repositoryId, branch, executor),
             });
             return { seq, retargeted };
           });

@@ -699,4 +699,40 @@ describe.skipIf(!hasBackends)('merging a stack', { timeout: 60_000 }, () => {
       pushed.mockRestore();
     }
   });
+
+  it('refuses a request that left its stack while its group was read, rather than merging what is below it', async () => {
+    const repo = await stacked();
+    const before = await mainTip(repo);
+    const { id } = await pull(repo, 3);
+    const stacks = app.get(StacksService);
+    const get = stacks.get.bind(stacks);
+    const spy = vi.spyOn(stacks, 'get').mockImplementationOnce(async (p) => {
+      await db
+        .delete(schema.pullRequestStackEntry)
+        .where(eq(schema.pullRequestStackEntry.pullRequestId, id));
+      return get(p);
+    });
+    try {
+      await expect(mergeGroup(repo, 3)).rejects.toThrow(
+        'The stack changed while the merge was being built; try again',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await states(repo)).toEqual(['open', 'open', 'open']);
+    expect(await mainTip(repo)).toBe(before);
+  });
+
+  it('refuses a group read from another stack than the merge was accepted for', async () => {
+    const repo = await stacked();
+    const before = await mainTip(repo);
+
+    await expect(
+      mergeGroup(repo, 2, { admittedStackId: null }),
+    ).rejects.toThrow(
+      'The stack changed while the merge was being built; try again',
+    );
+    expect(await states(repo)).toEqual(['open', 'open', 'open']);
+    expect(await mainTip(repo)).toBe(before);
+  });
 });

@@ -8,7 +8,9 @@ import { hasObject } from '../../lib/git/diff/diff.js';
 import { landingCommit } from '../../lib/git/merge/landing-commit.js';
 import type { Closing } from '../../lib/pull-requests/close-pull-request.js';
 import { pullHeadRef } from '../../lib/git/refs/pull-refs.js';
+import { runGit } from '../../lib/git/exec/run-git.js';
 import { resolveCommit, toBranchRef } from '../../lib/git/tree/resolve-ref.js';
+import type { Executor } from '../../lib/db/executor.js';
 import { CommitNotFoundError } from '../../lib/repositories/repositories.errors.js';
 import { RepositoryMaterializerService } from '../git/materializer/repository-materializer.service.js';
 
@@ -24,18 +26,24 @@ export class PullRequestRangesService {
     private readonly materializer: RepositoryMaterializerService,
   ) {}
 
-  /** The commit `branch` points at, or null once the repository or the branch is gone. */
-  async branchTip(repositoryId: string | null, branch: string) {
+  /** The commit the branch named exactly `branch` points at, or null once the repository or the branch is gone; `executor` is the transaction a caller already holds, so the lookup takes no second connection. */
+  async branchTip(
+    repositoryId: string | null,
+    branch: string,
+    executor: Executor = this.db,
+  ) {
     if (!repositoryId) return null;
-    const [repository] = await this.db
+    const [repository] = await executor
       .select()
       .from(schema.repository)
       .where(eq(schema.repository.id, repositoryId));
     if (!repository) return null;
-    return resolveCommit(
-      await this.materializer.open(repository),
-      toBranchRef(branch),
-    );
+    // show-ref reads one ref by its full name, where rev-parse would also take `main~1` for a branch.
+    const oid = await runGit({
+      args: ['show-ref', '--verify', '--hash', toBranchRef(branch)],
+      gitDir: await this.materializer.open(repository),
+    }).catch(() => '');
+    return oid.trim() || null;
   }
 
   /** What closing the request records: the range it closed on, or, when its base already holds its head through a merge commit, the merge it really is, as a push whose merge is still being recorded leaves it. `tips` stands in for a branch a push just deleted or moved; with `baseBefore`, the base that push replaced, a head the push brought in is merged by it, a fast-forward included. Null when either branch is gone, the base cannot read the head because its pull ref was never copied, or the base took the head by a fast-forward whose earlier base is not known here; the request then keeps no range and is read as before. A git that fails is null too, so a close never waits on storage: the request is left for the backfill to pin. */

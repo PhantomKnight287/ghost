@@ -1338,15 +1338,22 @@ describe.skipIf(!hasBackends)('GitHub GraphQL', () => {
       startCursor: all.at(-1)!.cursor,
       endCursor: all.at(-1)!.cursor,
     });
-    // After the oldest, the tail is still the newest, with the requests between before it.
-    const afterOldest = await ascending('last: 1', all[0]!.cursor);
-    expect(afterOldest.edges.map((edge) => edge.node.number)).toEqual([
-      newer.body.number,
-    ]);
-    expect(afterOldest.pageInfo).toMatchObject({
-      hasNextPage: false,
-      hasPreviousPage: true,
-    });
+    // After the oldest, the tail is still the newest, with any requests between before it; after the one before it, nothing lies between, the cursor's own row included.
+    for (const [after, hasPreviousPage] of [
+      [all[0]!.cursor, all.length > 2],
+      [all.at(-2)!.cursor, false],
+    ] as const) {
+      const page = await ascending('last: 1', after);
+      expect(page.edges.map((edge) => edge.node.number)).toEqual([
+        newer.body.number,
+      ]);
+      expect(page.pageInfo).toMatchObject({
+        hasNextPage: false,
+        hasPreviousPage,
+      });
+    }
+    // After the newest, nothing follows: its own row is not read again.
+    expect((await ascending('last: 1', all.at(-1)!.cursor)).edges).toEqual([]);
 
     await request(app.getHttpServer())
       .delete(

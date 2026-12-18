@@ -20,7 +20,6 @@ import {
 import {
   finishMergeRequest,
   settleMergeRequest,
-  takeMergeLock,
 } from '../../lib/pull-requests/settle-merge-request.js';
 import {
   MergeAlreadyRequestedError,
@@ -267,7 +266,7 @@ export class MergeRequestsService implements OnApplicationBootstrap {
   mergeLegacy(
     p: Omit<
       Parameters<StackMergeService['mergeGroup']>[0],
-      'compat' | 'assertOwner'
+      'compat' | 'assertOwner' | 'admittedStackId'
     >,
   ) {
     return this.stackMerge.mergeGroup({ ...p, compat: true });
@@ -291,10 +290,18 @@ export class MergeRequestsService implements OnApplicationBootstrap {
           method: row.mergeMethod as MergeMethod,
           expectedHeadSha: row.expectedHeadSha,
           bypassRules: row.bypassRules,
-          // Free to take, the lock this merge held is gone with its connection, and a settler may be recording the merge as interrupted.
-          assertOwner: async (tx) => {
-            if (await takeMergeLock(tx, row.id))
-              throw new MergeInterruptedError();
+          admittedStackId: row.stackId,
+          // Asked on the owner's own connection: a lock someone else holds says nothing of whether this one still does, and a session lock outlives nothing but its session.
+          assertOwner: async () => {
+            const held = await client
+              .query<{ held: boolean }>(
+                "select exists (select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted) as held",
+              )
+              .then(
+                ({ rows }) => rows[0]!.held,
+                () => false,
+              );
+            if (!held) throw new MergeInterruptedError();
           },
         })
         .then(

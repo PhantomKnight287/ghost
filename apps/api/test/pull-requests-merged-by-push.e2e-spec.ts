@@ -163,6 +163,38 @@ describe.skipIf(!hasBackends)('pull requests merged by a push', () => {
     expect(await changed(number)).toEqual(['fast-gone.txt']);
   });
 
+  it('advances the stack when the push merging its bottom request deletes that head, rather than closing the request above on it', async () => {
+    await branch('stack-a');
+    git('checkout', '-q', '-B', 'stack-b', 'stack-a');
+    commit('stack-b.txt', 'stack-b');
+    await push('stack-b');
+    git('checkout', '-q', 'main');
+    const lower = await open('stack-a');
+    const upper = (
+      await api()
+        .post(pulls())
+        .set('cookie', user.cookie)
+        .send({ title: 'stack-b', base: 'stack-a', head: 'stack-b' })
+        .expect(201)
+    ).body.number as number;
+    await api()
+      .post(`/api/v3/repos/${owner}/${repo}/stacks`)
+      .set('authorization', `token ${user.key}`)
+      .send({ pull_requests: [lower, upper] })
+      .expect(201);
+    git('merge', '-q', '--ff-only', 'stack-a');
+    await push('main', ':stack-a');
+
+    expect((await settled(lower, 'merged')).state).toBe('merged');
+    const above = (
+      await api()
+        .get(`/api/v3/repos/${owner}/${repo}/pulls/${upper}`)
+        .set('authorization', `token ${user.key}`)
+        .expect(200)
+    ).body;
+    expect([above.state, above.base.ref]).toEqual(['open', 'main']);
+  });
+
   it('records a close that arrives before the merging push is recorded as the merge', async () => {
     await branch('raced');
     const number = await open('raced');

@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import { and, asc, desc, eq, gt, lt, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, or, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import { DomainError } from '../../domain/errors.js';
@@ -32,16 +32,27 @@ export function keyset<Keys extends Record<string, AnyPgColumn>>({
   const names = Object.keys(keys);
   const columns = Object.values(keys);
   const order = direction === 'asc' ? asc : desc;
-  const past = cursorDirection === 'asc' ? gt : lt;
+  const ascending = cursorDirection === 'asc';
   const values = cursor ? decode(cursor, columns) : undefined;
+  // A cursor's timestamp keeps the milliseconds a Date holds, where the column keeps microseconds, so a timestamp key is compared by the millisecond it falls in: as ranges, which its index still serves.
+  const past = (column: AnyPgColumn, value: KeyValue) => {
+    if (!(value instanceof Date)) return (ascending ? gt : lt)(column, value);
+    return ascending
+      ? gte(column, new Date(value.getTime() + 1))
+      : lt(column, value);
+  };
+  const same = (column: AnyPgColumn, value: KeyValue) =>
+    value instanceof Date
+      ? and(gte(column, value), lt(column, new Date(value.getTime() + 1)))
+      : eq(column, value);
 
   return {
     where: values
       ? columns.reduceRight<SQL | undefined>(
           (tie, column, i) =>
             tie
-              ? or(past(column, values[i]), and(eq(column, values[i]), tie))
-              : past(column, values[i]),
+              ? or(past(column, values[i]!), and(same(column, values[i]!), tie))
+              : past(column, values[i]!),
           undefined,
         )
       : undefined,
