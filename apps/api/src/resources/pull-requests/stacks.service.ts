@@ -4,6 +4,7 @@ import { and, asc, count, eq, exists, inArray, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
+import { pgErrorCode } from '../../lib/db/pg-error-code.js';
 import { settleMergeRequest } from '../../lib/pull-requests/settle-merge-request.js';
 import { assertChain, type ChainLink } from '../../lib/pull-requests/stacks.js';
 import {
@@ -367,9 +368,7 @@ export class StacksService {
         .for('update', { noWait: true });
       if (!row) throw new StackNotFoundError();
     } catch (error) {
-      const failed = error as { code?: string; cause?: { code?: string } };
-      if ((failed.code ?? failed.cause?.code) === LOCK_NOT_AVAILABLE)
-        throw new StackBusyError();
+      if (pgErrorCode(error) === LOCK_NOT_AVAILABLE) throw new StackBusyError();
       throw error;
     }
   }

@@ -3,6 +3,7 @@ import { asc, eq } from 'drizzle-orm';
 
 import { publishEvent } from '../events/events.js';
 import type { Transaction } from '../db/executor.js';
+import { pgErrorCode } from '../db/pg-error-code.js';
 
 const UNIQUE_VIOLATION = '23505';
 
@@ -79,9 +80,7 @@ export async function advanceStack(
     .then(
       () => true,
       (error: unknown) => {
-        const failed = error as { code?: string; cause?: { code?: string } };
-        if ((failed.code ?? failed.cause?.code) === UNIQUE_VIOLATION)
-          return false;
+        if (pgErrorCode(error) === UNIQUE_VIOLATION) return false;
         throw error;
       },
     );

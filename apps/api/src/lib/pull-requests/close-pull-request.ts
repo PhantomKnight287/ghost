@@ -50,31 +50,30 @@ export async function closePullRequest(
             .from(schema.pullRequestStack)
             .where(eq(schema.pullRequestStack.id, membership.stackId))
             .for('update');
-        // issue before request, as reopening takes them
+        // issue before request, as merging and reopening take them; no key update, so rows naming the issue can still be added meanwhile
         await savepoint
           .select({ id: schema.issue.id })
           .from(schema.issue)
           .where(eq(schema.issue.id, issueId))
-          .for('update');
+          .for('no key update');
         const [pull] = await savepoint
           .select({
             id: schema.pullRequest.id,
             state: schema.pullRequest.state,
             baseRef: schema.pullRequest.baseRef,
-            stackId: schema.pullRequestStackEntry.stackId,
           })
           .from(schema.pullRequest)
-          .leftJoin(
-            schema.pullRequestStackEntry,
-            eq(
-              schema.pullRequestStackEntry.pullRequestId,
-              schema.pullRequest.id,
-            ),
-          )
           .where(eq(schema.pullRequest.issueId, issueId))
-          .for('update', { of: schema.pullRequest });
-        // Stacking and retargeting lock the request's row, so both hold still from here. A stack joined or left since the unlocked read was not locked first: let go of the rows and start over.
-        if ((pull?.stackId ?? null) !== (membership?.stackId ?? null))
+          .for('update');
+        // Stacking and retargeting lock the request's row, so both hold still from here. Read in a statement of its own: one that waited on the row lock would still read membership from before the stack committed.
+        const [joined] = pull
+          ? await savepoint
+              .select({ stackId: schema.pullRequestStackEntry.stackId })
+              .from(schema.pullRequestStackEntry)
+              .where(eq(schema.pullRequestStackEntry.pullRequestId, pull.id))
+          : [];
+        // A stack joined or left since the unlocked read was not locked first: let go of the rows and start over.
+        if ((joined?.stackId ?? null) !== (membership?.stackId ?? null))
           savepoint.rollback();
         const retargetedSince = pull !== undefined && pull.baseRef !== baseRef;
         if (retargetedSince && onBase) return null;

@@ -20,6 +20,7 @@ import {
 
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
+import { pgErrorCode } from '../../lib/db/pg-error-code.js';
 import { publishEvent } from '../../lib/events/events.js';
 import {
   countCommits,
@@ -859,12 +860,12 @@ export class PullRequestsService {
       await lockBaseBranch(tx, base.id, branch);
       if (!(await this.branchTip(base.id, branch)))
         throw new BranchNotFoundError(branch);
-      // issue before request, as closing and reopening take them; stacking locks the request's row too, so it is read only once the lock is held
+      // issue before request, as closing, merging and reopening take them; stacking locks the request's row too, so it is read only once the lock is held. No key update: rows naming the issue can still be added meanwhile.
       await tx
         .select({ id: schema.issue.id })
         .from(schema.issue)
         .where(eq(schema.issue.id, pullRequest.issueId))
-        .for('update');
+        .for('no key update');
       await tx
         .select({ id: schema.pullRequest.id })
         .from(schema.pullRequest)
@@ -915,7 +916,7 @@ export class PullRequestsService {
     });
     const changed = await changing.catch(async (error: unknown) => {
       // A request opened on these branches since the check trips pull_request_open_branch_idx; drizzle wraps the driver's error as its cause.
-      if ((error as { cause?: { code?: string } }).cause?.code === '23505')
+      if (pgErrorCode(error) === '23505')
         await this.refuseDuplicate(this.db, branches);
       throw error;
     });

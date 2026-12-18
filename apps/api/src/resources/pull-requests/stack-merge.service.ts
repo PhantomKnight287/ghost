@@ -1,6 +1,6 @@
 import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
@@ -302,8 +302,19 @@ export class StackMergeService {
 
           // The rows stay locked until the merge is recorded, so no request can be closed, turned into a draft or pushed to between these checks and the push. Nothing that can fail after the push belongs in here: a rollback would leave the branch merged and the requests open.
           return this.db.transaction(async (tx) => {
-            // The stack before any request row, in StacksService's order.
+            // The stack before any request row, in StacksService's order, and each issue before its request, as closing and reopening take them.
             if (stackId) await this.stacks.lock(tx, stackId);
+            await tx
+              .select({ id: schema.issue.id })
+              .from(schema.issue)
+              .where(
+                inArray(
+                  schema.issue.id,
+                  merges.map(({ member }) => member.pullRequest.issueId),
+                ),
+              )
+              .orderBy(asc(schema.issue.id))
+              .for('no key update');
             for (const { member } of merges) {
               const { named } = member;
               const [locked] = await tx

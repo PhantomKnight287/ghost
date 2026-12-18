@@ -84,8 +84,11 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
         .from(schema.pullRequest)
         .where(eq(schema.pullRequest.id, id))
     )[0]!.issueId;
-  /** A transaction that holds what `take` locks until released, and the backend it runs on. */
-  const holding = async (take: (tx: Executor) => Promise<unknown>) => {
+  /** Runs `during` while a transaction holds what `take` locked, passing it that transaction's backend; the transaction lets go even when `during` fails. */
+  const whileHolding = async (
+    take: (tx: Executor) => Promise<unknown>,
+    during: (holder: number) => Promise<void>,
+  ) => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     let taken!: (pid: number) => void;
@@ -98,13 +101,19 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
       taken(rows[0]!.pid);
       await held;
     });
-    return { pid: await pid, release: () => (release(), done) };
+    try {
+      // `done` settles first only when `take` failed, and then rejects.
+      await during(await Promise.race([pid, done.then(() => -1)]));
+    } finally {
+      release();
+      await done;
+    }
   };
-  /** Waits until a backend waits on `holder`'s locks, failing when none ever does. */
+  /** Waits until a backend waits on `holder`'s locks, failing when none ever does. Only backends waiting on a lock are asked for their blockers, which takes the lock manager each time. */
   const blockedBy = async (holder: number) => {
     for (let attempt = 0; attempt < 250; attempt++) {
       const { rows } = await db.execute<{ waiting: number }>(
-        sql`select count(*)::int as waiting from pg_stat_activity where ${holder} = any(pg_blocking_pids(pid))`,
+        sql`with waiting as materialized (select pid from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock') select count(*)::int as waiting from waiting where ${holder} = any(pg_blocking_pids(waiting.pid))`,
       );
       if (rows[0]!.waiting > 0) return;
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -313,21 +322,24 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
       { head: 'a', base: 'main', state: 'merged' },
       { head: 'b', base: 'a' },
     ]);
-    const unstack = await holding(async (tx) => {
-      await tx
-        .select({ id: schema.pullRequestStack.id })
-        .from(schema.pullRequestStack)
-        .where(eq(schema.pullRequestStack.id, stackId))
-        .for('update');
-      await tx
-        .delete(schema.pullRequestStackEntry)
-        .where(eq(schema.pullRequestStackEntry.stackId, stackId));
-    });
-
-    const advanced = advance(ids[0]!);
-    // released only once the advance is waiting on the stack lock
-    await blockedBy(unstack.pid);
-    await unstack.release();
+    let advanced!: Promise<string | null>;
+    await whileHolding(
+      async (tx) => {
+        await tx
+          .select({ id: schema.pullRequestStack.id })
+          .from(schema.pullRequestStack)
+          .where(eq(schema.pullRequestStack.id, stackId))
+          .for('update');
+        await tx
+          .delete(schema.pullRequestStackEntry)
+          .where(eq(schema.pullRequestStackEntry.stackId, stackId));
+      },
+      async (unstack) => {
+        advanced = advance(ids[0]!);
+        // released only once the advance is waiting on the stack lock
+        await blockedBy(unstack);
+      },
+    );
 
     expect(await advanced).toBeNull();
     expect(await baseOf(ids[1]!)).toBe('a');
@@ -339,33 +351,35 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
       { head: 'b', base: 'a' },
     ]);
     const issueId = await issueOf(ids[1]!);
-    const merge = await holding((tx) =>
-      tx
-        .select({ id: schema.pullRequestStack.id })
-        .from(schema.pullRequestStack)
-        .where(eq(schema.pullRequestStack.id, stackId))
-        .for('update'),
+    let closing!: Promise<unknown>;
+    await whileHolding(
+      (tx) =>
+        tx
+          .select({ id: schema.pullRequestStack.id })
+          .from(schema.pullRequestStack)
+          .where(eq(schema.pullRequestStack.id, stackId))
+          .for('update'),
+      async (merge) => {
+        closing = db.transaction((tx) =>
+          closePullRequest(tx, {
+            issueId,
+            actorId: null,
+            closing: null,
+            baseRef: 'a',
+          }),
+        );
+        await blockedBy(merge);
+        // The issue row is free while the close waits on the stack, so a merge holding the stack can still take it.
+        const [issue] = await db.transaction((tx) =>
+          tx
+            .select({ state: schema.issue.state })
+            .from(schema.issue)
+            .where(eq(schema.issue.id, issueId))
+            .for('update', { noWait: true }),
+        );
+        expect(issue!.state).toBe('open');
+      },
     );
-
-    const closing = db.transaction((tx) =>
-      closePullRequest(tx, {
-        issueId,
-        actorId: null,
-        closing: null,
-        baseRef: 'a',
-      }),
-    );
-    await blockedBy(merge.pid);
-    // The issue row is free while the close waits on the stack, so a merge holding the stack can still take it.
-    const [issue] = await db.transaction((tx) =>
-      tx
-        .select({ state: schema.issue.state })
-        .from(schema.issue)
-        .where(eq(schema.issue.id, issueId))
-        .for('update', { noWait: true }),
-    );
-    expect(issue!.state).toBe('open');
-    await merge.release();
 
     expect(await closing).not.toBeNull();
     expect(await baseOf(ids[1]!)).toBe('a');
@@ -377,36 +391,50 @@ describe.skipIf(!CONNECTION)('advanceStack', () => {
       { head: 'b', base: 'a' },
     ]);
     const issueId = await issueOf(a!);
+    // Each attempt opens one savepoint: a second means the close let go of its rows and started over, now taking the stack first.
+    let attempts = 0;
+    let closing!: Promise<{ retargeted: string | null } | null>;
     // Stacking locks the requests' rows, as StacksService.create does.
-    const stacking = await holding(async (tx) => {
-      await tx
-        .select({ id: schema.pullRequest.id })
-        .from(schema.pullRequest)
-        .where(eq(schema.pullRequest.id, a!))
-        .for('update');
-      const [stack] = await tx
-        .insert(schema.pullRequestStack)
-        .values({ repositoryId, number: 1, baseRef: 'main' })
-        .returning();
-      await tx.insert(schema.pullRequestStackEntry).values([
-        { stackId: stack!.id, pullRequestId: a!, position: 1 },
-        { stackId: stack!.id, pullRequestId: b!, position: 2 },
-      ]);
-    });
-
-    const closing = db.transaction((tx) =>
-      closePullRequest(tx, {
-        issueId,
-        actorId: null,
-        closing: merging,
-        baseRef: 'main',
-        onBase: true,
-      }),
+    await whileHolding(
+      async (tx) => {
+        await tx
+          .select({ id: schema.pullRequest.id })
+          .from(schema.pullRequest)
+          .where(eq(schema.pullRequest.id, a!))
+          .for('update');
+        const [stack] = await tx
+          .insert(schema.pullRequestStack)
+          .values({ repositoryId, number: 1, baseRef: 'main' })
+          .returning();
+        await tx.insert(schema.pullRequestStackEntry).values([
+          { stackId: stack!.id, pullRequestId: a!, position: 1 },
+          { stackId: stack!.id, pullRequestId: b!, position: 2 },
+        ]);
+      },
+      async (stacking) => {
+        closing = db.transaction((tx) =>
+          closePullRequest(
+            Object.assign(Object.create(tx) as typeof tx, {
+              transaction: ((...args: Parameters<typeof tx.transaction>) => {
+                attempts++;
+                return tx.transaction(...args);
+              }) as typeof tx.transaction,
+            }),
+            {
+              issueId,
+              actorId: null,
+              closing: merging,
+              baseRef: 'main',
+              onBase: true,
+            },
+          ),
+        );
+        await blockedBy(stacking);
+      },
     );
-    await blockedBy(stacking.pid);
-    await stacking.release();
 
     expect((await closing)?.retargeted).toBe(b);
+    expect(attempts).toBe(2);
     expect(await baseOf(b!)).toBe('main');
   });
 

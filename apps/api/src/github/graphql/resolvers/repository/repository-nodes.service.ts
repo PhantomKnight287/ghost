@@ -488,7 +488,7 @@ export class RepositoryNodesService {
   ) {
     const sort =
       orderBy?.field === IssueOrderField.UPDATED_AT ? 'updated' : 'created';
-    // `last: n` is the tail of the list GitHub orders ascending by default, so it reads the other end and reverses; `before` and its own pageInfo are not supported.
+    // `last: n` is the tail of the list GitHub orders ascending by default, so it reads the other end and reverses; `before` is not supported.
     const ascending =
       last == null
         ? orderBy?.direction === OrderDirection.ASC

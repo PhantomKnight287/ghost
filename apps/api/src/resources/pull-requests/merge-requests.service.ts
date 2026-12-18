@@ -10,6 +10,7 @@ import {
 import { and, eq, gt, inArray, lt, ne, or } from 'drizzle-orm';
 
 import { DATABASE, MERGE_LOCK_POOL } from '../../database/database.module.js';
+import { pgErrorCode } from '../../lib/db/pg-error-code.js';
 import { errorMessage } from '../../lib/error-message.js';
 import {
   PullRequestDraftError,
@@ -139,18 +140,18 @@ export class MergeRequestsService implements OnApplicationBootstrap {
         // The stack's lock orders this against unstack and against a merge asked for on another entry.
         if (stackId) await this.stacks.lock(tx, stackId);
         // Stacking locks the request's row, so its stack holds still from here; one it joined or left since the group was read is another group.
+        await tx
+          .select({ id: schema.pullRequest.id })
+          .from(schema.pullRequest)
+          .where(eq(schema.pullRequest.id, pullRequest.id))
+          .for('share');
+        // A statement of its own: one that waited on the row lock would still read membership from before the stack committed.
         const [joined] = await tx
           .select({ stackId: schema.pullRequestStackEntry.stackId })
-          .from(schema.pullRequest)
-          .leftJoin(
-            schema.pullRequestStackEntry,
-            eq(
-              schema.pullRequestStackEntry.pullRequestId,
-              schema.pullRequest.id,
-            ),
-          )
-          .where(eq(schema.pullRequest.id, pullRequest.id))
-          .for('share', { of: schema.pullRequest });
+          .from(schema.pullRequestStackEntry)
+          .where(
+            eq(schema.pullRequestStackEntry.pullRequestId, pullRequest.id),
+          );
         if ((joined?.stackId ?? null) !== stackId)
           throw new StackChangedError();
         const pending = await tx
@@ -212,8 +213,7 @@ export class MergeRequestsService implements OnApplicationBootstrap {
       });
     } catch (error) {
       await this.letGo(client, id);
-      const failed = error as { code?: string; cause?: { code?: string } };
-      if ((failed.code ?? failed.cause?.code) === UNIQUE_VIOLATION)
+      if (pgErrorCode(error) === UNIQUE_VIOLATION)
         throw new MergeAlreadyRequestedError();
       throw error;
     }
