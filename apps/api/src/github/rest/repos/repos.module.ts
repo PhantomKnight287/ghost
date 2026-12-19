@@ -114,6 +114,7 @@ import { GithubReposService } from './repos.service.js';
     BlameRangeResolver,
   ],
   exports: [
+    GithubReposService,
     RepositoryNodesService,
     IssueNodesService,
     PullRequestNodesService,

@@ -31,6 +31,7 @@ describe.skipIf(!hasBackends)(
     /** The pull request with every kind of item, and the one moved off a deleted base. */
     let busy: number;
     let moved: number;
+    let moved_: number;
     let issue: number;
     let stackNumber: number;
     let stackId: number;
@@ -191,6 +192,7 @@ describe.skipIf(!hasBackends)(
       await branch('r1', 'rel');
       await branch('r2', 'r1');
       moved = await open('r1', 'rel');
+      moved_ = moved;
       const above = await open('r2', 'r1');
       await v3('post', '/stacks')
         .send({ pull_requests: [moved, above] })
@@ -247,6 +249,29 @@ describe.skipIf(!hasBackends)(
             eq(schema.repository.ownerId, owner.userId),
           ),
         );
+      // A commit the repository no longer has, as after a force push and a garbage collection.
+      const [busyIssue] = await db
+        .select({ id: schema.issue.id })
+        .from(schema.issue)
+        .innerJoin(
+          schema.repository,
+          eq(schema.repository.id, schema.issue.repositoryId),
+        )
+        .where(
+          and(
+            eq(schema.repository.slug, 'tl'),
+            eq(schema.repository.ownerId, owner.userId),
+            eq(schema.issue.number, busy),
+          ),
+        );
+      await db.insert(schema.issueEvent).values({
+        issueId: busyIssue!.id,
+        actorId: owner.userId,
+        type: 'committed',
+        commitSha: 'f'.repeat(40),
+        commitMessage: 'vanished',
+        commitAuthorName: 'E2E',
+      });
       await db.insert(schema.issueEvent).values({
         issueId: target!.id,
         actorId: owner.userId,
@@ -408,6 +433,186 @@ describe.skipIf(!hasBackends)(
         expect(await closerOf(owner.key)).toEqual({
           __typename: 'PullRequest',
         });
+      });
+    });
+
+    describe('REST timeline and events', () => {
+      const GENERIC = [
+        'actor',
+        'commit_id',
+        'commit_url',
+        'created_at',
+        'event',
+        'id',
+        'node_id',
+        'performed_via_github_app',
+        'url',
+      ];
+
+      it("serves the timeline in GitHub's shapes", async () => {
+        const { body } = await v3(
+          'get',
+          `/issues/${busy}/timeline?per_page=100`,
+        ).expect(200);
+        const events: string[] = body.map(
+          (item: { event: string }) => item.event,
+        );
+        expect(new Set(events)).toEqual(
+          new Set([
+            'commented',
+            'labeled',
+            'unlabeled',
+            'assigned',
+            'renamed',
+            'review_requested',
+            'reviewed',
+            'cross-referenced',
+            'added_to_stack',
+            'removed_from_stack',
+            'closed',
+            'reopened',
+            'committed',
+            'head_ref_force_pushed',
+            'base_ref_changed',
+            'merged',
+          ]),
+        );
+        for (const item of body.filter((each: { event: string }) =>
+          ['added_to_stack', 'removed_from_stack'].includes(each.event),
+        ))
+          expect(Object.keys(item).sort()).toEqual(GENERIC);
+        expect(
+          body.find((item: { event: string }) => item.event === 'labeled'),
+        ).toMatchObject({ label: { name: 'bug' }, actor: { login: username } });
+        expect(
+          body.find((item: { event: string }) => item.event === 'renamed'),
+        ).toMatchObject({ rename: { from: 'b', to: 'Renamed' } });
+        expect(
+          body.find(
+            (item: { event: string }) => item.event === 'cross-referenced',
+          ),
+        ).toMatchObject({
+          source: { type: 'issue', issue: { number: issue } },
+        });
+        expect(
+          body.find((item: { event: string }) => item.event === 'commented'),
+        ).toMatchObject({ body: 'A comment', user: { login: username } });
+        const moved = (
+          await v3('get', `/issues/${moved_}/timeline`).expect(200)
+        ).body.slice(-2);
+        expect(moved.map((item: { event: string }) => item.event)).toEqual([
+          'base_ref_deleted',
+          'automatic_base_change_succeeded',
+        ]);
+        for (const item of moved)
+          expect(Object.keys(item).sort()).toEqual(GENERIC);
+      });
+
+      it('serves a committed item with its git fields, and a force-pushed one without', async () => {
+        const committed = (
+          await v3('get', `/issues/${busy}/timeline?per_page=100`).expect(200)
+        ).body.filter((item: { event: string }) => item.event === 'committed');
+        expect(committed.length).toBeGreaterThanOrEqual(2);
+        const [kept, gone] = [
+          committed.find(
+            (item: { message: string }) => item.message === 'more b, amended',
+          ),
+          committed.find(
+            (item: { message: string }) => item.message === 'vanished',
+          ),
+        ];
+        expect(kept).toMatchObject({
+          sha: expect.stringMatching(/^[0-9a-f]{40}$/),
+          author: {
+            name: 'E2E',
+            email: 'e2e@example.com',
+            date: expect.any(String),
+          },
+          committer: { name: 'E2E', email: 'e2e@example.com' },
+          html_url: expect.stringMatching(/\/commit\/[0-9a-f]{40}$/),
+          verification: expect.objectContaining({ verified: false }),
+        });
+        expect(gone).toMatchObject({
+          sha: 'f'.repeat(40),
+          message: 'vanished',
+          author: { name: 'E2E', email: null, date: null },
+          verification: null,
+        });
+      });
+
+      it("lists only events on /events, and resolves each one's url", async () => {
+        const { body } = await v3(
+          'get',
+          `/issues/${busy}/events?per_page=100`,
+        ).expect(200);
+        const events: string[] = body.map(
+          (item: { event: string }) => item.event,
+        );
+        for (const left of [
+          'commented',
+          'reviewed',
+          'committed',
+          'cross-referenced',
+        ])
+          expect(events).not.toContain(left);
+        expect(events).toContain('added_to_stack');
+        for (const item of body) {
+          const one = await api()
+            .get(new URL(item.url).pathname)
+            .set('authorization', `token ${owner.key}`)
+            .expect(200);
+          expect(one.body).toMatchObject({
+            id: item.id,
+            event: item.event,
+            issue: { number: busy },
+          });
+        }
+        await v3('get', '/issues/events/999999999').expect(404);
+      });
+
+      it("lists the repository's events newest first with their issue", async () => {
+        const { body } = await v3('get', '/issues/events?per_page=100').expect(
+          200,
+        );
+        const times = body.map(
+          (item: { created_at: string }) => item.created_at,
+        );
+        expect(times).toEqual([...times].sort().reverse());
+        expect(body[0]).toMatchObject({
+          issue: { number: expect.any(Number) },
+        });
+      });
+
+      it('pages with per_page and Link', async () => {
+        const first = await v3(
+          'get',
+          `/issues/${busy}/timeline?per_page=2`,
+        ).expect(200);
+        expect(first.body).toHaveLength(2);
+        expect(first.headers.link).toMatch(/rel="next"/);
+        const second = await v3(
+          'get',
+          `/issues/${busy}/timeline?per_page=2&page=2`,
+        ).expect(200);
+        expect(second.body[0].created_at >= first.body[1].created_at).toBe(
+          true,
+        );
+      });
+
+      it("hides a private closer's commit_id", async () => {
+        const closedFor = async (token?: string) => {
+          const call = api().get(
+            `/api/v3/repos/${repo}/issues/${issue}/events`,
+          );
+          const { body } = await (token
+            ? call.set('authorization', `token ${token}`)
+            : call
+          ).expect(200);
+          return body.find(
+            (item: { event: string }) => item.event === 'closed',
+          );
+        };
+        expect((await closedFor()).commit_id).toBeNull();
       });
     });
   },
