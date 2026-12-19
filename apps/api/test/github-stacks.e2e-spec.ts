@@ -140,6 +140,8 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
   let added: unknown;
   /** The first stack's number, taken from the issue sequence after #1–#3. */
   let first: number;
+  /** The first stack's REST id, which GitHub's timeline names it by. */
+  let firstId: number;
   /** The stack holding #2 with a pending merge. */
   let pending: number;
 
@@ -158,6 +160,7 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
     });
     expect(headers.location).toBe(body.url);
     first = body.number;
+    firstId = body.id;
     expect(numbers(body)).toEqual([1, 2]);
     expect(body.pull_requests[1]).toMatchObject({
       id: expect.any(Number),
@@ -395,8 +398,14 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
       )
       .map((item: { event: { type: string; details: unknown } }) => item.event);
     expect(events.slice(0, 2)).toMatchObject([
-      { type: 'added_to_stack', details: { stackNumber: first } },
-      { type: 'removed_from_stack', details: { stackNumber: first } },
+      {
+        type: 'added_to_stack',
+        details: { stackNumber: first, stackNumericId: firstId },
+      },
+      {
+        type: 'removed_from_stack',
+        details: { stackNumber: first, stackNumericId: firstId },
+      },
     ]);
   });
 

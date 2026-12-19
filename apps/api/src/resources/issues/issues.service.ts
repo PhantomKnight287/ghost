@@ -37,6 +37,7 @@ import {
   CannotDeletePullRequestError,
   InvalidLabelNameError,
   IssueCommentNotFoundError,
+  IssueEventNotFoundError,
   IssueNotFoundError,
   IssueNotOpenError,
   LabelAlreadyExistsError,
@@ -1045,57 +1046,9 @@ export class IssuesService {
           eq(schema.user.id, schema.issueComment.authorId),
         )
         .where(eq(schema.issueComment.issueId, issue.id)),
-      this.db
-        .select({
-          kind: sql<'event'>`'event'`,
-          id: schema.issueEvent.id,
-          createdAt: isoTimestamp(schema.issueEvent.createdAt),
-          event: {
-            id: schema.issueEvent.id,
-            type: schema.issueEvent.type,
-            actorUsername: sql<string>`coalesce(${schema.user.username}, '')`,
-            actorImage: schema.user.image,
-            labelName: schema.issueEvent.labelName,
-            assigneeUsername: schema.issueEvent.assigneeUsername,
-            oldTitle: schema.issueEvent.oldTitle,
-            newTitle: schema.issueEvent.newTitle,
-            commitSha: schema.issueEvent.commitSha,
-            beforeSha: schema.issueEvent.beforeSha,
-            commitMessage: schema.issueEvent.commitMessage,
-            commitAuthorName: schema.issueEvent.commitAuthorName,
-            requestedReviewerUsername:
-              schema.issueEvent.requestedReviewerUsername,
-            requestedTeamSlug: schema.issueEvent.requestedTeamSlug,
-            // `owner/repo`, so a pull request in another repository that closed this one still links
-            sourceRepository: sql<
-              string | null
-            >`${repositoryFullNameOf(eventSourceOwner, eventSourceOrganization, eventSourceRepository)}`,
-            sourceNumber: eventSource.number,
-            details: sql<{
-              violations: Violation[];
-            } | null>`${schema.issueEvent.details}`,
-            createdAt: isoTimestamp(schema.issueEvent.createdAt),
-          },
-        })
-        .from(schema.issueEvent)
-        .leftJoin(schema.user, eq(schema.user.id, schema.issueEvent.actorId))
-        .leftJoin(
-          eventSource,
-          eq(eventSource.id, schema.issueEvent.sourceIssueId),
-        )
-        .leftJoin(
-          eventSourceRepository,
-          eq(eventSourceRepository.id, eventSource.repositoryId),
-        )
-        .leftJoin(
-          eventSourceOwner,
-          eq(eventSourceOwner.id, eventSourceRepository.ownerId),
-        )
-        .leftJoin(
-          eventSourceOrganization,
-          eq(eventSourceOrganization.id, eventSourceRepository.organizationId),
-        )
-        .where(eq(schema.issueEvent.issueId, issue.id)),
+      this.eventRows(eq(schema.issueEvent.issueId, issue.id)).then((rows) =>
+        this.withReadableSources(rows, issue.repositoryId, params.requesterId),
+      ),
       selectReviews(
         this.db,
         and(
@@ -1123,6 +1076,192 @@ export class IssuesService {
     );
 
     return { timeline };
+  }
+
+  /** The repository's issue events, newest first; the same item shape as getTimeline's events. */
+  async listRepositoryEvents({
+    username,
+    repo,
+    requesterId,
+    page,
+    perPage,
+  }: {
+    username: string;
+    repo: string;
+    requesterId?: string;
+    page: number;
+    perPage: number;
+  }) {
+    const repository = await this.access.authorize({
+      username,
+      repo,
+      requesterId,
+      operation: 'read',
+    });
+    const rows = await this.eventRows(
+      eq(schema.issue.repositoryId, repository.id),
+    )
+      .orderBy(desc(schema.issueEvent.createdAt), desc(schema.issueEvent.id))
+      .limit(perPage)
+      .offset((page - 1) * perPage);
+    const events = await this.withReadableSources(
+      rows,
+      repository.id,
+      requesterId,
+    );
+    return {
+      events,
+      issueNumbers: new Map(
+        rows.map((row) => [row.event.issueId, row.issueNumber]),
+      ),
+    };
+  }
+
+  /** One issue event by its numeric id, on an issue of this repository. */
+  async getEvent({
+    username,
+    repo,
+    requesterId,
+    numericId,
+  }: {
+    username: string;
+    repo: string;
+    requesterId?: string;
+    numericId: number;
+  }) {
+    const repository = await this.access.authorize({
+      username,
+      repo,
+      requesterId,
+      operation: 'read',
+    });
+    const [row] = await this.eventRows(
+      and(
+        eq(schema.issue.repositoryId, repository.id),
+        eq(schema.issueEvent.numericId, numericId),
+      ),
+    );
+    if (!row) throw new IssueEventNotFoundError();
+    const [event] = await this.withReadableSources(
+      [row],
+      repository.id,
+      requesterId,
+    );
+    return { event: event!, issueNumber: row.issueNumber };
+  }
+
+  /** Issue events matching `where`, each with what Ghost's timeline and GitHub's views show of it. */
+  private eventRows(where: SQL | undefined) {
+    return this.db
+      .select({
+        kind: sql<'event'>`'event'`,
+        id: schema.issueEvent.id,
+        numericId: schema.issueEvent.numericId,
+        createdAt: isoTimestamp(schema.issueEvent.createdAt),
+        issueNumber: schema.issue.number,
+        sourceRepositoryId: eventSource.repositoryId,
+        event: {
+          id: schema.issueEvent.id,
+          issueId: schema.issueEvent.issueId,
+          type: schema.issueEvent.type,
+          actorId: schema.issueEvent.actorId,
+          actorUsername: sql<string>`coalesce(${schema.user.username}, '')`,
+          actorImage: schema.user.image,
+          labelName: schema.issueEvent.labelName,
+          assigneeUsername: schema.issueEvent.assigneeUsername,
+          oldTitle: schema.issueEvent.oldTitle,
+          newTitle: schema.issueEvent.newTitle,
+          commitSha: schema.issueEvent.commitSha,
+          beforeSha: schema.issueEvent.beforeSha,
+          commitMessage: schema.issueEvent.commitMessage,
+          commitAuthorName: schema.issueEvent.commitAuthorName,
+          requestedReviewerUsername:
+            schema.issueEvent.requestedReviewerUsername,
+          requestedTeamSlug: schema.issueEvent.requestedTeamSlug,
+          sourceIssueId: schema.issueEvent.sourceIssueId,
+          // `owner/repo`, so a pull request in another repository that closed this one still links
+          sourceRepository: sql<
+            string | null
+          >`${repositoryFullNameOf(eventSourceOwner, eventSourceOrganization, eventSourceRepository)}`,
+          sourceNumber: eventSource.number,
+          details: sql<{
+            violations?: Violation[];
+            stackId?: string;
+            stackNumber?: number;
+            stackNumericId?: number;
+            from?: string;
+            to?: string;
+          } | null>`${schema.issueEvent.details}`,
+          createdAt: isoTimestamp(schema.issueEvent.createdAt),
+        },
+      })
+      .from(schema.issueEvent)
+      .innerJoin(schema.issue, eq(schema.issue.id, schema.issueEvent.issueId))
+      .leftJoin(schema.user, eq(schema.user.id, schema.issueEvent.actorId))
+      .leftJoin(
+        eventSource,
+        eq(eventSource.id, schema.issueEvent.sourceIssueId),
+      )
+      .leftJoin(
+        eventSourceRepository,
+        eq(eventSourceRepository.id, eventSource.repositoryId),
+      )
+      .leftJoin(
+        eventSourceOwner,
+        eq(eventSourceOwner.id, eventSourceRepository.ownerId),
+      )
+      .leftJoin(
+        eventSourceOrganization,
+        eq(eventSourceOrganization.id, eventSourceRepository.organizationId),
+      )
+      .where(where)
+      .$dynamic();
+  }
+
+  /** Marks whether the requester can read each event's source, as a pull request in another repository may be private; the timeline row keeps its own shape. */
+  private async withReadableSources<
+    Row extends {
+      kind: 'event';
+      id: string;
+      numericId: number;
+      createdAt: string;
+      sourceRepositoryId: string | null;
+      event: object;
+    },
+  >(rows: Row[], repositoryId: string, requesterId?: string) {
+    const others = [
+      ...new Set(
+        rows
+          .map((row) => row.sourceRepositoryId)
+          .filter((id): id is string => id !== null && id !== repositoryId),
+      ),
+    ];
+    const readable = new Set([
+      repositoryId,
+      ...(
+        await Promise.all(
+          others.map((id) =>
+            this.access.authorizeById({ repositoryId: id, requesterId }).then(
+              () => id,
+              () => null,
+            ),
+          ),
+        )
+      ).filter((id): id is string => id !== null),
+    ]);
+    return rows.map(
+      ({ kind, id, numericId, createdAt, sourceRepositoryId, event }) => ({
+        kind,
+        id,
+        numericId,
+        createdAt,
+        event: {
+          ...(event as Row['event']),
+          sourceReadable:
+            sourceRepositoryId === null || readable.has(sourceRepositoryId),
+        },
+      }),
+    );
   }
 
   async listLabels(params: {

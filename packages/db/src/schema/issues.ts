@@ -213,6 +213,11 @@ export const issueEvent = pgTable(
       .unique()
       .notNull()
       .$defaultFn(() => `iev_${createId()}`),
+    // GitHub's REST `id` for an event; the text id stays the key everything else joins on
+    numericId: bigint({ mode: "number" })
+      .generatedAlwaysAsIdentity()
+      .unique()
+      .notNull(),
     issueId: text()
       .references(() => issue.id, { onDelete: "cascade" })
       .notNull(),

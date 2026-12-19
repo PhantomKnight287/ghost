@@ -100,8 +100,11 @@ export class StacksService {
           baseRef: links[0]!.baseRef,
           createdById: actorId,
         })
-        .returning({ id: schema.pullRequestStack.id });
-      await this.enter(tx, { id: stack!.id, number }, links, 1, actorId);
+        .returning({
+          id: schema.pullRequestStack.id,
+          numericId: schema.pullRequestStack.numericId,
+        });
+      await this.enter(tx, { ...stack!, number }, links, 1, actorId);
       return (await this.rows([stack!.id], true, tx))[0]!;
     });
   }
@@ -237,7 +240,12 @@ export class StacksService {
           issueId: entry.issueId,
           actorId,
           type: 'removed_from_stack' as const,
-          details: { stackId: stack.id, stackNumber: stack.number },
+          // GitHub's timeline names the stack by its numeric id, which a dissolved stack no longer has to look up
+          details: {
+            stackId: stack.id,
+            stackNumericId: stack.numericId,
+            stackNumber: stack.number,
+          },
         })),
       );
       if (removed.length < entries.length)
@@ -380,6 +388,7 @@ export class StacksService {
     const [stack] = await this.db
       .select({
         id: schema.pullRequestStack.id,
+        numericId: schema.pullRequestStack.numericId,
         number: schema.pullRequestStack.number,
         baseRef: schema.pullRequestStack.baseRef,
       })
@@ -447,7 +456,7 @@ export class StacksService {
   /** Inserts `links` from `position` up and records each joining on its request's timeline. */
   private async enter(
     tx: Executor,
-    stack: { id: string; number: number },
+    stack: { id: string; numericId: number; number: number },
     links: { id: string; issueId: string }[],
     position: number,
     actorId: string,
@@ -464,7 +473,12 @@ export class StacksService {
         issueId: link.issueId,
         actorId,
         type: 'added_to_stack' as const,
-        details: { stackId: stack.id, stackNumber: stack.number },
+        // GitHub's timeline names the stack by its numeric id, which a dissolved stack no longer has to look up
+        details: {
+          stackId: stack.id,
+          stackNumericId: stack.numericId,
+          stackNumber: stack.number,
+        },
       })),
     );
   }

@@ -9,6 +9,14 @@ export class IssueNotFoundError extends DomainError {
   }
 }
 
+export class IssueEventNotFoundError extends DomainError {
+  status: number = HttpStatus.NOT_FOUND;
+
+  constructor() {
+    super('Not Found');
+  }
+}
+
 export class IssueNotOpenError extends DomainError {
   status: number = HttpStatus.CONFLICT;
 
