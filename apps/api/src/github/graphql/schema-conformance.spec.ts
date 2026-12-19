@@ -28,6 +28,9 @@ const NEWER_THAN_PACKAGE = `
   enum IssueTypeColor { BLUE GRAY GREEN ORANGE PINK PURPLE RED YELLOW }
   type IssueType implements Node { color: IssueTypeColor! description: String id: ID! isEnabled: Boolean! name: String! }
   extend type Issue { issueType: IssueType }
+  type ArchivedEvent implements Node { actor: Actor createdAt: DateTime! id: ID! }
+  type UnarchivedEvent implements Node { actor: Actor createdAt: DateTime! id: ID! }
+  extend union PullRequestTimelineItems = ArchivedEvent | UnarchivedEvent
 `;
 /** Field types github.com has changed since the package, as its live introspection answers; the new types they name come with them. */
 const idl = `${github.idl.replaceAll('allowedMergeMethods: [String!]', 'allowedMergeMethods: [PullRequestAllowedMergeMethods!]')}

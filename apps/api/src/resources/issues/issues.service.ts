@@ -1191,6 +1191,7 @@ export class IssuesService {
             stackNumericId?: number;
             from?: string;
             to?: string;
+            ref?: string;
           } | null>`${schema.issueEvent.details}`,
           createdAt: isoTimestamp(schema.issueEvent.createdAt),
         },

@@ -28,6 +28,27 @@ const PREFIXES = {
   Bot: 'BOT',
   App: 'APP',
   Tag: 'TAG',
+  // timeline events, with GitHub's prefixes
+  ClosedEvent: 'CE',
+  ReopenedEvent: 'REE',
+  RenamedTitleEvent: 'RTE',
+  LabeledEvent: 'LE',
+  UnlabeledEvent: 'UNLE',
+  AssignedEvent: 'AE',
+  UnassignedEvent: 'UAE',
+  MergedEvent: 'ME',
+  ReadyForReviewEvent: 'RFRE',
+  ConvertToDraftEvent: 'CTDE',
+  HeadRefForcePushedEvent: 'HRFPE',
+  HeadRefDeletedEvent: 'HRDE',
+  ReviewRequestedEvent: 'RRE',
+  ReviewRequestRemovedEvent: 'RRRE',
+  AddedToStackEvent: 'ATSE',
+  RemovedFromStackEvent: 'RFSE',
+  BaseRefChangedEvent: 'BRCE',
+  BaseRefDeletedEvent: 'BRDE',
+  AutomaticBaseChangeSucceededEvent: 'ABCSE',
+  CrossReferencedEvent: 'CRE',
 } as const;
 
 export type NodeType = keyof typeof PREFIXES;

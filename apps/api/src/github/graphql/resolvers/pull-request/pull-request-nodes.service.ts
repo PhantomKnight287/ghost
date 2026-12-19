@@ -568,6 +568,29 @@ export class PullRequestNodesService {
     };
   }
 
+  /** The organization's team a timeline event names by slug, as review requests show it; null once the team is gone. */
+  async teamBySlug(
+    slug: string,
+    repositoryGhostId: string,
+    viewer: GithubViewer | null,
+    loaders: Loaders,
+  ) {
+    const teams = await this.db
+      .select({ id: schema.team.id, name: schema.team.name })
+      .from(schema.team)
+      .innerJoin(
+        schema.repository,
+        eq(schema.repository.organizationId, schema.team.organizationId),
+      )
+      .where(eq(schema.repository.id, repositoryGhostId));
+    const team = teams.find((each) => teamSlug(each.name) === slug);
+    return team
+      ? ((
+          await this.teamNodes([team], repositoryGhostId, viewer, loaders)
+        )[0] ?? null)
+      : null;
+  }
+
   /** Only teams of the organization owning the repository can be requested, so that organization is every team's. */
   private async teamNodes(
     teams: { id: string; name: string }[],

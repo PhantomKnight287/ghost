@@ -287,7 +287,11 @@ export class PullRequestPushesService {
           actorId: pushedBy,
           ...(headDeleted
             ? { type: 'head_ref_deleted' as const, commitSha: headDeleted }
-            : { type: 'base_ref_deleted' as const }),
+            : {
+                type: 'base_ref_deleted' as const,
+                // GitHub's timeline names the deleted branch, which the request no longer targets once retargeted
+                details: { ref: pull.baseRef },
+              }),
           // the close was written at the same now(); the deletion that caused it reads first
           createdAt: sql`now() - interval '1 millisecond'`,
         });

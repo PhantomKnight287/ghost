@@ -2,3 +2,6 @@ ALTER TABLE "issue_event" ADD COLUMN "numeric_id" bigint NOT NULL GENERATED ALWA
 ALTER TABLE "issue_event" ADD CONSTRAINT "issue_event_numericId_unique" UNIQUE("numeric_id");--> statement-breakpoint
 -- Stack events name the stack by its text id; GitHub's timeline names it by its numeric one, which a dissolved stack no longer has.
 UPDATE "issue_event" e SET "details" = e."details" || jsonb_build_object('stackNumericId', s."numeric_id") FROM "pull_request_stack" s WHERE e."type" IN ('added_to_stack', 'removed_from_stack') AND e."details"->>'stackId' = s."id";
+--> statement-breakpoint
+-- base_ref_deleted now records the branch; one recorded before it was a retarget's from, or else the base the closed request still names.
+UPDATE "issue_event" e SET "details" = jsonb_build_object('ref', coalesce((SELECT a."details"->>'from' FROM "issue_event" a WHERE a."issue_id" = e."issue_id" AND a."type" = 'automatic_base_change_succeeded' AND a."created_at" BETWEEN e."created_at" AND e."created_at" + interval '1 second' LIMIT 1), (SELECT p."base_ref" FROM "pull_request" p WHERE p."issue_id" = e."issue_id"))) WHERE e."type" = 'base_ref_deleted' AND e."details" IS NULL;

@@ -147,6 +147,8 @@ export class IssueReferencesService {
         {
           id: schema.issueReference.id,
           sourceType: schema.issueReference.sourceType,
+          sourceIssueId: schema.issueReference.sourceIssueId,
+          actorId: schema.issueReference.actorId,
           commitSha: sql<
             string | null
           >`case when ${schema.issueReference.sourceType} = 'commit' then ${schema.issueReference.sourceId} end`,
