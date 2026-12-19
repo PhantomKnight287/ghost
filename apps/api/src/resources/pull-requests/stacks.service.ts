@@ -85,8 +85,7 @@ export class StacksService {
       await assertNotImporting(tx, repositoryId);
       const links = await this.links(tx, repositoryId, numbers);
       assertChain(links);
-      // A stack takes the issue counter's next number, as on GitHub, so issue numbers skip it; bumping it row-locks the repository, so concurrent creates take turns.
-      // An API from before 0094 still numbers stacks from last_stack_number during a deploy, so both counters move past whichever is ahead.
+      // A stack takes the issue counter's next number, as on GitHub, so issue numbers skip it; bumping it row-locks the repository, so concurrent creates take turns. An API from before 0094 still numbers stacks from last_stack_number during a deploy, so both counters move past whichever is ahead.
       const next = sql`greatest(${schema.repository.lastIssueNumber}, ${schema.repository.lastStackNumber}) + 1`;
       const [{ number }] = await tx
         .update(schema.repository)
