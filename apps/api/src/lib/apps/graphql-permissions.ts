@@ -3,14 +3,42 @@ import type { FieldMiddleware } from '@nestjs/graphql';
 
 import type { GithubRequest } from '../../github/auth/github-request.js';
 import { IntegrationForbiddenError } from './apps.errors.js';
+import {
+  ISSUE_TIMELINE_MEMBERS,
+  PULL_REQUEST_TIMELINE_MEMBERS,
+} from '../github/timeline-schema.js';
 import { grants } from './permissions.js';
 
 type Level = 'read' | 'write';
 /** One permission, or any of several. */
 type Needs = AppPermission | AppPermission[];
 
+/** A timeline type on both GitHub's issue and pull request timelines needs either permission; one only pull requests have needs theirs. */
+function timelineNeeds(name: string): Needs {
+  const onIssues = (ISSUE_TIMELINE_MEMBERS as readonly string[]).includes(name);
+  const onPulls = (PULL_REQUEST_TIMELINE_MEMBERS as readonly string[]).includes(
+    name,
+  );
+  if (onIssues && onPulls) return ['issues', 'pull_requests'];
+  return onIssues ? 'issues' : 'pull_requests';
+}
+
 /** What an installation token needs to read each GraphQL object type's fields. A type missing here is denied, so a new type has to be mapped before a bot can read it. */
 export const GRAPHQL_TYPE_PERMISSIONS: Record<string, Needs> = {
+  // A timeline item is read like the issue or pull request whose timeline it is in; the entries below override these where a type is mapped already.
+  ...Object.fromEntries(
+    [
+      ...new Set([...PULL_REQUEST_TIMELINE_MEMBERS, ...ISSUE_TIMELINE_MEMBERS]),
+    ].map((name) => [name, timelineNeeds(name)]),
+  ),
+  PullRequestTimelineItemsConnection: 'pull_requests',
+  PullRequestTimelineItemsEdge: 'pull_requests',
+  IssueTimelineItemsConnection: 'issues',
+  IssueTimelineItemsEdge: 'issues',
+  PullRequestStack: 'pull_requests',
+  PullRequestStackEntry: 'pull_requests',
+  PullRequestStackEntryConnection: 'pull_requests',
+  PullRequestStackEntryEdge: 'pull_requests',
   AddAssigneesToAssignablePayload: 'metadata',
   AddCommentPayload: 'metadata',
   AddLabelsToLabelablePayload: 'metadata',
