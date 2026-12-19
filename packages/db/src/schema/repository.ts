@@ -48,9 +48,8 @@ export const repository = pgTable(
     // Branch name without `refs/heads/`. Null lets the materializer pick main, master or the first branch.
     defaultBranch: text(),
     lastPushedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    // issues, pull requests and stacks take their numbers from it, as on GitHub
     lastIssueNumber: integer().notNull().default(0),
-    // stack numbers are per repository and never reused, so the counter only moves forward
-    lastStackNumber: integer().notNull().default(0),
     // AnyPgColumn breaks the circular inference a self-reference would otherwise cause
     parentRepositoryId: text().references((): AnyPgColumn => repository.id, {
       onDelete: "set null",

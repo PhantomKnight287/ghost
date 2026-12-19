@@ -82,14 +82,14 @@ export class StacksService {
     return this.db.transaction(async (tx) => {
       const links = await this.links(tx, repositoryId, numbers);
       assertChain(links);
-      // Bumping the counter row-locks the repository, so concurrent creates take turns; a dissolved stack's number is never taken again.
+      // A stack takes the issue counter's next number, as on GitHub, so issue numbers skip it; bumping it row-locks the repository, so concurrent creates take turns.
       const [{ number }] = await tx
         .update(schema.repository)
         .set({
-          lastStackNumber: sql`${schema.repository.lastStackNumber} + 1`,
+          lastIssueNumber: sql`${schema.repository.lastIssueNumber} + 1`,
         })
         .where(eq(schema.repository.id, repositoryId))
-        .returning({ number: schema.repository.lastStackNumber });
+        .returning({ number: schema.repository.lastIssueNumber });
       const [stack] = await tx
         .insert(schema.pullRequestStack)
         .values({
