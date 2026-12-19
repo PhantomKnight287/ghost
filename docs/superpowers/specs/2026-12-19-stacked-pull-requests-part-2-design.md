@@ -61,15 +61,12 @@ Stacks take numbers from the issue and pull request sequence: with requests #1 a
 
 ### Retargeting a stack whose base was deleted
 
-In `PullRequestPushesService.recordDeletions`, after the requests whose head went (they close first, as now), each affected open request whose base branch was deleted is checked under its stack row lock:
+In `PullRequestPushesService.recordDeletions`, after the requests whose head went have closed (as now) and before the requests whose base went are closed, each stack of the repository whose `base_ref` is a deleted branch, other than the default branch, is retargeted in one transaction of its own. Under the base-branch locks of the deleted branch and the default branch (sorted), then the stack row, it takes every open entry whose base is the deleted branch and whose issue was created before the push was received, issue then request locked as `closePullRequest` takes them. An entry is retargeted when:
 
-- It is in a stack whose `base_ref` is the deleted branch, and the deleted branch is not the default branch.
-- The default branch is not its head.
-- No other open request already compares its head with the default branch (the `pull_request_open_branch_idx` savepoint `advanceStack` uses).
+- the default branch still exists (`branchTip`) and is not its head, and
+- no other open request already compares its head with the default branch (the `pull_request_open_branch_idx` savepoint `advanceStack` uses).
 
-If all three hold, in one transaction: `pull_request.base_ref` and the stack's `base_ref` become the default branch; the issue records `base_ref_deleted` then `automatic_base_change_succeeded`, both with the pusher as actor and no commit; `issue.edited` is published. After the commit its pull refs are re-synced (`syncInBackground`). Otherwise it closes as today.
-
-The stack's `base_ref` is updated once, by the first of its requests retargeted; a second request of the same stack on the deleted base (an entry above a merged bottom never advanced, say) sees the stack already on the default branch and is retargeted too, since its base is still the deleted branch that was the stack's base when the push was received. _(Builder-check call: decide by the stack base read before the update, or by the deleted branch, and test it.)_
+A retargeted entry's `base_ref` becomes the default branch; its issue records `base_ref_deleted` then `automatic_base_change_succeeded` (details `{ from, to }` for Ghost's own timeline), both with the pusher as actor and no commit; `issue.edited` is published. When any entry was retargeted the stack's `base_ref` becomes the default branch. After the commit each retargeted request's pull refs are re-synced (`syncInBackground`). The close that follows already leaves a request whose base changed since it was read open (`onBase`), so an entry not retargeted closes as today.
 
 ### `base_ref_deleted` on closes
 
@@ -77,7 +74,7 @@ The stack's `base_ref` is updated once, by the first of its requests retargeted;
 
 ### New issue event types
 
-`issueEventType` gains `base_ref_deleted` and `automatic_base_change_succeeded` (migration `0094`). The REST timeline and issue events serve them with GitHub's field names; `commit_id` is null.
+`issueEventType` gains `base_ref_deleted` and `automatic_base_change_succeeded` (migration `0094`). Ghost's own timeline serves them, and the web app words them "deleted the base branch" and "changed the base branch automatically". The GitHub REST and GraphQL timeline items for them come with part 3, as for the other stack events.
 
 ### Stack numbers
 
