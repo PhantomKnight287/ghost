@@ -28867,6 +28867,7 @@
           "pull_request_review_thread.resolved",
           "pull_request_review_thread.unresolved",
           "pull_request.merged",
+          "pull_request.stacked",
           "commit_status.created",
           "check_run.created",
           "check_run.completed",

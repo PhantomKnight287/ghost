@@ -93,6 +93,10 @@ export const WEBHOOK_EVENTS = {
     label: "A pull request is merged",
     permission: "pull_requests",
   },
+  "pull_request.stacked": {
+    label: "A pull request joins a stack",
+    permission: "pull_requests",
+  },
   "commit_status.created": {
     label: "A commit status is reported",
     permission: "statuses",

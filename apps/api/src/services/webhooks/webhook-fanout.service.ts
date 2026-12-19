@@ -70,7 +70,7 @@ export class WebhookFanoutService {
       'issueId' in event.payload
         ? await this.threadOf(event.payload.issueId)
         : event.type === 'issue.deleted'
-          ? { ...event.payload.issue, isPullRequest: false }
+          ? { ...event.payload.issue, isPullRequest: false, stack: null }
           : null;
     if (thread === undefined) return;
     const name = webhookEventOf(event.type, thread?.isPullRequest ?? false);
@@ -460,6 +460,7 @@ export class WebhookFanoutService {
   }
 
   /** The issue or pull request an event is about; undefined when it is gone. */
+  /** The issue or pull request an event names, with a pull request's stack as it stands now. */
   private async threadOf(issueId: string) {
     const [thread] = await this.db
       .select({
@@ -470,10 +471,43 @@ export class WebhookFanoutService {
         state: schema.issue.state,
         isPullRequest: schema.issue.isPullRequest,
         authorId: schema.issue.authorId,
+        stackNumber: schema.pullRequestStack.number,
+        stackBaseRef: schema.pullRequestStack.baseRef,
+        stackPosition: schema.pullRequestStackEntry.position,
+        stackSize:
+          sql<number>`(select count(*) from ${schema.pullRequestStackEntry} sibling where sibling.stack_id = ${schema.pullRequestStack.id})`.mapWith(
+            Number,
+          ),
       })
       .from(schema.issue)
+      .leftJoin(
+        schema.pullRequest,
+        eq(schema.pullRequest.issueId, schema.issue.id),
+      )
+      .leftJoin(
+        schema.pullRequestStackEntry,
+        eq(schema.pullRequestStackEntry.pullRequestId, schema.pullRequest.id),
+      )
+      .leftJoin(
+        schema.pullRequestStack,
+        eq(schema.pullRequestStack.id, schema.pullRequestStackEntry.stackId),
+      )
       .where(eq(schema.issue.id, issueId));
-    return thread;
+    if (!thread) return thread;
+    const { stackNumber, stackBaseRef, stackPosition, stackSize, ...rest } =
+      thread;
+    return {
+      ...rest,
+      stack:
+        stackNumber === null || stackBaseRef === null || stackPosition === null
+          ? null
+          : {
+              number: stackNumber,
+              baseRef: stackBaseRef,
+              size: stackSize,
+              position: stackPosition,
+            },
+    };
   }
 
   /** Null when what the event points at is gone. */
@@ -502,6 +536,7 @@ export class WebhookFanoutService {
         state: thread.state,
         author: await this.userRef(thread.authorId),
         htmlUrl: `${repository.htmlUrl}/${kind}/${thread.number}`,
+        ...(thread.isPullRequest && { stack: thread.stack ?? null }),
       };
     }
 
@@ -518,6 +553,9 @@ export class WebhookFanoutService {
         });
         break;
       }
+      case 'pull_request.stacked':
+        body.stack = event.payload.stack;
+        break;
       case 'pull_request.synchronized': {
         const { before, after, forced, commits } = event.payload;
         Object.assign(body, { before, after, forced, commits });

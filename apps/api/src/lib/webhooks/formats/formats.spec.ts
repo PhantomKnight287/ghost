@@ -420,6 +420,16 @@ describe('messageOf', () => {
       null,
     ],
     [
+      {
+        event: 'pull_request.stacked',
+        pullRequest: pull,
+        stack: { number: 9, baseRef: 'main', size: 2, position: 2 },
+      },
+      'ada added pull request #7: Bell count to stack #9',
+      pull.htmlUrl,
+      null,
+    ],
+    [
       { event: 'pull_request.reviewed', pullRequest: pull, review },
       'ada requested changes on pull request #7: Bell count',
       pull.htmlUrl,

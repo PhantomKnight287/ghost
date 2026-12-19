@@ -5,6 +5,7 @@ import { and, asc, count, eq, exists, inArray, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
 import { pgErrorCode } from '../../lib/db/pg-error-code.js';
+import { publishEvent } from '../../lib/events/events.js';
 import { assertNotImporting } from '../../lib/imports/importing.js';
 import { settleMergeRequest } from '../../lib/pull-requests/settle-merge-request.js';
 import { assertChain, type ChainLink } from '../../lib/pull-requests/stacks.js';
@@ -104,7 +105,13 @@ export class StacksService {
           id: schema.pullRequestStack.id,
           numericId: schema.pullRequestStack.numericId,
         });
-      await this.enter(tx, { ...stack!, number }, links, 1, actorId);
+      await this.enter(
+        tx,
+        { ...stack!, number, baseRef: links[0]!.baseRef, repositoryId },
+        links,
+        1,
+        actorId,
+      );
       return (await this.rows([stack!.id], true, tx))[0]!;
     });
   }
@@ -149,7 +156,13 @@ export class StacksService {
       const top = entries.at(-1)!;
       const links = await this.links(tx, repositoryId, numbers);
       assertChain(links, { baseRef, topHeadRef: top.headRef });
-      await this.enter(tx, stack, links, top.position + 1, actorId);
+      await this.enter(
+        tx,
+        { ...stack, baseRef, repositoryId },
+        links,
+        top.position + 1,
+        actorId,
+      );
       return (await this.rows([stack.id], true, tx))[0]!;
     });
   }
@@ -468,7 +481,13 @@ export class StacksService {
   /** Inserts `links` from `position` up and records each joining on its request's timeline. */
   private async enter(
     tx: Executor,
-    stack: { id: string; numericId: number; number: number },
+    stack: {
+      id: string;
+      numericId: number;
+      number: number;
+      baseRef: string;
+      repositoryId: string;
+    },
     links: { id: string; issueId: string }[],
     position: number,
     actorId: string,
@@ -493,6 +512,26 @@ export class StacksService {
         },
       })),
     );
+    // Counted once the entries are in, so each joining request's delivery gives the size this call left the stack at.
+    const [{ size }] = await tx
+      .select({ size: count() })
+      .from(schema.pullRequestStackEntry)
+      .where(eq(schema.pullRequestStackEntry.stackId, stack.id));
+    for (const [index, link] of links.entries())
+      await publishEvent(tx, {
+        type: 'pull_request.stacked',
+        repositoryId: stack.repositoryId,
+        actorId,
+        payload: {
+          issueId: link.issueId,
+          stack: {
+            number: stack.number,
+            baseRef: stack.baseRef,
+            size,
+            position: position + index,
+          },
+        },
+      });
   }
 
   /** Stacks by id, in the order given, each with its entries bottom first; without `bases` no base tip is read and `baseSha` is null. A write reads them through its own transaction, so what it answers is what it committed. */

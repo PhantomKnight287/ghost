@@ -205,6 +205,8 @@ export function messageOf(body: WebhookBody | WebhookPing): WebhookMessage {
       return onThread(`converted ${about} to a draft`, GREY);
     case 'pull_request.merged':
       return onThread(`merged ${about}`, PURPLE);
+    case 'pull_request.stacked':
+      return onThread(`added ${about} to stack #${body.stack?.number}`, GREY);
     case 'pull_request.rules_bypassed':
       return onThread(`bypassed ruleset requirements to merge ${about}`, RED);
     case 'pull_request.synchronized':
