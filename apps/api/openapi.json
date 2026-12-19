@@ -31467,7 +31467,9 @@
           "rules_bypassed",
           "added_to_stack",
           "removed_from_stack",
-          "base_ref_changed"
+          "base_ref_changed",
+          "base_ref_deleted",
+          "automatic_base_change_succeeded"
         ]
       },
       "IssueEventDetailsDTO": {

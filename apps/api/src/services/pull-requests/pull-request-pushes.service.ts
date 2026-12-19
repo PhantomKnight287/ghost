@@ -8,6 +8,7 @@ import { hasObject, isAncestor } from '../../lib/git/diff/diff.js';
 import {
   BRANCH_PREFIX,
   resolveCommit,
+  resolveDefaultRef,
 } from '../../lib/git/tree/resolve-ref.js';
 import { type RefTransition, ZERO_OID } from '../../lib/git/wal/wal.types.js';
 import {
@@ -19,6 +20,7 @@ import { PullRefsService } from '../git/pull-refs/pull-refs.service.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { landingCommit } from '../../lib/git/merge/landing-commit.js';
 import { lockBaseBranch } from '../../lib/pull-requests/base-branch-lock.js';
+import { retargetDeletedStackBase } from '../../lib/pull-requests/retarget-deleted-stack-base.js';
 import {
   closePullRequest,
   RETARGETED,
@@ -116,17 +118,14 @@ export class PullRequestPushesService {
         );
     });
 
-    // Requests whose head went first: one this push merged advances its stack, so a request based on that head moves to the stack base instead of closing with its deleted base.
-    const headsFirst = affected
-      .map((pull) => ({
-        pull,
-        headDeleted:
-          pull.headRepositoryId === repositoryId
-            ? deleted.get(pull.headRef)
-            : undefined,
-      }))
-      .toSorted((a, b) => Number(!!b.headDeleted) - Number(!!a.headDeleted));
-    for (const { pull, headDeleted } of headsFirst) {
+    const requests = affected.map((pull) => ({
+      pull,
+      headDeleted:
+        pull.headRepositoryId === repositoryId
+          ? deleted.get(pull.headRef)
+          : undefined,
+    }));
+    const close = async ({ pull, headDeleted }: (typeof requests)[number]) => {
       const baseDeleted =
         pull.baseRepositoryId === repositoryId
           ? deleted.get(pull.baseRef)
@@ -145,6 +144,82 @@ export class PullRequestPushesService {
           `Pull request ${pull.id} was not closed for its deleted branch: ${errorMessage(error)}`,
         ),
       );
+    };
+    // Requests whose head went first: one this push merged advances its stack, so a request based on that head moves to the stack base instead of closing with its deleted base.
+    for (const each of requests.filter((each) => each.headDeleted))
+      await close(each);
+    // Then the stacks on a deleted base, which move to the default branch; the closes that follow leave a request retargeted since open.
+    await this.retargetStacks({
+      repositoryId,
+      deleted,
+      pushedBy,
+      receivedAt,
+    }).catch((error: unknown) =>
+      this.logger.warn(
+        `Stacks on deleted branches were not retargeted for ${repositoryId}: ${errorMessage(error)}`,
+      ),
+    );
+    for (const each of requests.filter((each) => !each.headDeleted))
+      await close(each);
+  }
+
+  /** As GitHub does, each stack whose base branch this push deleted moves to the default branch, with its open requests on that base, instead of their closing. One stack failing leaves its requests to close. */
+  private async retargetStacks({
+    repositoryId,
+    deleted,
+    pushedBy,
+    receivedAt,
+  }: {
+    repositoryId: string;
+    deleted: Map<string, string>;
+    pushedBy: string | null;
+    receivedAt: Date;
+  }) {
+    const stacks = await this.db
+      .select({
+        id: schema.pullRequestStack.id,
+        baseRef: schema.pullRequestStack.baseRef,
+      })
+      .from(schema.pullRequestStack)
+      .where(
+        and(
+          eq(schema.pullRequestStack.repositoryId, repositoryId),
+          inArray(schema.pullRequestStack.baseRef, [...deleted.keys()]),
+        ),
+      );
+    if (stacks.length === 0) return;
+    const [repository] = await this.db
+      .select()
+      .from(schema.repository)
+      .where(eq(schema.repository.id, repositoryId));
+    if (!repository) return;
+    // The row names it once set; only one that never was is read from HEAD.
+    const defaultBranch =
+      repository.defaultBranch ??
+      (
+        await resolveDefaultRef({
+          gitDir: await this.materializer.open(repository),
+        })
+      ).replace(/^refs\/heads\//, '');
+    for (const stack of stacks) {
+      const retargeted = await this.db
+        .transaction((tx) =>
+          retargetDeletedStackBase(tx, {
+            stackId: stack.id,
+            deletedRef: stack.baseRef,
+            defaultBranch,
+            actorId: pushedBy,
+            receivedAt,
+            branchTip: this.ranges.branchTip,
+          }),
+        )
+        .catch((error: unknown) => {
+          this.logger.warn(
+            `Stack ${stack.id} was not retargeted off its deleted base: ${errorMessage(error)}`,
+          );
+          return [];
+        });
+      for (const id of retargeted) this.pullRefs.syncInBackground(id);
     }
   }
 
@@ -205,12 +280,14 @@ export class PullRequestPushesService {
               baseRef: pull.baseRef,
             })
           : tried;
-      if (closed && closed !== RETARGETED && headDeleted)
+      // As GitHub does, the deletion that caused the close is recorded with it: the head's with the commit it pointed at, else the base's.
+      if (closed && closed !== RETARGETED)
         await tx.insert(schema.issueEvent).values({
           issueId: pull.issueId,
           actorId: pushedBy,
-          type: 'head_ref_deleted',
-          commitSha: headDeleted,
+          ...(headDeleted
+            ? { type: 'head_ref_deleted' as const, commitSha: headDeleted }
+            : { type: 'base_ref_deleted' as const }),
           // the close was written at the same now(); the deletion that caused it reads first
           createdAt: sql`now() - interval '1 millisecond'`,
         });

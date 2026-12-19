@@ -53,6 +53,13 @@ describe("eventDescription", () => {
     expect(described("head_ref_deleted")).toBe("deleted the head branch");
   });
 
+  it("says a push deleted the base branch, and that the base then changed by itself", () => {
+    expect(described("base_ref_deleted")).toBe("deleted the base branch");
+    expect(described("automatic_base_change_succeeded")).toBe(
+      "changed the base branch automatically",
+    );
+  });
+
   it("names the merge", () => {
     expect(described("merged")).toBe("merged this pull request");
   });

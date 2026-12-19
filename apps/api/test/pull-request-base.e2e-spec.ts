@@ -279,7 +279,9 @@ describe.skipIf(!hasBackends)('Pull request base changes', () => {
   });
 
   it('refuses to change the base of a stacked request, and carries its stack', async () => {
-    await send('post', `${repo}/stacks`, { pull_requests: [1, 2] }).expect(201);
+    const { body: stack } = await send('post', `${repo}/stacks`, {
+      pull_requests: [1, 2],
+    }).expect(201);
     const { body } = await send('patch', `${repo}/pulls/2`, {
       base: 'main',
     }).expect(422);
@@ -294,7 +296,7 @@ describe.skipIf(!hasBackends)('Pull request base changes', () => {
     expect(pull.base.ref).toBe('a');
     expect(pull.stack).toEqual({
       id: expect.any(Number),
-      number: 1,
+      number: stack.number,
       size: 2,
       position: 2,
       base: { ref: 'main', sha: mainTip },

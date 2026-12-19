@@ -5,6 +5,7 @@ import { and, asc, count, eq, exists, inArray, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
 import { pgErrorCode } from '../../lib/db/pg-error-code.js';
+import { assertNotImporting } from '../../lib/imports/importing.js';
 import { settleMergeRequest } from '../../lib/pull-requests/settle-merge-request.js';
 import { assertChain, type ChainLink } from '../../lib/pull-requests/stacks.js';
 import {
@@ -80,16 +81,18 @@ export class StacksService {
       operation: 'write',
     });
     return this.db.transaction(async (tx) => {
+      // A stack takes an issue number, which an import writes as GitHub's.
+      await assertNotImporting(tx, repositoryId);
       const links = await this.links(tx, repositoryId, numbers);
       assertChain(links);
-      // Bumping the counter row-locks the repository, so concurrent creates take turns; a dissolved stack's number is never taken again.
+      // A stack takes the issue counter's next number, as on GitHub, so issue numbers skip it; bumping it row-locks the repository, so concurrent creates take turns.
+      // An API from before 0094 still numbers stacks from last_stack_number during a deploy, so both counters move past whichever is ahead.
+      const next = sql`greatest(${schema.repository.lastIssueNumber}, ${schema.repository.lastStackNumber}) + 1`;
       const [{ number }] = await tx
         .update(schema.repository)
-        .set({
-          lastStackNumber: sql`${schema.repository.lastStackNumber} + 1`,
-        })
+        .set({ lastIssueNumber: next, lastStackNumber: next })
         .where(eq(schema.repository.id, repositoryId))
-        .returning({ number: schema.repository.lastStackNumber });
+        .returning({ number: schema.repository.lastIssueNumber });
       const [stack] = await tx
         .insert(schema.pullRequestStack)
         .values({
@@ -123,7 +126,7 @@ export class StacksService {
     });
     const stack = await this.find(repositoryId, stackNumber);
     return this.db.transaction(async (tx) => {
-      await this.lock(tx, stack.id);
+      const { baseRef } = await this.lock(tx, stack.id);
       const entries = await tx
         .select({
           position: schema.pullRequestStackEntry.position,
@@ -143,7 +146,7 @@ export class StacksService {
         );
       const top = entries.at(-1)!;
       const links = await this.links(tx, repositoryId, numbers);
-      assertChain(links, { baseRef: stack.baseRef, topHeadRef: top.headRef });
+      assertChain(links, { baseRef, topHeadRef: top.headRef });
       await this.enter(tx, stack, links, top.position + 1, actorId);
       return (await this.rows([stack.id], true, tx))[0]!;
     });
@@ -358,15 +361,16 @@ export class StacksService {
     );
   }
 
-  /** Takes the stack row FOR UPDATE NOWAIT inside tx; StackBusyError on lock_not_available (SQLSTATE 55P03). */
+  /** Takes the stack row FOR UPDATE NOWAIT inside tx and answers its base as locked, which a deleted base can move; StackBusyError on lock_not_available (SQLSTATE 55P03). */
   async lock(tx: Executor, stackId: string) {
     try {
       const [row] = await tx
-        .select({ id: schema.pullRequestStack.id })
+        .select({ baseRef: schema.pullRequestStack.baseRef })
         .from(schema.pullRequestStack)
         .where(eq(schema.pullRequestStack.id, stackId))
         .for('update', { noWait: true });
       if (!row) throw new StackNotFoundError();
+      return row;
     } catch (error) {
       if (pgErrorCode(error) === LOCK_NOT_AVAILABLE) throw new StackBusyError();
       throw error;

@@ -80,6 +80,10 @@ export function eventDescription(
       return `marked this ${noun} as a draft`;
     case "head_ref_deleted":
       return "deleted the head branch";
+    case "base_ref_deleted":
+      return "deleted the base branch";
+    case "automatic_base_change_succeeded":
+      return "changed the base branch automatically";
     case "renamed":
       return `renamed this ${noun}`;
     case "edited":
