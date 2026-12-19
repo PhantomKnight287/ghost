@@ -144,7 +144,13 @@ export class ImportsService {
           ),
         )
         .limit(1);
-      if (localIssue) throw new ImportRetryWouldOverwriteError();
+      // A stack takes an issue number too, which the import could write again as an issue's.
+      const [localStack] = await tx
+        .select({ id: schema.pullRequestStack.id })
+        .from(schema.pullRequestStack)
+        .where(eq(schema.pullRequestStack.repositoryId, repository.id))
+        .limit(1);
+      if (localIssue || localStack) throw new ImportRetryWouldOverwriteError();
 
       await tx
         .update(schema.repositoryImport)

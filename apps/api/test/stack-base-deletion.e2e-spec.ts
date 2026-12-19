@@ -10,6 +10,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DATABASE } from '../src/database/database.module.js';
+import { StacksService } from '../src/resources/pull-requests/stacks.service.js';
 import { PullRequestPushesService } from '../src/services/pull-requests/pull-request-pushes.service.js';
 import { hasBackends, signUp, startApp } from './harness.js';
 
@@ -334,6 +335,51 @@ describe.skipIf(!hasBackends)(
       expect((await closed(loose)).state).toBe('closed');
       expect((await closed(bottom)).state).toBe('closed');
       spy.mockRestore();
+    });
+
+    it('closes a bottom whose stack has the default branch as a head above it', async () => {
+      await branch('upper-rel', 'main');
+      const bottom = await stacked('upper-a', 'upper-rel');
+      const top = await open('main', 'upper-a');
+      const number = await stack([bottom, top]);
+      await push(':upper-rel');
+
+      expect((await closed(bottom)).state).toBe('closed');
+      expect(await stackBase(number)).toBe('upper-rel');
+    });
+
+    it('checks a request added to a stack against the base the stack has once locked', async () => {
+      await branch('add-rel', 'main');
+      const bottom = await stacked('add-a', 'add-rel');
+      const top = await stacked('add-b', 'add-a');
+      const number = await stack([bottom, top]);
+      const onMain = await open('main', 'add-b');
+      const stacks = app.get(StacksService);
+      const lock = stacks.lock.bind(stacks);
+      const spy = vi
+        .spyOn(stacks, 'lock')
+        .mockImplementationOnce(async (tx, stackId) => {
+          // As a deletion of add-rel commits between the add's read and its lock.
+          await app
+            .get<Database>(DATABASE)
+            .update(schema.pullRequestStack)
+            .set({ baseRef: 'main' })
+            .where(eq(schema.pullRequestStack.id, stackId));
+          return lock(tx, stackId);
+        });
+      try {
+        const { body } = await api()
+          .post(`/api/v3/repos/${owner}/${repo}/stacks/${number}/add`)
+          .set('authorization', `token ${user.key}`)
+          .send({ pull_requests: [onMain] })
+          .expect(422);
+        expect(body.message).toMatch(/#\d+/);
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await v3(`/stacks/${number}`)).body.pull_requests).toHaveLength(
+        2,
+      );
     });
   },
 );

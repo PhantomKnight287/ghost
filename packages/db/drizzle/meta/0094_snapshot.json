@@ -9462,6 +9462,13 @@
           "notNull": true,
           "default": 0
         },
+        "last_stack_number": {
+          "name": "last_stack_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "parent_repository_id": {
           "name": "parent_repository_id",
           "type": "text",

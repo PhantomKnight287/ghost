@@ -760,6 +760,19 @@ describe.skipIf(!CONNECTION)('GitHub imports', () => {
       expect(wake).not.toHaveBeenCalled();
     });
 
+    it('refuses a retry after a local stack took an issue number', async () => {
+      await startImport({ status: 'failed', attempts: 6, lastError: 'boom' });
+      await db.insert(schema.pullRequestStack).values({
+        repositoryId,
+        number: 3,
+        baseRef: 'main',
+      });
+      await expect(imports.retry(owner)).rejects.toBeInstanceOf(
+        ImportRetryWouldOverwriteError,
+      );
+      expect(await importRow()).toMatchObject({ status: 'failed' });
+    });
+
     it('makes an issue being opened wait for a retry holding the import row, then refuses it', async () => {
       await startImport({ status: 'failed' });
       const retrying = await pool.connect();

@@ -1,5 +1,5 @@
 import { schema } from '@ghost/db';
-import { and, asc, eq, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, lte, ne, sql } from 'drizzle-orm';
 
 import { publishEvent } from '../events/events.js';
 import type { Transaction } from '../db/executor.js';
@@ -9,7 +9,7 @@ import { lockBaseBranch } from './base-branch-lock.js';
 
 const UNIQUE_VIOLATION = '23505';
 
-/** Retargets each open entry of the stack based on `deletedRef`, the stack's base, to the default branch, as GitHub does when a stack's base is deleted, and moves the stack's base with them; an entry whose head is the default branch, or whose head already has an open request into it, is left to close. Only entries opened by `receivedAt`. Returns the retargeted pull request ids, whose refs the caller syncs after the commit. */
+/** Retargets each open entry of the stack based on `deletedRef`, the stack's base, to the default branch, as GitHub does when a stack's base is deleted, and moves the stack's base with them; a stack with an unmerged entry from the default branch, and an entry whose head already has an open request into it, are left to close. Only entries opened by `receivedAt`. Returns the retargeted pull request ids, whose refs the caller syncs after the commit. */
 export async function retargetDeletedStackBase(
   tx: Transaction,
   {
@@ -46,6 +46,24 @@ export async function retargetDeletedStackBase(
   // Git refuses to delete the branch HEAD names, but the row's default may still name one that is gone.
   if (!(await branchTip(read.repositoryId, defaultBranch, tx))) return [];
 
+  // An unmerged entry whose head is the default branch could not sit on a stack based on it, so the stack stays and its requests close.
+  const [fromDefault] = await tx
+    .select({ id: schema.pullRequest.id })
+    .from(schema.pullRequestStackEntry)
+    .innerJoin(
+      schema.pullRequest,
+      eq(schema.pullRequest.id, schema.pullRequestStackEntry.pullRequestId),
+    )
+    .where(
+      and(
+        eq(schema.pullRequestStackEntry.stackId, stackId),
+        ne(schema.pullRequest.state, 'merged'),
+        eq(schema.pullRequest.headRef, defaultBranch),
+      ),
+    )
+    .limit(1);
+  if (fromDefault) return [];
+
   const entries = await tx
     .select({
       id: schema.pullRequest.id,
@@ -70,8 +88,6 @@ export async function retargetDeletedStackBase(
 
   const retargeted: string[] = [];
   for (const entry of entries) {
-    // A request from the default branch itself cannot target it.
-    if (entry.headRef === defaultBranch) continue;
     // issue before request, as closing and merging take them
     await tx
       .select({ id: schema.issue.id })

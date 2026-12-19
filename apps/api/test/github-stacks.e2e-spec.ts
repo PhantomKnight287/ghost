@@ -8,7 +8,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { type Database, type Pool, type PoolClient, schema } from '@ghost/db';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 import {
   DATABASE,
@@ -398,6 +398,36 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
       { type: 'added_to_stack', details: { stackNumber: first } },
       { type: 'removed_from_stack', details: { stackNumber: first } },
     ]);
+  });
+
+  it('refuses a stack while the repository is being imported, since an import writes issue numbers', async () => {
+    const [repository] = await db
+      .select({ id: schema.repository.id })
+      .from(schema.repository)
+      .innerJoin(schema.user, eq(schema.user.id, schema.repository.ownerId))
+      .where(
+        and(
+          eq(schema.repository.slug, 'tower'),
+          eq(schema.user.username, username),
+        ),
+      );
+    await db.insert(schema.repositoryImport).values({
+      repositoryId: repository!.id,
+      requestedById: owner.userId,
+      source: 'octo/tower',
+    });
+    try {
+      expect(
+        (await post(`${repo}/stacks`, { pull_requests: [2, 3] }).expect(409))
+          .body,
+      ).toMatchObject({
+        message: 'This repository is still being imported from GitHub',
+      });
+    } finally {
+      await db
+        .delete(schema.repositoryImport)
+        .where(eq(schema.repositoryImport.repositoryId, repository!.id));
+    }
   });
 
   it('refuses an anonymous write as the pulls routes do', async () => {
