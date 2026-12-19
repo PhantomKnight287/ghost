@@ -415,6 +415,8 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
       repositoryId: repository!.id,
       requestedById: owner.userId,
       source: 'octo/tower',
+      // Pending, but not due, so a running dispatcher cannot claim and fail it mid-test.
+      nextAttemptAt: new Date(Date.now() + 60 * 60 * 1000),
     });
     try {
       expect(
@@ -428,6 +430,44 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
         .delete(schema.repositoryImport)
         .where(eq(schema.repositoryImport.repositoryId, repository!.id));
     }
+  });
+
+  it('numbers a stack past an API from before 0094 still counting on the old stack counter, and keeps that counter past it', async () => {
+    const [repository] = await db
+      .select({
+        id: schema.repository.id,
+        lastIssueNumber: schema.repository.lastIssueNumber,
+      })
+      .from(schema.repository)
+      .innerJoin(schema.user, eq(schema.user.id, schema.repository.ownerId))
+      .where(
+        and(
+          eq(schema.repository.slug, 'tower'),
+          eq(schema.user.username, username),
+        ),
+      );
+    const ahead = repository!.lastIssueNumber + 5;
+    await db
+      .update(schema.repository)
+      .set({ lastStackNumber: ahead })
+      .where(eq(schema.repository.id, repository!.id));
+
+    const { body } = await post(`${repo}/stacks`, {
+      pull_requests: [2, 3],
+    }).expect(201);
+    expect(body.number).toBe(ahead + 1);
+    const [counters] = await db
+      .select({
+        lastIssueNumber: schema.repository.lastIssueNumber,
+        lastStackNumber: schema.repository.lastStackNumber,
+      })
+      .from(schema.repository)
+      .where(eq(schema.repository.id, repository!.id));
+    expect(counters).toEqual({
+      lastIssueNumber: ahead + 1,
+      lastStackNumber: ahead + 1,
+    });
+    await post(`${repo}/stacks/${body.number}/unstack`).expect(204);
   });
 
   it('refuses an anonymous write as the pulls routes do', async () => {

@@ -381,5 +381,26 @@ describe.skipIf(!hasBackends)(
         2,
       );
     });
+
+    it('leaves a stack made after the push alone, as one on a branch restored since', async () => {
+      await branch('next-rel', 'main');
+      const bottom = await stacked('next-a', 'next-rel');
+      const top = await stacked('next-b', 'next-a');
+      const number = await stack([bottom, top]);
+      await app
+        .get<Database>(DATABASE)
+        .update(schema.pullRequestStack)
+        .set({ createdAt: sql`now() + interval '1 hour'` })
+        .where(
+          and(
+            eq(schema.pullRequestStack.repositoryId, repositoryId),
+            eq(schema.pullRequestStack.number, number),
+          ),
+        );
+      await push(':next-rel');
+
+      expect((await closed(bottom)).state).toBe('closed');
+      expect(await stackBase(number)).toBe('next-rel');
+    });
   },
 );

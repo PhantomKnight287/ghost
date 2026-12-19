@@ -9,7 +9,7 @@ import { lockBaseBranch } from './base-branch-lock.js';
 
 const UNIQUE_VIOLATION = '23505';
 
-/** Retargets each open entry of the stack based on `deletedRef`, the stack's base, to the default branch, as GitHub does when a stack's base is deleted, and moves the stack's base with them; a stack with an unmerged entry from the default branch, and an entry whose head already has an open request into it, are left to close. Only entries opened by `receivedAt`. Returns the retargeted pull request ids, whose refs the caller syncs after the commit. */
+/** Retargets each open entry of the stack based on `deletedRef`, the stack's base, to the default branch, as GitHub does when a stack's base is deleted, and moves the stack's base with them; a stack with an unmerged entry from the default branch, and an entry whose head already has an open request into it, are left to close. Only a stack made, and entries opened, by `receivedAt`. Returns the retargeted pull request ids, whose refs the caller syncs after the commit. */
 export async function retargetDeletedStackBase(
   tx: Transaction,
   {
@@ -38,11 +38,15 @@ export async function retargetDeletedStackBase(
   for (const branch of [deletedRef, defaultBranch].sort())
     await lockBaseBranch(tx, read.repositoryId, branch);
   const [stack] = await tx
-    .select({ baseRef: schema.pullRequestStack.baseRef })
+    .select({
+      baseRef: schema.pullRequestStack.baseRef,
+      createdAt: schema.pullRequestStack.createdAt,
+    })
     .from(schema.pullRequestStack)
     .where(eq(schema.pullRequestStack.id, stackId))
     .for('update');
-  if (stack?.baseRef !== deletedRef) return [];
+  // One made after the push was received sits on the branch restored since, not on the one deleted.
+  if (stack?.baseRef !== deletedRef || stack.createdAt > receivedAt) return [];
   // Git refuses to delete the branch HEAD names, but the row's default may still name one that is gone.
   if (!(await branchTip(read.repositoryId, defaultBranch, tx))) return [];
 

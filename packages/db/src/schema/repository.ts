@@ -50,7 +50,7 @@ export const repository = pgTable(
     lastPushedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     // issues, pull requests and stacks take their numbers from it, as on GitHub
     lastIssueNumber: integer().notNull().default(0),
-    // No longer read or written: kept so an API from before migration 0094 still runs against this schema during a deploy, until a later migration drops it.
+    // An API from before migration 0094 numbers stacks from it, so a stack created now moves it too and an old instance still serving during a deploy cannot repeat a number; a later migration drops it.
     lastStackNumber: integer().notNull().default(0),
     // AnyPgColumn breaks the circular inference a self-reference would otherwise cause
     parentRepositoryId: text().references((): AnyPgColumn => repository.id, {

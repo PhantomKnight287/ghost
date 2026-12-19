@@ -144,11 +144,26 @@ export class ImportsService {
           ),
         )
         .limit(1);
-      // A stack takes an issue number too, which the import could write again as an issue's.
+      // A stack takes an issue number too, which the import could write again as an issue's; one dissolved since leaves its row gone but added_to_stack on its requests' timelines.
       const [localStack] = await tx
         .select({ id: schema.pullRequestStack.id })
         .from(schema.pullRequestStack)
         .where(eq(schema.pullRequestStack.repositoryId, repository.id))
+        .union(
+          tx
+            .select({ id: schema.issueEvent.id })
+            .from(schema.issueEvent)
+            .innerJoin(
+              schema.issue,
+              eq(schema.issue.id, schema.issueEvent.issueId),
+            )
+            .where(
+              and(
+                eq(schema.issue.repositoryId, repository.id),
+                eq(schema.issueEvent.type, 'added_to_stack'),
+              ),
+            ),
+        )
         .limit(1);
       if (localIssue || localStack) throw new ImportRetryWouldOverwriteError();
 
