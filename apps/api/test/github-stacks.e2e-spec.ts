@@ -325,6 +325,7 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
     expect(
       (await app.get(StacksService).stackOf([pull!.id])).get(pull!.id),
     ).toEqual({
+      ghostId: expect.stringMatching(/^prs_/),
       id: stack.id,
       number: stack.number,
       size: 1,
