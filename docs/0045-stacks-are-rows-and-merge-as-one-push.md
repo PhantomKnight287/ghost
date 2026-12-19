@@ -31,6 +31,6 @@ Retargeting from `closePullRequest` keeps a stack coherent however its bottom re
 - Ghost has no merge queue and no auto-merge, so `merge_action: merge_queue` is refused with 422 and `autoMergeRequest` stays null. There is no server-side "Rebase stack": authors use `gh stack rebase`.
 - A pending merge request is served for 24 hours after its last update, then answers 404. Expired rows are pruned whenever a new one is stored.
 - Closing a request leaves it in its stack, and a merge across a closed request is refused. Unstack keeps entries that are merged or part of a pending merge request, with their positions, gaps included.
-- Deleting a base branch still closes a request stacked on it ([0044](0044-deleting-a-branch-closes-its-pull-requests.md)) until a later part moves such requests instead.
+- Deleting a stack's base branch moves the stack to the default branch ([0044](0044-deleting-a-branch-closes-its-pull-requests.md)).
 - A merged upper request keeps `base_ref` = the branch of the request below; its range is read from `closed_base_sha`, the head of that request.
-- Stacks do not cross forks, as on GitHub. GraphQL stack types, webhooks and the web app come in later parts.
+- Stacks do not cross forks, as on GitHub. GraphQL stack types and timeline items, webhooks and the web app come in later parts.
