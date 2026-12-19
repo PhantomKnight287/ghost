@@ -96,7 +96,7 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
     await remote('fetch', repo, `main:refs/remotes/${repo}/main`);
     return git('rev-parse', `refs/remotes/${repo}/main`);
   };
-  /** A repository with #1 a→main and #2 b→a stacked. */
+  /** A repository with #1 a→main and #2 b→a stacked as stack #3, the next number after them. */
   const stacked = async () => {
     const repo = `async${++repos}`;
     await api()
@@ -292,7 +292,7 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
   it('answers 409 while a merge of an unstacked request is pending', async () => {
     const repo = await stacked();
     await api()
-      .post(`/api/v3/repos/${owner.username}/${repo}/stacks/1/unstack`)
+      .post(`/api/v3/repos/${owner.username}/${repo}/stacks/3/unstack`)
       .set('authorization', `token ${owner.key}`)
       .expect(204);
     const release = holdMerge();
@@ -592,7 +592,7 @@ describe.skipIf(!hasBackends)('merge-async', { timeout: 60_000 }, () => {
   it('answers 409 when the request joined a stack after its group was read', async () => {
     const repo = await stacked();
     await api()
-      .post(`/api/v3/repos/${owner.username}/${repo}/stacks/1/unstack`)
+      .post(`/api/v3/repos/${owner.username}/${repo}/stacks/3/unstack`)
       .set('authorization', `token ${owner.key}`)
       .expect(204);
     const service = app.get(StackMergeService);

@@ -534,6 +534,32 @@ describe.skipIf(!hasBackends)('merging a stack', { timeout: 60_000 }, () => {
     expect(await mainTip(repo)).toBe(before);
   });
 
+  it('refuses the group when the stack moved to another base while the merge was built', async () => {
+    const repo = await stacked();
+    const before = await mainTip(repo);
+    const stacks = app.get(StacksService);
+    const lock = stacks.lock.bind(stacks);
+    const spy = vi
+      .spyOn(stacks, 'lock')
+      .mockImplementationOnce(async (tx, stackId) => {
+        // As a deletion of the base retargets it, with the old branch restored at the tip the merge was judged on.
+        await db
+          .update(schema.pullRequestStack)
+          .set({ baseRef: 'elsewhere' })
+          .where(eq(schema.pullRequestStack.id, stackId));
+        return lock(tx, stackId);
+      });
+    try {
+      await expect(mergeGroup(repo, 3)).rejects.toThrow(
+        'The stack changed while the merge was being built; try again',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await states(repo)).toEqual(['open', 'open', 'open']);
+    expect(await mainTip(repo)).toBe(before);
+  });
+
   it('refuses the group when a head moves between building and committing', async () => {
     const repo = await stacked();
     const before = await mainTip(repo);

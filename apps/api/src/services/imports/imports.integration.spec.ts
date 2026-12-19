@@ -760,6 +760,42 @@ describe.skipIf(!CONNECTION)('GitHub imports', () => {
       expect(wake).not.toHaveBeenCalled();
     });
 
+    it('refuses a retry after a local stack took an issue number', async () => {
+      await startImport({ status: 'failed', attempts: 6, lastError: 'boom' });
+      await db.insert(schema.pullRequestStack).values({
+        repositoryId,
+        number: 3,
+        baseRef: 'main',
+      });
+      await expect(imports.retry(owner)).rejects.toBeInstanceOf(
+        ImportRetryWouldOverwriteError,
+      );
+      expect(await importRow()).toMatchObject({ status: 'failed' });
+    });
+
+    it('refuses a retry after a stack took an issue number, even once it was dissolved', async () => {
+      await startImport({ status: 'failed', attempts: 6, lastError: 'boom' });
+      const [imported] = await db
+        .insert(schema.issue)
+        .values({
+          repositoryId,
+          number: 1,
+          title: 'Imported',
+          authorId: schema.IMPORTER_USER_ID,
+        })
+        .returning({ id: schema.issue.id });
+      // What a stack leaves behind once unstacked: its row is gone, its requests' timelines are not.
+      await db.insert(schema.issueEvent).values({
+        issueId: imported!.id,
+        actorId: OWNER,
+        type: 'added_to_stack',
+        details: { stackId: 'prs_gone', stackNumber: 3 },
+      });
+      await expect(imports.retry(owner)).rejects.toBeInstanceOf(
+        ImportRetryWouldOverwriteError,
+      );
+    });
+
     it('makes an issue being opened wait for a retry holding the import row, then refuses it', async () => {
       await startImport({ status: 'failed' });
       const retrying = await pool.connect();

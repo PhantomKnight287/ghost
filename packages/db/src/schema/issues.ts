@@ -41,10 +41,13 @@ export const issueEventType = pgEnum("issue_event_type", [
   "review_requested",
   "review_request_removed",
   "rules_bypassed",
-  // stack membership changes record `{ stackId, stackNumber }` in `details`, a base change records `{ from, to }`
+  // stack membership changes record `{ stackId, stackNumber }` in `details`, a base change and an automatic one record `{ from, to }`
   "added_to_stack",
   "removed_from_stack",
   "base_ref_changed",
+  // a push deleted the pull request's base branch, which closes it or, for a stack's base, retargets it automatically
+  "base_ref_deleted",
+  "automatic_base_change_succeeded",
 ]);
 
 export const issueReferenceSource = pgEnum("issue_reference_source", [
@@ -228,7 +231,7 @@ export const issueEvent = pgTable(
     // a `review_requested` or `review_request_removed` event names a user or a team, kept as written since either can be renamed or deleted later
     requestedReviewerUsername: text(),
     requestedTeamSlug: text(),
-    // filled for rules_bypassed (ruleset ids, names, rules and requirements), stack events (`stackId`, `stackNumber`) and base_ref_changed (`from`, `to`)
+    // filled for rules_bypassed (ruleset ids, names, rules and requirements), stack events (`stackId`, `stackNumber`), base_ref_changed and automatic_base_change_succeeded (`from`, `to`)
     details: jsonb(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

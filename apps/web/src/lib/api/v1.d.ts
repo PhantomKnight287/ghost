@@ -7270,7 +7270,7 @@ export interface components {
             updatedAt: string;
         };
         /** @enum {string} */
-        IssueEventType: "opened" | "closed" | "reopened" | "renamed" | "edited" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "merged" | "ready_for_review" | "converted_to_draft" | "committed" | "head_force_pushed" | "head_ref_deleted" | "review_requested" | "review_request_removed" | "rules_bypassed" | "added_to_stack" | "removed_from_stack" | "base_ref_changed";
+        IssueEventType: "opened" | "closed" | "reopened" | "renamed" | "edited" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "merged" | "ready_for_review" | "converted_to_draft" | "committed" | "head_force_pushed" | "head_ref_deleted" | "review_requested" | "review_request_removed" | "rules_bypassed" | "added_to_stack" | "removed_from_stack" | "base_ref_changed" | "base_ref_deleted" | "automatic_base_change_succeeded";
         IssueEventDetailsDTO: {
             violations: components["schemas"]["RuleViolationDTO"][];
         };

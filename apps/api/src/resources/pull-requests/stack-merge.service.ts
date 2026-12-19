@@ -312,7 +312,12 @@ export class StackMergeService {
           return this.db.transaction(async (tx) => {
             // The base branch, then the stack, before any request row, in StacksService's order, and each issue before its request, as closing and reopening take them.
             await lockBaseBranch(tx, base.id, baseRef);
-            if (stackId) await this.stacks.lock(tx, stackId);
+            // A deleted base moves the stack, and a branch restored at the judged tip would still take the push.
+            if (
+              stackId &&
+              (await this.stacks.lock(tx, stackId)).baseRef !== baseRef
+            )
+              throw new StackChangedError();
             await tx
               .select({ id: schema.issue.id })
               .from(schema.issue)
@@ -338,7 +343,7 @@ export class StackMergeService {
               if (locked!.draft) throw new PullRequestDraftError(named);
               if (locked!.state !== 'open')
                 throw new PullRequestNotOpenError(locked!.state, named);
-              // A stacked request's base moves only with its stack, which the stack check below covers.
+              // A stacked request's base moves only with its stack, whose base was checked under its lock above.
               if (!stackId && locked!.baseRef !== baseRef)
                 throw new PullRequestBaseChangedError();
               if (
