@@ -1,4 +1,10 @@
 import {
+  PullRequestStackEntryResolver,
+  PullRequestStackFieldsResolver,
+  PullRequestStackNodesService,
+  PullRequestStackResolver,
+} from '../../graphql/resolvers/pull-request-stack/pull-request-stack.resolver.js';
+import {
   ClosedEventResolver,
   HeadRefForcePushedEventResolver,
   IssueTimelineResolver,
@@ -101,6 +107,10 @@ import { GithubReposService } from './repos.service.js';
     UsersService,
     GitObjectNodesService,
     TimelineNodesService,
+    PullRequestStackNodesService,
+    PullRequestStackFieldsResolver,
+    PullRequestStackResolver,
+    PullRequestStackEntryResolver,
     IssueTimelineResolver,
     PullRequestTimelineResolver,
     ClosedEventResolver,
@@ -115,6 +125,7 @@ import { GithubReposService } from './repos.service.js';
   ],
   exports: [
     GithubReposService,
+    PullRequestStackNodesService,
     RepositoryNodesService,
     IssueNodesService,
     PullRequestNodesService,

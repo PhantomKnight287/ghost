@@ -8,6 +8,7 @@ const PREFIXES = {
   Issue: 'I',
   PullRequest: 'PR',
   PullRequestStack: 'PRS',
+  PullRequestStackEntry: 'PRSE',
   PullRequestReview: 'PRR',
   PullRequestReviewComment: 'PRRC',
   PullRequestReviewThread: 'PRRT',

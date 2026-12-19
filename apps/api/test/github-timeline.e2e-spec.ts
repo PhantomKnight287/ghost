@@ -32,6 +32,7 @@ describe.skipIf(!hasBackends)(
     let busy: number;
     let moved: number;
     let moved_: number;
+    let movedStack: number;
     let issue: number;
     let stackNumber: number;
     let stackId: number;
@@ -194,9 +195,11 @@ describe.skipIf(!hasBackends)(
       moved = await open('r1', 'rel');
       moved_ = moved;
       const above = await open('r2', 'r1');
-      await v3('post', '/stacks')
-        .send({ pull_requests: [moved, above] })
-        .expect(201);
+      movedStack = (
+        await v3('post', '/stacks')
+          .send({ pull_requests: [moved, above] })
+          .expect(201)
+      ).body.number;
       await push(':rel');
       await settled(
         async () =>
@@ -613,6 +616,58 @@ describe.skipIf(!hasBackends)(
           );
         };
         expect((await closedFor()).commit_id).toBeNull();
+      });
+    });
+
+    describe('stack and stackEntry', () => {
+      const stackOf = async (number: number) =>
+        (
+          await graphql(
+            `{ repository(owner: "${username}", name: "tl") { pullRequest(number: ${number}) { stack { id number baseRefName size entries(first: 10) { totalCount nodes { position pullRequest { number } } } } stackEntry { position stack { number } } } } }`,
+            owner.key,
+          ).expect(200)
+        ).body;
+
+      it('answers stack and stackEntry on a stacked request', async () => {
+        const body = await stackOf(moved);
+        expect(body.errors).toBeUndefined();
+        const rest = (await v3('get', `/stacks/${movedStack}`).expect(200))
+          .body;
+        expect(body.data.repository.pullRequest).toEqual({
+          stack: {
+            id: rest.node_id,
+            number: movedStack,
+            baseRefName: 'main',
+            size: 2,
+            entries: {
+              totalCount: 2,
+              nodes: rest.pull_requests.map(
+                (entry: { number: number }, index: number) => ({
+                  position: index + 1,
+                  pullRequest: { number: entry.number },
+                }),
+              ),
+            },
+          },
+          stackEntry: { position: 1, stack: { number: movedStack } },
+        });
+      });
+
+      it('answers null for an unstacked request', async () => {
+        expect((await stackOf(busy)).data.repository.pullRequest).toEqual({
+          stack: null,
+          stackEntry: null,
+        });
+      });
+
+      it('resolves a stack through node(id:)', async () => {
+        const rest = (await v3('get', `/stacks/${movedStack}`).expect(200))
+          .body;
+        const { body } = await graphql(
+          `{ node(id: "${rest.node_id}") { ... on PullRequestStack { number size } } }`,
+          owner.key,
+        ).expect(200);
+        expect(body.data.node).toEqual({ number: movedStack, size: 2 });
       });
     });
   },

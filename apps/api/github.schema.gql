@@ -1085,6 +1085,8 @@ type PullRequest implements Assignable & Labelable & Node & UniformResourceLocat
   reviewRequests(after: String, first: Int): ReviewRequestConnection
   reviewThreads(after: String, first: Int, last: Int): PullRequestReviewThreadConnection!
   reviews(after: String, first: Int, last: Int): PullRequestReviewConnection
+  stack: PullRequestStack
+  stackEntry: PullRequestStackEntry
   state: PullRequestState!
   timelineItems(after: String, before: String, first: Int, itemTypes: [PullRequestTimelineItemsItemType!], last: Int, since: DateTime, skip: Int): PullRequestTimelineItemsConnection!
   title: String!
@@ -1230,6 +1232,33 @@ type PullRequestReviewThreadConnection {
 
 type PullRequestRevisionMarker {
   createdAt: DateTime!
+}
+
+type PullRequestStack implements Node {
+  baseRefName: String!
+  entries(after: String, before: String, first: Int, last: Int): PullRequestStackEntryConnection!
+  id: ID!
+  number: Int!
+  size: Int!
+}
+
+type PullRequestStackEntry implements Node {
+  id: ID!
+  position: Int!
+  pullRequest: PullRequest
+  stack: PullRequestStack
+}
+
+type PullRequestStackEntryConnection {
+  edges: [PullRequestStackEntryEdge]
+  nodes: [PullRequestStackEntry]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type PullRequestStackEntryEdge {
+  cursor: String!
+  node: PullRequestStackEntry
 }
 
 enum PullRequestState {

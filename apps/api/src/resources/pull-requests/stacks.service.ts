@@ -271,6 +271,17 @@ export class StacksService {
     return row;
   }
 
+  /** A stack by its id, with the repository it is in, for a caller that checks the reader may read that repository. */
+  async getById(stackId: string) {
+    const [stack] = await this.db
+      .select({ repositoryId: schema.pullRequestStack.repositoryId })
+      .from(schema.pullRequestStack)
+      .where(eq(schema.pullRequestStack.id, stackId));
+    const [row] = stack ? await this.rows([stackId], false) : [];
+    if (!stack || !row) throw new StackNotFoundError();
+    return { ...row, repositoryId: stack.repositoryId };
+  }
+
   /** A page of the repository's stacks by number, or only the one holding `pullRequestNumber`, with how many there are in all. */
   async list({
     repositoryId,
@@ -340,6 +351,7 @@ export class StacksService {
         ? await this.db
             .select({
               pullRequestId: schema.pullRequestStackEntry.pullRequestId,
+              ghostId: schema.pullRequestStack.id,
               id: schema.pullRequestStack.numericId,
               number: schema.pullRequestStack.number,
               size: sql<number>`(select count(*) from ${schema.pullRequestStackEntry} sibling where sibling.stack_id = ${schema.pullRequestStack.id})`.mapWith(

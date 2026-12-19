@@ -11,6 +11,7 @@ import {
   GithubForbiddenError,
 } from '../../../../lib/github/github.errors.js';
 import type { Loaders } from '../../../../lib/github/loaders.js';
+import { PullRequestStackNodesService } from '../pull-request-stack/pull-request-stack.resolver.js';
 import { decodeNodeId } from '../../../../lib/github/node-id.js';
 import { commentOf } from '../../../../lib/github/node-lookup.js';
 import {
@@ -38,6 +39,7 @@ export class ViewerService {
     private readonly statuses: CommitStatusesService,
     private readonly commitChecks: CommitChecksService,
     private readonly checks: ChecksService,
+    private readonly stacks: PullRequestStackNodesService,
   ) {}
 
   async viewer(viewer: GithubViewer | null, loaders: Loaders) {
@@ -117,6 +119,8 @@ export class ViewerService {
       return row ? toOrganizationNode(row, githubOrigins(this.config)) : null;
     }
     const requesterId = viewer?.userId;
+    if (decoded?.type === 'PullRequestStack')
+      return this.stacks.byId(decoded.id, viewer);
     if (decoded?.type === 'Repository') {
       return orNull(this.repositories.load(decoded.id, viewer));
     }
