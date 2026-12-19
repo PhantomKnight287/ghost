@@ -240,7 +240,9 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
   });
 
   it('reads one stack, and 404s a missing one', async () => {
-    expect((await get(`${repo}/stacks/${first}`).expect(200)).body).toEqual(added);
+    expect((await get(`${repo}/stacks/${first}`).expect(200)).body).toEqual(
+      added,
+    );
     expect((await get(`${repo}/stacks/9`).expect(404)).body).toMatchObject({
       message: 'Not Found',
     });
@@ -253,8 +255,9 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
       await tx.execute(
         sql`select id from pull_request_stack where numeric_id = ${id} for update`,
       );
-      answered = (await post(`${repo}/stacks/${first}/add`, { pull_requests: [4] }))
-        .status;
+      answered = (
+        await post(`${repo}/stacks/${first}/add`, { pull_requests: [4] })
+      ).status;
     });
     expect(answered).toBe(409);
   });
@@ -357,9 +360,9 @@ describe.skipIf(!hasBackends)('GitHub pull request stacks', () => {
     const merge = await pendingMerge(upper);
 
     await post(`${repo}/stacks/${pending}/unstack`).expect(422);
-    expect(numbers((await get(`${repo}/stacks/${pending}`).expect(200)).body)).toEqual([
-      2, 3,
-    ]);
+    expect(
+      numbers((await get(`${repo}/stacks/${pending}`).expect(200)).body),
+    ).toEqual([2, 3]);
 
     // Its owner gone, the merge holds nothing: unstack settles it first and takes every entry out.
     owners.get(merge)!.release(true);

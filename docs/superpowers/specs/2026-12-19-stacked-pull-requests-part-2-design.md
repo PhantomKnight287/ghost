@@ -10,14 +10,14 @@ Ghost does whatever GitHub does. Part 1 left two differences: deleting a stack's
 
 Observed on a private repository on github.com, each branch deleted by its own push (or `DELETE /git/refs` where noted), API version `2026-03-10`.
 
-| Deleted branch | GitHub |
-| --- | --- |
-| A stack's base: a plain branch, even one cut from `dev` | The bottom request is retargeted to the **default branch**, the stack's `base.ref` becomes the default branch, the requests above are untouched |
-| A stack's base that is the head of a merged request into `dev` | The same: the default branch, not `dev` |
-| A stack's base that is the head of an open request | That request closes (`head_ref_deleted`); the stack moves to the default branch as above |
-| The head of an unmerged stack entry, bottom or middle | It closes (`closed`, `head_ref_deleted`); the entry above closes (`base_ref_deleted`, `closed`); both stay in the stack |
-| The head of a merged request in no stack, by push or by API | Requests based on it close (`base_ref_deleted`, `closed`); the 2020 retargeting did not happen |
-| The head of a stack's bottom merged by a plain `git push` | GitHub had not advanced the stack on that merge, so the entry above closes |
+| Deleted branch                                                 | GitHub                                                                                                                                          |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| A stack's base: a plain branch, even one cut from `dev`        | The bottom request is retargeted to the **default branch**, the stack's `base.ref` becomes the default branch, the requests above are untouched |
+| A stack's base that is the head of a merged request into `dev` | The same: the default branch, not `dev`                                                                                                         |
+| A stack's base that is the head of an open request             | That request closes (`head_ref_deleted`); the stack moves to the default branch as above                                                        |
+| The head of an unmerged stack entry, bottom or middle          | It closes (`closed`, `head_ref_deleted`); the entry above closes (`base_ref_deleted`, `closed`); both stay in the stack                         |
+| The head of a merged request in no stack, by push or by API    | Requests based on it close (`base_ref_deleted`, `closed`); the 2020 retargeting did not happen                                                  |
+| The head of a stack's bottom merged by a plain `git push`      | GitHub had not advanced the stack on that merge, so the entry above closes                                                                      |
 
 The retargeted request's timeline gets `base_ref_deleted` then `automatic_base_change_succeeded`. Both carry the pusher as `actor` and `commit_id: null`. Every request closed for a deleted base gets `base_ref_deleted` before `closed`.
 

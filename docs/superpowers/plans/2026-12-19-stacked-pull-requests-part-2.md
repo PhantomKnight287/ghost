@@ -52,7 +52,7 @@
 ```ts
 expect(body.number).toBe(4);
 // the next issue skips the stack's number
-const issue = await post(`${repo}/issues`, { title: 'after' }).expect(201);
+const issue = await post(`${repo}/issues`, { title: "after" }).expect(201);
 expect(issue.body.number).toBe(5);
 ```
 
@@ -72,7 +72,7 @@ expect(issue.body.number).toBe(5);
 
 **Interfaces:** consumes Task 1's `base_ref_deleted`.
 
-In `closeDeleted`, when `!headDeleted` and the request closed (`closed && closed !== RETARGETED`), insert `{ issueId, actorId: pushedBy, type: 'base_ref_deleted' }` with `createdAt: sql\`now() - interval '1 millisecond'\``, exactly as `head_ref_deleted` is inserted. A request whose head and base both went records only `head_ref_deleted`.
+In `closeDeleted`, when `!headDeleted` and the request closed (`closed && closed !== RETARGETED`), insert `{ issueId, actorId: pushedBy, type: 'base_ref_deleted' }` with `createdAt: sql\`now() - interval '1 millisecond'\``, exactly as `head_ref_deleted`is inserted. A request whose head and base both went records only`head_ref_deleted`.
 
 - [ ] **Step 1: Write the failing tests.**
   - **Unstacked, base deleted.** Requests `x` (into `main`) and `y` (into `x`). Push `--delete x`. Then `y` is closed, and its Ghost timeline's event types end with `['base_ref_deleted', 'closed']`, with `base_ref_deleted.actorUsername` the pusher.
@@ -128,6 +128,7 @@ export async function retargetDeletedStackBase(
 - If any entry was retargeted, update `pullRequestStack.baseRef` to `defaultBranch`.
 
 **In `recordDeletions`:** split today's single loop over `headsFirst` in three.
+
 1. Close the requests whose head went.
 2. Select the repository's `defaultBranch`, and the ids of stacks with `repositoryId` equal to the push's repository and `baseRef` in `deleted.keys()`. Call `retargetDeletedStackBase` for each in its own `this.db.transaction`. A failure is logged with `this.logger.warn` and leaves that stack's requests to close. After each commit, call `this.pullRefs.syncInBackground(id)` for every id returned.
 3. Close the rest, unchanged.
