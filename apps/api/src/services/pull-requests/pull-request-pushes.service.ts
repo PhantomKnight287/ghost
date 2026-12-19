@@ -8,6 +8,7 @@ import { hasObject, isAncestor } from '../../lib/git/diff/diff.js';
 import {
   BRANCH_PREFIX,
   resolveCommit,
+  resolveDefaultRef,
 } from '../../lib/git/tree/resolve-ref.js';
 import { type RefTransition, ZERO_OID } from '../../lib/git/wal/wal.types.js';
 import {
@@ -20,7 +21,6 @@ import { errorMessage } from '../../lib/error-message.js';
 import { landingCommit } from '../../lib/git/merge/landing-commit.js';
 import { lockBaseBranch } from '../../lib/pull-requests/base-branch-lock.js';
 import { retargetDeletedStackBase } from '../../lib/pull-requests/retarget-deleted-stack-base.js';
-import { resolveDefaultRef } from '../../lib/git/tree/resolve-ref.js';
 import {
   closePullRequest,
   RETARGETED,
@@ -149,7 +149,16 @@ export class PullRequestPushesService {
     for (const each of requests.filter((each) => each.headDeleted))
       await close(each);
     // Then the stacks on a deleted base, which move to the default branch; the closes that follow leave a request retargeted since open.
-    await this.retargetStacks({ repositoryId, deleted, pushedBy, receivedAt });
+    await this.retargetStacks({
+      repositoryId,
+      deleted,
+      pushedBy,
+      receivedAt,
+    }).catch((error: unknown) =>
+      this.logger.warn(
+        `Stacks on deleted branches were not retargeted for ${repositoryId}: ${errorMessage(error)}`,
+      ),
+    );
     for (const each of requests.filter((each) => !each.headDeleted))
       await close(each);
   }
@@ -184,12 +193,14 @@ export class PullRequestPushesService {
       .from(schema.repository)
       .where(eq(schema.repository.id, repositoryId));
     if (!repository) return;
-    const defaultBranch = (
-      await resolveDefaultRef({
-        gitDir: await this.materializer.open(repository),
-        defaultBranch: repository.defaultBranch,
-      })
-    ).replace(/^refs\/heads\//, '');
+    // The row names it once set; only one that never was is read from HEAD.
+    const defaultBranch =
+      repository.defaultBranch ??
+      (
+        await resolveDefaultRef({
+          gitDir: await this.materializer.open(repository),
+        })
+      ).replace(/^refs\/heads\//, '');
     for (const stack of stacks) {
       const retargeted = await this.db
         .transaction((tx) =>

@@ -7,9 +7,10 @@ import { type Database, schema } from '@ghost/db';
 import type { INestApplication } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DATABASE } from '../src/database/database.module.js';
+import { PullRequestPushesService } from '../src/services/pull-requests/pull-request-pushes.service.js';
 import { hasBackends, signUp, startApp } from './harness.js';
 
 type Event = {
@@ -311,6 +312,28 @@ describe.skipIf(!hasBackends)(
         base: { ref: 'late-rel' },
       });
       expect(await stackBase(number)).toBe('late-rel');
+    });
+
+    it('still closes the requests on a deleted base when retargeting its stacks fails', async () => {
+      await branch('fail-rel', 'main');
+      const bottom = await stacked('fail-a', 'fail-rel');
+      await stacked('fail-b', 'fail-a').then((top) => stack([bottom, top]));
+      const loose = await stacked('fail-x', 'fail-rel');
+      const spy = vi
+        .spyOn(
+          app.get(PullRequestPushesService) as unknown as {
+            retargetStacks: () => Promise<void>;
+          },
+          'retargetStacks',
+        )
+        .mockRejectedValueOnce(
+          new Error('the default branch could not be read'),
+        );
+      await push(':fail-rel');
+
+      expect((await closed(loose)).state).toBe('closed');
+      expect((await closed(bottom)).state).toBe('closed');
+      spy.mockRestore();
     });
   },
 );
