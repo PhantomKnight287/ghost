@@ -459,7 +459,14 @@ describe.skipIf(!hasBackends)('webhook events', () => {
       await v3(`/stacks/${stack}/unstack`).expect(204);
       expect(await stacked()).toHaveLength(3);
 
-      const delivered = await bodies(hook.id, 3);
+      // One transaction publishes a stack's deliveries at the same instant, so they are read in stack order.
+      const delivered = (await bodies(hook.id, 3)).sort(
+        (a, b) =>
+          (a.stack as { size: number; position: number }).size -
+            (b.stack as { size: number; position: number }).size ||
+          (a.stack as { position: number }).position -
+            (b.stack as { position: number }).position,
+      );
       expect(delivered.map((body) => body.event)).toEqual([
         'pull_request.stacked',
         'pull_request.stacked',
