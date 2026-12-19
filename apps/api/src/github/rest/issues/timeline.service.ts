@@ -7,7 +7,11 @@ import { DATABASE } from '../../../database/database.module.js';
 import { encodeNodeId, type NodeType } from '../../../lib/github/node-id.js';
 import { githubOrigins } from '../../../lib/github/origins.js';
 import { pageOf, RestPage } from '../../../lib/github/rest.js';
-import { timelineKind } from '../../../lib/github/timeline.js';
+import {
+  GITHUB_EVENT_TYPES,
+  timelineKind,
+} from '../../../lib/github/timeline.js';
+import { IssueEventNotFoundError } from '../../../lib/issues/issues.errors.js';
 import { IssuesService } from '../../../resources/issues/issues.service.js';
 import type {
   GithubRepositoryTarget,
@@ -60,6 +64,8 @@ export class GithubTimelineService {
       requesterId: viewer?.userId,
       numericId: id,
     });
+    // An event GitHub has no kind for, or one its timeline shows as something else, is not one of its issue events.
+    if (!timelineKind(event)?.isEvent) throw new IssueEventNotFoundError();
     const [rest] = await this.items(repository, viewer, [event]);
     if (!rest) return null;
     return {
@@ -80,8 +86,9 @@ export class GithubTimelineService {
       requesterId: viewer?.userId,
       page: page.page,
       perPage: page.perPage + 1,
+      types: GITHUB_EVENT_TYPES as never,
     });
-    const shown = events.filter((item) => timelineKind(item)?.isEvent);
+    const shown = events;
     const rests = await this.items(
       repository,
       viewer,
@@ -186,6 +193,16 @@ export class GithubTimelineService {
       repo: repository.slug,
       viewer,
     };
+    // The repository's labels, read once for the page and only if a label event is on it.
+    let read: Promise<{ name: string; color: string }[]> | undefined;
+    const labels = () =>
+      (read ??= this.issues
+        .listLabels({
+          username: repository.ownerLogin,
+          repo: repository.slug,
+          requesterId: viewer?.userId,
+        })
+        .then((result) => result.labels));
 
     return Promise.all(
       items.map(async (item) => {
@@ -231,7 +248,7 @@ export class GithubTimelineService {
             event: 'cross-referenced',
           };
         }
-        return this.restEvent(item, repository, apiRepo, user, target);
+        return this.restEvent(item, repository, apiRepo, user, target, labels);
       }),
     );
   }
@@ -242,6 +259,7 @@ export class GithubTimelineService {
     apiRepo: string,
     user: (login: string | null | undefined) => unknown,
     target: GithubRepositoryTarget,
+    labels: () => Promise<{ name: string; color: string }[]>,
   ) {
     const kind = timelineKind(item)!;
     const { event } = item;
@@ -269,12 +287,15 @@ export class GithubTimelineService {
         event: kind.restEvent,
       };
     }
-    // The closing commit, unless the request that closed it is one the reader cannot see.
+    // A closing commit pushed to another repository, maybe a private one, is not named; only one this repository holds is.
     const commitId =
       event.type === 'closed'
-        ? event.sourceIssueId
+        ? event.sourceIssueId || !event.commitSha
           ? null
-          : event.commitSha
+          : await this.repos.commit(target, event.commitSha).then(
+              () => event.commitSha,
+              () => null,
+            )
         : event.type === 'merged'
           ? event.commitSha
           : null;
@@ -296,7 +317,9 @@ export class GithubTimelineService {
           ...generic,
           label: {
             name: event.labelName,
-            color: await this.color(repository, event.labelName),
+            color:
+              (await labels()).find((label) => label.name === event.labelName)
+                ?.color ?? 'ededed',
           },
         };
       case 'assigned':
@@ -328,14 +351,5 @@ export class GithubTimelineService {
       default:
         return generic;
     }
-  }
-
-  /** A label's color, or GitHub's default once the label is gone. */
-  private async color(repository: RepositoryNode, name: string | null) {
-    const { labels } = await this.issues.listLabels({
-      username: repository.ownerLogin,
-      repo: repository.slug,
-    });
-    return labels.find((label) => label.name === name)?.color ?? 'ededed';
   }
 }

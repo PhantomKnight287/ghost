@@ -239,6 +239,17 @@ describe.skipIf(!hasBackends)(
         .set('cookie', owner.cookie)
         .send({ title: 'A private fix', base: 'main', head: 'a' })
         .expect(201);
+      // A label event in a private repository, read only by its owner.
+      const secret = (path: string) =>
+        api()
+          .post(`/api/v3/repos/${username}/tl-secret${path}`)
+          .set('authorization', `token ${owner.key}`);
+      await secret('/labels')
+        .send({ name: 'hush', color: '000000' })
+        .expect(201);
+      await secret('/issues/1/labels')
+        .send({ labels: ['hush'] })
+        .expect(200);
       const [closer] = await db
         .select({ id: schema.issue.id })
         .from(schema.issue)
@@ -616,6 +627,111 @@ describe.skipIf(!hasBackends)(
           );
         };
         expect((await closedFor()).commit_id).toBeNull();
+      });
+    });
+
+    describe('what the review found', () => {
+      const db = () => app.get<Database>(DATABASE);
+
+      it('reads a private repository timeline with a label event, for its owner', async () => {
+        const rest = await api()
+          .get(`/api/v3/repos/${username}/tl-secret/issues/1/timeline`)
+          .set('authorization', `token ${owner.key}`)
+          .expect(200);
+        expect(
+          rest.body.find((item: { event: string }) => item.event === 'labeled'),
+        ).toMatchObject({ label: { name: 'hush', color: '000000' } });
+        const { body } = await graphql(
+          `{ repository(owner: "${username}", name: "tl-secret") { pullRequest(number: 1) { timelineItems(first: 10) { nodes { ... on LabeledEvent { label { name } } } } } } }`,
+          owner.key,
+        ).expect(200);
+        expect(body.errors).toBeUndefined();
+        expect(
+          body.data.repository.pullRequest.timelineItems.nodes,
+        ).toContainEqual({
+          label: { name: 'hush' },
+        });
+      });
+
+      it('answers 404 for an event GitHub has no kind for', async () => {
+        const [opened] = await db()
+          .select({ numericId: schema.issueEvent.numericId })
+          .from(schema.issueEvent)
+          .innerJoin(
+            schema.issue,
+            eq(schema.issue.id, schema.issueEvent.issueId),
+          )
+          .innerJoin(
+            schema.repository,
+            eq(schema.repository.id, schema.issue.repositoryId),
+          )
+          .where(
+            and(
+              eq(schema.repository.slug, 'tl'),
+              eq(schema.repository.ownerId, owner.userId),
+              eq(schema.issueEvent.type, 'opened'),
+            ),
+          );
+        await v3('get', `/issues/events/${opened!.numericId}`).expect(404);
+      });
+
+      it("fills a page of the repository's events though newer rows have no GitHub kind", async () => {
+        for (const title of ['Newer', 'Newer still', 'Newest'])
+          await v3('post', '/issues').send({ title }).expect(201);
+        const { body } = await v3('get', '/issues/events?per_page=1').expect(
+          200,
+        );
+        expect(body).toHaveLength(1);
+        expect(body[0].event).not.toBe('opened');
+      });
+
+      it('answers no commit_id for a closing commit this repository does not hold', async () => {
+        const [target] = await db()
+          .select({ id: schema.issue.id })
+          .from(schema.issue)
+          .innerJoin(
+            schema.repository,
+            eq(schema.repository.id, schema.issue.repositoryId),
+          )
+          .where(
+            and(
+              eq(schema.repository.slug, 'tl'),
+              eq(schema.repository.ownerId, owner.userId),
+              eq(schema.issue.number, issue),
+            ),
+          );
+        await db()
+          .insert(schema.issueEvent)
+          .values({
+            issueId: target!.id,
+            actorId: owner.userId,
+            type: 'closed',
+            commitSha: 'e'.repeat(40),
+          });
+        const { body } = await v3('get', `/issues/${issue}/events`).expect(200);
+        const closed = body.filter(
+          (item: { event: string }) => item.event === 'closed',
+        );
+        expect(
+          closed.map((item: { commit_id: unknown }) => item.commit_id),
+        ).toEqual([null, null]);
+      });
+
+      it('resolves a stack entry through node(id:)', async () => {
+        const entry = (
+          await graphql(
+            `{ repository(owner: "${username}", name: "tl") { pullRequest(number: ${moved}) { stackEntry { id position } } } }`,
+            owner.key,
+          ).expect(200)
+        ).body.data.repository.pullRequest.stackEntry;
+        const { body } = await graphql(
+          `{ node(id: "${entry.id}") { ... on PullRequestStackEntry { position pullRequest { number } } } }`,
+          owner.key,
+        ).expect(200);
+        expect(body.data.node).toEqual({
+          position: entry.position,
+          pullRequest: { number: moved },
+        });
       });
     });
 

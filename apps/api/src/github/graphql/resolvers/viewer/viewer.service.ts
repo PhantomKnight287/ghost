@@ -121,6 +121,8 @@ export class ViewerService {
     const requesterId = viewer?.userId;
     if (decoded?.type === 'PullRequestStack')
       return this.stacks.byId(decoded.id, viewer);
+    if (decoded?.type === 'PullRequestStackEntry')
+      return this.stacks.entryById(decoded.id, viewer);
     if (decoded?.type === 'Repository') {
       return orNull(this.repositories.load(decoded.id, viewer));
     }

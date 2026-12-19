@@ -30,6 +30,9 @@ type TimelineItem = Awaited<
 >['timeline'][number];
 type EventItem = Extract<TimelineItem, { kind: 'event' }>;
 type Parent = IssueNode | PullRequestNode;
+type LabelRow = Awaited<
+  ReturnType<IssuesService['listLabels']>
+>['labels'][number];
 
 /** GitHub's `timelineItems` over Ghost's own timeline: the page is cut from IssuesService.getTimeline and each item becomes its GitHub type. */
 @Injectable()
@@ -60,8 +63,20 @@ export class TimelineNodesService {
       return parent.kind === 'PullRequest' || timelineKind(item)?.onIssues;
     });
     const page = pageTimeline(shown, args);
+    // The repository's labels, read once for the page and only if a label event is on it.
+    let read: Promise<LabelRow[]> | undefined;
+    const labels = () =>
+      (read ??= this.issues
+        .listLabels({
+          username: parent.ownerLogin,
+          repo: parent.repoSlug,
+          requesterId: viewer?.userId,
+        })
+        .then((result) => result.labels));
     const nodes = await Promise.all(
-      page.nodes.map((item) => this.node(item, parent, viewer, loaders)),
+      page.nodes.map((item) =>
+        this.node(item, parent, viewer, loaders, labels),
+      ),
     );
     return {
       nodes,
@@ -82,6 +97,7 @@ export class TimelineNodesService {
     parent: Parent,
     viewer: GithubViewer | null,
     loaders: Loaders,
+    labels: () => Promise<LabelRow[]>,
   ): Promise<object | null> {
     const origins = githubOrigins(this.config);
     if (item.kind === 'comment') {
@@ -120,7 +136,7 @@ export class TimelineNodesService {
         resourcePath: `${parent.resourcePath}${anchor}`,
       });
     }
-    return this.eventNode(item, parent, viewer, loaders, origins);
+    return this.eventNode(item, parent, viewer, loaders, origins, labels);
   }
 
   private async eventNode(
@@ -129,6 +145,7 @@ export class TimelineNodesService {
     viewer: GithubViewer | null,
     loaders: Loaders,
     origins: ReturnType<typeof githubOrigins>,
+    labels: () => Promise<LabelRow[]>,
   ) {
     const kind = timelineKind(item);
     if (!kind) return null;
@@ -185,7 +202,9 @@ export class TimelineNodesService {
           };
         case 'labeled':
         case 'unlabeled':
-          return { label: await this.label(event.labelName ?? '', parent) };
+          return {
+            label: this.label(event.labelName ?? '', parent, await labels()),
+          };
         case 'assigned':
         case 'unassigned': {
           const assignee = await user(event.assigneeUsername);
@@ -272,11 +291,7 @@ export class TimelineNodesService {
   }
 
   /** The repository's label by that name, or one standing in for a label deleted since, so the event still names it. */
-  private async label(name: string, parent: Parent) {
-    const { labels } = await this.issues.listLabels({
-      username: parent.ownerLogin,
-      repo: parent.repoSlug,
-    });
+  private label(name: string, parent: Parent, labels: LabelRow[]) {
     const found = labels.find((label) => label.name === name);
     const now = new Date(0).toISOString();
     return toLabelNode(

@@ -1085,12 +1085,15 @@ export class IssuesService {
     requesterId,
     page,
     perPage,
+    types,
   }: {
     username: string;
     repo: string;
     requesterId?: string;
     page: number;
     perPage: number;
+    /** Only events of these types, so a page is cut from what the caller shows. */
+    types?: IssueEventType[];
   }) {
     const repository = await this.access.authorize({
       username,
@@ -1099,7 +1102,10 @@ export class IssuesService {
       operation: 'read',
     });
     const rows = await this.eventRows(
-      eq(schema.issue.repositoryId, repository.id),
+      and(
+        eq(schema.issue.repositoryId, repository.id),
+        types ? inArray(schema.issueEvent.type, types) : undefined,
+      ),
     )
       .orderBy(desc(schema.issueEvent.createdAt), desc(schema.issueEvent.id))
       .limit(perPage)

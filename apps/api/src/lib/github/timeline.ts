@@ -88,6 +88,11 @@ const EVENTS: Record<string, TimelineKind> = {
   ),
 };
 
+/** The Ghost event types GitHub lists as issue events, which REST `/events` serves. */
+export const GITHUB_EVENT_TYPES = Object.entries(EVENTS)
+  .filter(([, kind]) => kind.isEvent)
+  .map(([type]) => type);
+
 export function timelineKind(
   item: Pick<TimelineItemLike, 'kind' | 'event'>,
 ): TimelineKind | null {

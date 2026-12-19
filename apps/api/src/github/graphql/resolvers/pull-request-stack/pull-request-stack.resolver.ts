@@ -66,6 +66,21 @@ export class PullRequestStackNodesService {
     });
   }
 
+  /** A stack entry by its node id, `stackId:pullRequestId`; null when either is gone or unreadable. */
+  async entryById(id: string, viewer: GithubViewer | null) {
+    const [stackId, pullRequestId] = id.split(':');
+    const stack = stackId ? await this.byId(stackId, viewer) : null;
+    if (!stack) return null;
+    const entries = await this.entries(stack);
+    return (
+      entries.find(
+        (entry) =>
+          entry.id ===
+          encodeNodeId('PullRequestStackEntry', `${stackId}:${pullRequestId}`),
+      ) ?? null
+    );
+  }
+
   async entries(stack: PullRequestStackNode) {
     const row = await this.stacks.getById(stack.ghostId).catch(() => null);
     return (row?.entries ?? []).map((entry) =>
