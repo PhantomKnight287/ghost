@@ -205,12 +205,14 @@ export class PullRequestPushesService {
               baseRef: pull.baseRef,
             })
           : tried;
-      if (closed && closed !== RETARGETED && headDeleted)
+      // As GitHub does, the deletion that caused the close is recorded with it: the head's with the commit it pointed at, else the base's.
+      if (closed && closed !== RETARGETED)
         await tx.insert(schema.issueEvent).values({
           issueId: pull.issueId,
           actorId: pushedBy,
-          type: 'head_ref_deleted',
-          commitSha: headDeleted,
+          ...(headDeleted
+            ? { type: 'head_ref_deleted' as const, commitSha: headDeleted }
+            : { type: 'base_ref_deleted' as const }),
           // the close was written at the same now(); the deletion that caused it reads first
           createdAt: sql`now() - interval '1 millisecond'`,
         });

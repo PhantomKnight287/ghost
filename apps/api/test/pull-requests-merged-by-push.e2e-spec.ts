@@ -503,6 +503,62 @@ describe.skipIf(!hasBackends)('pull requests merged by a push', () => {
       expect(await changed(number)).toEqual(['onto-release.txt']);
     });
 
+    it('records the deleted base before the close, by the pusher, as GitHub does', async () => {
+      await branch('lower');
+      git('checkout', '-q', '-B', 'upper', 'lower');
+      commit('upper.txt', 'upper');
+      await push('upper');
+      git('checkout', '-q', 'main');
+      await open('lower');
+      const number = (
+        await api()
+          .post(pulls())
+          .set('cookie', user.cookie)
+          .send({ title: 'upper', base: 'lower', head: 'upper' })
+          .expect(201)
+      ).body.number as number;
+      await push(':lower');
+
+      expect((await settled(number, 'closed')).state).toBe('closed');
+      const { body } = await api()
+        .get(`/api/repositories/${owner}/${repo}/issues/${number}/timeline`)
+        .expect(200);
+      const recorded = body.timeline
+        .filter((item: { kind: string }) => item.kind === 'event')
+        .map(
+          (item: {
+            event: { type: string; actorUsername: string; commitSha: unknown };
+          }) => item.event,
+        );
+      expect(recorded.slice(-2)).toMatchObject([
+        { type: 'base_ref_deleted', actorUsername: owner, commitSha: null },
+        { type: 'closed' },
+      ]);
+    });
+
+    it('records only the deleted head when the push deletes the head and the base', async () => {
+      await branch('both-base');
+      git('checkout', '-q', '-B', 'both-head', 'both-base');
+      commit('both-head.txt', 'both head');
+      await push('both-head');
+      git('checkout', '-q', 'main');
+      const number = (
+        await api()
+          .post(pulls())
+          .set('cookie', user.cookie)
+          .send({ title: 'both', base: 'both-base', head: 'both-head' })
+          .expect(201)
+      ).body.number as number;
+      await push(':both-base', ':both-head');
+
+      expect((await settled(number, 'closed')).state).toBe('closed');
+      const types = (await events(number)).map(
+        (event: { type: string }) => event.type,
+      );
+      expect(types).toContain('head_ref_deleted');
+      expect(types).not.toContain('base_ref_deleted');
+    });
+
     it('records a head deleted in the push that merged it as the merge', async () => {
       await branch('landed');
       const number = await open('landed');
