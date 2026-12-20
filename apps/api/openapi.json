@@ -8854,6 +8854,318 @@
         ]
       }
     },
+    "/api/repositories/{username}/{repo}/stacks": {
+      "post": {
+        "operationId": "StacksController_create",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackPullRequestsRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackDTO"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Stack pull requests, bottom first",
+        "tags": [
+          "Pull request stacks"
+        ]
+      }
+    },
+    "/api/repositories/{username}/{repo}/stacks/{number}": {
+      "get": {
+        "operationId": "StacksController_get",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackDTO"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "A stack and its entries",
+        "tags": [
+          "Pull request stacks"
+        ]
+      }
+    },
+    "/api/repositories/{username}/{repo}/stacks/{number}/add": {
+      "post": {
+        "operationId": "StacksController_add",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackPullRequestsRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackDTO"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Put pull requests on top of a stack",
+        "tags": [
+          "Pull request stacks"
+        ]
+      }
+    },
+    "/api/repositories/{username}/{repo}/stacks/{number}/unstack": {
+      "post": {
+        "operationId": "StacksController_unstack",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackDTO"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "The stack is gone."
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Remove every entry that is not merged or being merged; the stack is gone when none remain",
+        "tags": [
+          "Pull request stacks"
+        ]
+      }
+    },
     "/api/repositories/{username}/{repo}/issues": {
       "post": {
         "operationId": "IssuesController_createIssue",
@@ -29988,6 +30300,28 @@
           "ref"
         ]
       },
+      "PullRequestStackDTO": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "description": "The stack's own number in the repository."
+          },
+          "size": {
+            "type": "number",
+            "description": "How many requests the stack holds."
+          },
+          "position": {
+            "type": "number",
+            "description": "1 is the request closest to the base."
+          }
+        },
+        "required": [
+          "number",
+          "size",
+          "position"
+        ]
+      },
       "PullRequestDTO": {
         "type": "object",
         "properties": {
@@ -30043,6 +30377,16 @@
           },
           "updatedAt": {
             "type": "string"
+          },
+          "stack": {
+            "nullable": true,
+            "description": "The stack this request is in, or null.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PullRequestStackDTO"
+              }
+            ]
           }
         },
         "required": [
@@ -30059,7 +30403,8 @@
           "authorUsername",
           "authorImage",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "stack"
         ]
       },
       "PullRequestStateFilter": {
@@ -30262,6 +30607,16 @@
           "updatedAt": {
             "type": "string"
           },
+          "stack": {
+            "nullable": true,
+            "description": "The stack this request is in, or null.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PullRequestStackDTO"
+              }
+            ]
+          },
           "mergeBase": {
             "type": "string",
             "nullable": true,
@@ -30342,6 +30697,7 @@
           "authorImage",
           "createdAt",
           "updatedAt",
+          "stack",
           "mergeBase",
           "commitCount",
           "changedFiles",
@@ -31299,6 +31655,102 @@
             }
           }
         }
+      },
+      "StackPullRequestsRequestDTO": {
+        "type": "object",
+        "properties": {
+          "numbers": {
+            "description": "Pull request numbers, from the bottom of the stack to the top.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "numbers"
+        ]
+      },
+      "StackEntryDTO": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "description": "The pull request number."
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "merged": {
+            "type": "boolean"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "authorUsername": {
+            "type": "string",
+            "nullable": true
+          },
+          "baseRef": {
+            "type": "string",
+            "example": "main"
+          },
+          "headRef": {
+            "type": "string",
+            "example": "feature"
+          },
+          "position": {
+            "type": "number",
+            "description": "1 is the request closest to the base."
+          }
+        },
+        "required": [
+          "number",
+          "title",
+          "state",
+          "merged",
+          "draft",
+          "authorUsername",
+          "baseRef",
+          "headRef",
+          "position"
+        ]
+      },
+      "StackDTO": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "description": "The stack's own number in the repository."
+          },
+          "baseRef": {
+            "type": "string",
+            "example": "main"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "True while any entry is not merged."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackEntryDTO"
+            }
+          }
+        },
+        "required": [
+          "number",
+          "baseRef",
+          "open",
+          "entries"
+        ]
       },
       "CreateIssueRequestDTO": {
         "type": "object",
