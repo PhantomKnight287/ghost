@@ -103,3 +103,43 @@ export function stackPosition(
 ) {
   return stack ? `${stack.position} of ${stack.size}` : null;
 }
+
+type Side = { ref: string; username: string | null; slug: string | null };
+
+const sameRepository = (head: Side, base: Side) =>
+  head.username !== null &&
+  head.username === base.username &&
+  head.slug === base.slug;
+
+/** The open requests that could go on top of `top`, a branch: in no stack, in this repository (a stack cannot cross forks), and not the stack's own base. The API still judges the chain; this only narrows what is offered. */
+export function stackCandidates(
+  pulls: {
+    number: number;
+    title: string;
+    stack: unknown;
+    head: Side;
+    base: Side;
+  }[],
+  {
+    top,
+    stackBase,
+    current,
+  }: {
+    top: string;
+    /** The stack's base branch, or null when the current request is in none. */
+    stackBase: string | null;
+    current: { number: number; head: Side; base: Side };
+  },
+) {
+  if (!sameRepository(current.head, current.base)) return [];
+  return pulls
+    .filter(
+      (pull) =>
+        pull.stack === null &&
+        pull.number !== current.number &&
+        pull.base.ref === top &&
+        pull.head.ref !== stackBase &&
+        sameRepository(pull.head, pull.base),
+    )
+    .map(({ number, title }) => ({ number, title }));
+}

@@ -5,6 +5,7 @@ import { useAction } from "next-safe-action/hooks";
 import { toast } from "sonner";
 
 import { SidebarSectionHeader } from "@/components/issues/sidebar-section-header";
+import { onActionFailure } from "@/components/pull-requests/action-failure";
 import { createStack } from "@/components/pull-requests/stack-actions";
 import { Button } from "@/components/ui/button";
 
@@ -27,8 +28,9 @@ export function StackWith({
       toast.success("Stack created.");
       router.refresh();
     },
-    onError: ({ error }) =>
-      toast.error(error.serverError ?? "Could not create the stack."),
+    onError: onActionFailure("Could not create the stack.", toast.error, () =>
+      router.refresh(),
+    ),
   });
   if (candidates.length === 0) return null;
 

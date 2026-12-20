@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { asc, eq, inArray } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
+import { atLeast } from '@ghost/permissions';
 import { DomainError } from '../../domain/errors.js';
 import type { Executor } from '../../lib/db/executor.js';
 import { errorMessage } from '../../lib/error-message.js';
@@ -35,6 +36,7 @@ import {
   RulesetBypassRequiredError,
   RulesetViolationError,
 } from '../../lib/rulesets/rulesets.errors.js';
+import { allowedMergeMethods } from '../../lib/rulesets/evaluate-rulesets.js';
 import type { RulesetVerdict } from '../../lib/rulesets/rulesets.types.js';
 import {
   billedKindOf,
@@ -227,8 +229,27 @@ export class StackMergeService {
         blockers,
       }));
     return includes.length > 1
-      ? { stackNumber: view.stack.number, includes }
+      ? {
+          stackNumber: view.stack.number,
+          includes,
+          base: view.base,
+          baseRef: view.stack.baseRef,
+        }
       : null;
+  }
+
+  /** The merge methods the rulesets allow on the stack's base branch. An upper entry's own base is the branch below it, which no ruleset need name, so its own requirements cannot say. */
+  private async allowedMethodsFor(
+    base: Awaited<ReturnType<StackMergeService['view']>>['base'],
+    baseRef: string,
+  ) {
+    const checked = await this.verdicts.checked(base.id);
+    if (checked.length === 0) return allowedMergeMethods([], '', '');
+    const defaultBranch = await this.verdicts.defaultBranchOf(
+      base,
+      await this.materializer.open(base),
+    );
+    return allowedMergeMethods(checked, `refs/heads/${baseRef}`, defaultBranch);
   }
 
   /** Builds and judges the group the way `mergeGroup` does and moves nothing: the violations and bypasses of the whole group, once each. It leaves only unreferenced objects in the base cache, as the merge does before its own judgment. */
@@ -282,16 +303,25 @@ export class StackMergeService {
     const group = await this.inspectGroup(p);
     if (!group) return { ...own, stack: null };
     const clear = group.includes.every(({ blockers }) => blockers.length === 0);
-    const judged = clear
-      ? await this.judgeGroup(p).catch((error: unknown) => {
-          // A group the merge itself would refuse, such as one that does not apply, says so when merged.
-          if (error instanceof DomainError)
-            return { violations: [], bypassed: [] };
-          throw error;
-        })
-      : { violations: [], bypassed: [] };
+    const allowed = await this.allowedMethodsFor(group.base, group.baseRef);
+    // Building the group is real work, so only someone who could merge it asks for it.
+    const judged =
+      clear && atLeast(group.base.viewerRole, 'write')
+        ? await this.judgeGroup({
+            ...p,
+            method: p.method ?? allowed[0],
+          }).catch((error: unknown) => {
+            // A group the merge itself would refuse, such as one that does not apply, says so when merged.
+            if (error instanceof DomainError)
+              return { violations: [], bypassed: [] };
+            throw error;
+          })
+        : { violations: [], bypassed: [] };
     return {
       ...own,
+      allowedMethods: own.allowedMethods.filter((method) =>
+        allowed.includes(method),
+      ),
       stack: {
         stackNumber: group.stackNumber,
         includes: group.includes,

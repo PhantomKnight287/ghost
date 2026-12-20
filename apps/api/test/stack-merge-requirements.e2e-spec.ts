@@ -1,9 +1,10 @@
 import { type Database, schema } from '@ghost/db';
 import { count } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DATABASE } from '../src/database/database.module.js';
-import { hasBackends } from './harness.js';
+import { MergeBuilderService } from '../src/services/pull-requests/merge-builder.service.js';
+import { hasBackends, signUp } from './harness.js';
 import { stackFixtures } from './stack-fixtures.js';
 
 describe.skipIf(!hasBackends)(
@@ -183,6 +184,52 @@ describe.skipIf(!hasBackends)(
         .get(fx.pulls(repo, '/3/merge-requirements'))
         .set('cookie', fx.owner.cookie)
         .expect((res) => expect(res.status).toBeGreaterThanOrEqual(400));
+    });
+
+    it('does not hold a linear-history repository against a merge that its own method would satisfy', async () => {
+      const repo = await fx.stacked();
+      await fx
+        .api()
+        .post(`/api/repositories/${fx.owner.username}/${repo}/rulesets`)
+        .set('cookie', fx.owner.cookie)
+        .send({
+          name: 'linear',
+          target: 'branch',
+          enforcement: 'active',
+          include: ['main'],
+          exclude: [],
+          bypassActors: [],
+          rules: [{ type: 'required_linear_history' }],
+        })
+        .expect(201);
+      const { stack, allowedMethods } = await requirements(repo, 3);
+      expect(allowedMethods).not.toContain('merge');
+      expect(stack.groupViolations).toEqual([]);
+      expect(stack.groupBypassed).toEqual([]);
+    });
+
+    it('builds nothing for a reader, who still sees the group and its blockers', async () => {
+      const repo = await fx.stacked();
+      await approvalRule(repo);
+      const reader = await signUp(fx.app, `stackreader${Date.now()}`);
+      const build = vi.spyOn(fx.app.get(MergeBuilderService), 'build');
+      try {
+        const { body } = await fx
+          .api()
+          .get(fx.pulls(repo, '/3/merge-requirements'))
+          .set('cookie', reader.cookie)
+          .expect(200);
+        expect(body.stack.includes).toHaveLength(3);
+        expect(body.stack.groupViolations).toEqual([]);
+        expect(build).not.toHaveBeenCalled();
+        // The writer's answer, for contrast, judges the group.
+        expect(
+          (await requirements(repo, 3)).stack.groupViolations,
+        ).toHaveLength(1);
+        expect(build).toHaveBeenCalled();
+      } finally {
+        build.mockRestore();
+      }
     });
   },
 );

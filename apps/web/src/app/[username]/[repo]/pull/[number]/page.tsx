@@ -13,7 +13,10 @@ import {
 import { pageLinks } from "@/lib/agent-pages";
 import { atLeast } from "@ghost/permissions";
 
-import { reviewerRows } from "@/components/pull-requests/common";
+import {
+  reviewerRows,
+  stackCandidates,
+} from "@/components/pull-requests/common";
 
 import { MergePanel } from "./merge-panel";
 import { ReviewerEditor } from "./reviewer-editor";
@@ -91,14 +94,11 @@ export default async function PullRequestPage({
           },
         })
         .then(({ data }) =>
-          (data?.pullRequests ?? [])
-            .filter(
-              (candidate) =>
-                candidate.stack === null &&
-                candidate.number !== pull.data.number &&
-                candidate.base.ref === top,
-            )
-            .map(({ number, title }) => ({ number, title })),
+          stackCandidates(data?.pullRequests ?? [], {
+            top,
+            stackBase: stack?.data?.baseRef ?? null,
+            current: pull.data,
+          }),
         )
     : [];
 

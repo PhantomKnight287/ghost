@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { SidebarSectionHeader } from "@/components/issues/sidebar-section-header";
 import { addToStack, unstack } from "@/components/pull-requests/stack-actions";
+import { onActionFailure } from "@/components/pull-requests/action-failure";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ThreadStateIcon } from "@/components/thread-state";
@@ -97,20 +98,17 @@ function StackActions({
     toast.success(message);
     router.refresh();
   };
-  const failed =
-    (fallback: string) =>
-    ({ error }: { error: { serverError?: string } }) => {
-      toast.error(error.serverError ?? fallback);
-      // The stack may have changed under this page; show what it is now.
-      router.refresh();
-    };
   const add = useAction(addToStack, {
     onSuccess: done("Added to the stack."),
-    onError: failed("Could not add to the stack."),
+    onError: onActionFailure("Could not add to the stack.", toast.error, () =>
+      router.refresh(),
+    ),
   });
   const remove = useAction(unstack, {
     onSuccess: done("Unstacked."),
-    onError: failed("Could not unstack."),
+    onError: onActionFailure("Could not unstack.", toast.error, () =>
+      router.refresh(),
+    ),
   });
   const busy = add.isPending || remove.isPending;
 
