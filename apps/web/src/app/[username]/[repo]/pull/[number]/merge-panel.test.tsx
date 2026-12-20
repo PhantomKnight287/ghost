@@ -76,13 +76,9 @@ const mergeDisabled = (html: string) => {
 };
 
 describe("MergePanel for a stacked request", () => {
-  test("names the requests a merge lands, in order, linked", () => {
+  test("names the requests a merge lands, in order", () => {
     const html = render({ requirements: requirements({}) });
-    expect(html).toContain(
-      "Merging lands 3 pull requests on main, bottom first",
-    );
-    expect(html).toContain('href="/alice/app/pull/1"');
-    expect(html).toContain('href="/alice/app/pull/2"');
+    expect(html).toContain("Merging lands #1, #2 and #3 on main, bottom first");
   });
 
   test("says nothing about a stack for a request in none", () => {

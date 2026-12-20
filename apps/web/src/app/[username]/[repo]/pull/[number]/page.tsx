@@ -180,7 +180,6 @@ export default async function PullRequestPage({
           <StackPanel
             username={username}
             repo={repo}
-            current={Number(number)}
             stack={stack.data}
             canWrite={atLeast(role, "write")}
             candidates={candidates}

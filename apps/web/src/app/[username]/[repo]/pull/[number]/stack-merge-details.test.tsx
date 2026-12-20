@@ -29,7 +29,7 @@ const stack = (extra: Partial<Stack> = {}): Stack => ({
 describe("stackMergeSummary", () => {
   test("says how many land together, where, and in what order", () => {
     expect(stackMergeSummary(stack())).toEqual({
-      title: "Merging lands 3 pull requests on main, bottom first",
+      title: "Merging lands #1, #2 and #3 on main, bottom first",
       blocked: false,
     });
   });
@@ -97,8 +97,20 @@ describe("StackMergeDetails", () => {
       <StackMergeDetails username="alice" repo="app" stack={value} />,
     );
 
-  test("lists the group bottom first and marks this request", () => {
-    const html = render(stack());
+  test("adds nothing to the headline when nothing blocks, since the strip above already shows the stack", () => {
+    expect(render(stack())).toBe("");
+  });
+
+  test("lists the group bottom first and marks this request once something blocks", () => {
+    const html = render(
+      stack({
+        includes: [
+          included(1, { blockers: ["draft"] }),
+          included(2),
+          included(3, { target: true }),
+        ],
+      }),
+    );
     expect(html.indexOf("#1")).toBeLessThan(html.indexOf("#2"));
     expect(html.indexOf("#2")).toBeLessThan(html.indexOf("#3"));
     expect(html).toContain('href="/alice/app/pull/1"');

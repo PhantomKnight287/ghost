@@ -40,7 +40,7 @@ export function stackMergeSummary(stack: Stack) {
     };
   if (stack.includes.length > 1)
     return {
-      title: `Merging lands ${stack.includes.length} pull requests on ${stack.baseRef}, bottom first`,
+      title: `Merging lands ${list(stack.includes.map(({ number }) => number))} on ${stack.baseRef}, bottom first`,
       blocked: false,
     };
   return {
@@ -52,7 +52,7 @@ export function stackMergeSummary(stack: Stack) {
   };
 }
 
-/** What a merge takes in, in the order it lands, with whatever stops each request; or, for the bottom request, what stays open above it. */
+/** What the headline cannot say: for the bottom request, what stays open above it; and once something blocks, the requests in the order they land with what stops each. A clear group needs no list, since the stack strip above the tabs already shows it. */
 export function StackMergeDetails({
   username,
   repo,
@@ -69,6 +69,9 @@ export function StackMergeDetails({
         {stack.above[0]!.number} moves onto {stack.baseRef} once this merges.
       </p>
     ) : null;
+
+  if (stack.includes.every((entry) => blocking(entry).length === 0))
+    return null;
 
   return (
     <ol className="mt-1 flex flex-col gap-1">

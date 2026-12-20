@@ -1,7 +1,5 @@
 "use client";
 
-import { cn } from "cn";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
 import { toast } from "sonner";
@@ -11,73 +9,35 @@ import { addToStack, unstack } from "@/components/pull-requests/stack-actions";
 import { onActionFailure } from "@/components/pull-requests/action-failure";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { ThreadStateIcon } from "@/components/thread-state";
 import type { components } from "@/lib/api/v1";
 
 type Stack = components["schemas"]["StackDTO"];
-type Entry = Stack["entries"][number];
 
-const label = (entry: Entry) =>
-  entry.merged
-    ? "Merged"
-    : entry.state === "closed"
-      ? "Closed"
-      : entry.draft
-        ? "Draft"
-        : null;
-
-/** The stack this request is in, bottom first, with what a writer can do to it. */
+/** What a writer can do to the stack this request is in. The stack itself is the strip's to show, so this holds only the controls, and nothing for someone who cannot change it. */
 export function StackPanel({
   username,
   repo,
-  current,
   stack,
   canWrite,
   candidates,
 }: {
   username: string;
   repo: string;
-  current: number;
   stack: Stack;
   canWrite: boolean;
   /** Open requests in no stack that could go on top, which the API still judges. */
   candidates: { number: number; title: string }[];
 }) {
+  if (!canWrite) return null;
   return (
-    <section className="flex flex-col gap-2" aria-label="Stack">
+    <section className="flex flex-col gap-1" aria-label="Stack">
       <SidebarSectionHeader title={`Stack #${stack.number}`} />
-      <ol className="flex flex-col text-sm">
-        {stack.entries.map((entry) => (
-          <li key={entry.number}>
-            <Link
-              href={`/${username}/${repo}/pull/${entry.number}`}
-              aria-current={entry.number === current ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-2 rounded-md px-2 py-1 hover:bg-muted",
-                entry.number === current && "bg-muted font-medium",
-                entry.merged && "text-muted-foreground",
-              )}
-            >
-              <ThreadStateIcon
-                isPullRequest
-                state={entry.merged ? "merged" : entry.state}
-              />
-              <span className="min-w-0 truncate">{entry.title}</span>
-              <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                {label(entry) ?? `#${entry.number}`}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ol>
-      {canWrite && (
-        <StackActions
-          username={username}
-          repo={repo}
-          stack={stack}
-          candidates={candidates}
-        />
-      )}
+      <StackActions
+        username={username}
+        repo={repo}
+        stack={stack}
+        candidates={candidates}
+      />
     </section>
   );
 }

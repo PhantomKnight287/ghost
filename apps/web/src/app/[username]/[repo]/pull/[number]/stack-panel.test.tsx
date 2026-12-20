@@ -42,7 +42,6 @@ const render = (props: Partial<React.ComponentProps<typeof StackPanel>> = {}) =>
     <StackPanel
       username="alice"
       repo="app"
-      current={2}
       stack={stack()}
       canWrite={false}
       candidates={[]}
@@ -51,40 +50,17 @@ const render = (props: Partial<React.ComponentProps<typeof StackPanel>> = {}) =>
   );
 
 describe("StackPanel", () => {
-  test("lists the entries in position order, each linked to its request", () => {
-    const html = render();
-    expect(html.indexOf("Land 1")).toBeLessThan(html.indexOf("Land 2"));
-    expect(html.indexOf("Land 2")).toBeLessThan(html.indexOf("Land 3"));
-    expect(html).toContain('href="/alice/app/pull/3"');
-  });
-
-  test("marks the current entry", () => {
-    const html = render();
-    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(html).toMatch(
-      /aria-current="page"[^>]*href="\/alice\/app\/pull\/2"/,
-    );
-  });
-
-  test("labels a draft and a closed entry, and shows a merged one as merged", () => {
+  test("repeats nothing the stack strip shows: no entry list", () => {
     const html = render({
-      stack: stack([
-        entry(1, { merged: true }),
-        entry(2, { draft: true }),
-        entry(3, { state: "closed" }),
-      ]),
-    });
-    expect(html).toContain("Draft");
-    expect(html).toContain("Closed");
-    expect(html).toContain("Merged");
-  });
-
-  test("offers no changes to a viewer who cannot write", () => {
-    const html = render({
+      canWrite: true,
       candidates: [{ number: 5, title: "Five" }],
     });
-    expect(html).not.toContain("Unstack");
-    expect(html).not.toContain("Add a request");
+    expect(html).not.toContain("Land 1");
+    expect(html).not.toContain('href="/alice/app/pull/3"');
+  });
+
+  test("is nothing for a viewer who cannot write", () => {
+    expect(render({ candidates: [{ number: 5, title: "Five" }] })).toBe("");
   });
 
   test("offers to unstack, and to add the candidates, to a writer", () => {
