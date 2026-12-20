@@ -32340,11 +32340,24 @@
             "items": {
               "$ref": "#/components/schemas/RuleViolationDTO"
             }
+          },
+          "stackNumber": {
+            "type": "number",
+            "description": "The stack a stack event is about, by its number."
+          },
+          "from": {
+            "type": "string",
+            "description": "The base a base_ref_changed event moved from."
+          },
+          "to": {
+            "type": "string",
+            "description": "The base a base_ref_changed event moved to."
+          },
+          "ref": {
+            "type": "string",
+            "description": "The branch a base_ref_deleted event names, or a merged event landed on."
           }
-        },
-        "required": [
-          "violations"
-        ]
+        }
       },
       "IssueTimelineEventDTO": {
         "type": "object",
