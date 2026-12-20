@@ -148,7 +148,8 @@ export class IssueReferencesService {
           id: schema.issueReference.id,
           sourceType: schema.issueReference.sourceType,
           sourceIssueId: schema.issueReference.sourceIssueId,
-          closing: schema.issueReference.closing,
+          // The source promises to close the target if any of its issue or commit mentions says so; a comment never does, as at merge.
+          closing: sql<boolean>`bool_or(${schema.issueReference.closing} and ${schema.issueReference.sourceType} <> 'comment') over (partition by coalesce(${schema.issueReference.sourceIssueId}, ${schema.issueReference.sourceId}))`,
           actorId: schema.issueReference.actorId,
           commitSha: sql<
             string | null

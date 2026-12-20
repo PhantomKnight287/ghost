@@ -23,6 +23,7 @@ import type { IssueNode } from '../../types/issue.type.js';
 import type { PullRequestNode } from '../../types/pull-request.type.js';
 import * as Timeline from '../../types/timeline.type.js';
 import { PullRequestNodesService } from '../pull-request/pull-request-nodes.service.js';
+import { PullRequestStackNodesService } from '../pull-request-stack/pull-request-stack.resolver.js';
 import { RepositoryNodesService } from '../repository/repository-nodes.service.js';
 
 type TimelineItem = Awaited<
@@ -41,6 +42,7 @@ export class TimelineNodesService {
     private readonly issues: IssuesService,
     private readonly repositories: RepositoryNodesService,
     private readonly pulls: PullRequestNodesService,
+    private readonly stacks: PullRequestStackNodesService,
     private readonly config: ConfigService,
   ) {}
 
@@ -140,16 +142,42 @@ export class TimelineNodesService {
           source.repositoryGhostId !== parent.repositoryGhostId,
         source,
         target: parent,
-        // Only an open pull request's closing keyword is still pending; a merged one has already closed it.
-        willCloseTarget:
-          item.closing &&
-          item.source?.isPullRequest &&
-          item.source.state === 'open',
+        willCloseTarget: await this.willClose(
+          item.closing,
+          parent,
+          source,
+          viewer,
+        ),
         url: `${parent.url}${anchor}`,
         resourcePath: `${parent.resourcePath}${anchor}`,
       });
     }
     return this.eventNode(item, parent, viewer, loaders, origins, labels);
+  }
+
+  /** Whether merging `source` would close `parent`: an open pull request with a closing mention of an issue, landing on the default branch, which a stack's own destination decides for its members. */
+  private async willClose(
+    closing: boolean,
+    parent: Parent,
+    source: object,
+    viewer: GithubViewer | null,
+  ) {
+    const pull = source as PullRequestNode;
+    if (
+      !closing ||
+      parent.kind === 'PullRequest' ||
+      pull.kind !== 'PullRequest'
+    )
+      return false;
+    if (pull.state !== 'OPEN') return false;
+    const [{ stack }, repository] = await Promise.all([
+      this.stacks.ofPullRequest(pull),
+      this.repositories.load(pull.baseRepositoryGhostId, viewer),
+    ]);
+    return (
+      !!repository.defaultBranch &&
+      (stack?.baseRefName ?? pull.baseRefName) === repository.defaultBranch
+    );
   }
 
   private async eventNode(

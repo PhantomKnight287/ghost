@@ -115,8 +115,9 @@ export function sliceConnection<T>(
     })),
     totalCount: items.length,
     pageInfo: {
-      hasNextPage: end < items.length,
-      hasPreviousPage: last != null ? end - nodes.length > 0 : start > 0,
+      // A forward page ends at the `before` bound; a backward one still has what lies past it.
+      hasNextPage: end < (last != null ? items.length : limit),
+      hasPreviousPage: last != null ? end - nodes.length > start : start > 0,
       startCursor:
         nodes.length > 0 ? offsetCursor(end - nodes.length + 1) : null,
       endCursor: nodes.length > 0 ? offsetCursor(end) : null,

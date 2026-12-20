@@ -91,6 +91,27 @@ describe('sliceConnection backward paging', () => {
   });
 });
 
+describe('sliceConnection page flags with both bounds', () => {
+  const items = ['a', 'b', 'c'];
+
+  it('ends a forward page at `before`', () => {
+    const { edges } = sliceConnection(items, { first: 3 });
+    const page = sliceConnection(items, {
+      first: 2,
+      before: edges![2]!.cursor,
+    });
+    expect(page.nodes).toEqual(['a', 'b']);
+    expect(page.pageInfo.hasNextPage).toBe(false);
+  });
+
+  it('has nothing before the `after` cursor on a backward page', () => {
+    const { edges } = sliceConnection(items, { first: 3 });
+    const page = sliceConnection(items, { last: 2, after: edges![0]!.cursor });
+    expect(page.nodes).toEqual(['b', 'c']);
+    expect(page.pageInfo.hasPreviousPage).toBe(false);
+  });
+});
+
 describe('keysetPageInfo', () => {
   it('has a previous page only after a cursor, and ends where the page says', () => {
     expect(keysetPageInfo({ hasMore: true, nextCursor: 'n' }, null)).toEqual({
