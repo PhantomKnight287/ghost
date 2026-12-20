@@ -64,10 +64,14 @@ export class InstallationAccessService {
     return withMetadata(row?.permissions ?? {});
   }
 
-  /** Whether the issue `number`, or the issue comment with REST id `commentId`, belongs to a pull request of the repository. */
+  /** Whether the issue `number`, the issue comment with REST id `commentId`, or the issue event with REST id `eventId`, belongs to a pull request of the repository. */
   async onPullRequest(
     repositoryId: string,
-    { number, commentId }: { number?: number; commentId?: number },
+    {
+      number,
+      commentId,
+      eventId,
+    }: { number?: number; commentId?: number; eventId?: number },
   ) {
     const [row] = await this.db
       .select({ isPullRequest: schema.issue.isPullRequest })
@@ -76,12 +80,18 @@ export class InstallationAccessService {
         schema.issueComment,
         eq(schema.issueComment.issueId, schema.issue.id),
       )
+      .leftJoin(
+        schema.issueEvent,
+        eq(schema.issueEvent.issueId, schema.issue.id),
+      )
       .where(
         and(
           eq(schema.issue.repositoryId, repositoryId),
           number !== undefined
             ? eq(schema.issue.number, number)
-            : eq(schema.issueComment.numericId, commentId!),
+            : commentId !== undefined
+              ? eq(schema.issueComment.numericId, commentId)
+              : eq(schema.issueEvent.numericId, eventId!),
         ),
       )
       .limit(1);

@@ -128,6 +128,7 @@ export async function retargetDeletedStackBase(
         issueId: entry.issueId,
         actorId,
         type: 'base_ref_deleted',
+        details: { ref: deletedRef },
         // the retarget was written at the same now(); the deletion that caused it reads first
         createdAt: sql`now() - interval '1 millisecond'`,
       },

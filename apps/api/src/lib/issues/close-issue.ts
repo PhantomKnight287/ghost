@@ -16,12 +16,15 @@ export async function closeIssue(
     type = 'closed',
     sourceIssueId,
     commitSha,
+    details,
   }: {
     issueId: string;
     actorId: string | null;
     type?: 'closed' | 'merged';
     sourceIssueId?: string;
     commitSha?: string;
+    /** What the event records beyond its type, such as the branch a merge landed on. */
+    details?: { ref?: string };
   },
 ) {
   const [closed] = await db
@@ -37,6 +40,7 @@ export async function closeIssue(
     type,
     sourceIssueId,
     commitSha,
+    details,
   });
   await publishEvent(db, {
     type: type === 'merged' ? 'pull_request.merged' : 'issue.closed',

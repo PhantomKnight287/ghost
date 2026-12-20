@@ -33,6 +33,11 @@ export type EventPayloads = {
   'pull_request.ready_for_review': { issueId: string };
   'pull_request.converted_to_draft': { issueId: string };
   'pull_request.merged': { issueId: string };
+  // the stack as it was when the request joined, as GitHub's delivery describes it
+  'pull_request.stacked': {
+    issueId: string;
+    stack: { number: number; baseRef: string; size: number; position: number };
+  };
   /** A push moved an open request's head. Carries its commits, like `push`, since they are not rows to read back. */
   'pull_request.synchronized': {
     issueId: string;

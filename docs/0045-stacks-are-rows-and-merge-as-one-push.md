@@ -33,4 +33,4 @@ Retargeting from `closePullRequest` keeps a stack coherent however its bottom re
 - Closing a request leaves it in its stack, and a merge across a closed request is refused. Unstack keeps entries that are merged or part of a pending merge request, with their positions, gaps included.
 - Deleting a stack's base branch moves the stack to the default branch ([0044](0044-deleting-a-branch-closes-its-pull-requests.md)).
 - A merged upper request keeps `base_ref` = the branch of the request below; its range is read from `closed_base_sha`, the head of that request.
-- Stacks do not cross forks, as on GitHub. GraphQL stack types and timeline items, webhooks and the web app come in later parts.
+- Stacks do not cross forks, as on GitHub. GraphQL stack types, the timeline and the webhooks are in [0046](0046-the-github-timeline-translates-ghosts-own.md); the web app comes in part 4.

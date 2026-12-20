@@ -353,6 +353,176 @@ describe.skipIf(!hasBackends)('webhook events', () => {
     ]);
   });
 
+  describe('stacks', () => {
+    const push = (...refs: string[]) =>
+      promisify(execFile)(
+        'git',
+        [
+          'push',
+          '-q',
+          `${origin.replace('://', `://${ownerName}:${owner.key}@`)}/${ownerName}/${repo}.git`,
+          ...refs,
+        ],
+        { cwd: work, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
+      );
+    const v3 = (path: string) =>
+      api()
+        .post(`/api/v3/repos/${ownerName}/${repo}${path}`)
+        .set('authorization', `token ${owner.key}`);
+    const stacked = async () =>
+      (
+        await db
+          .select({ payload: schema.outboxEvent.payload })
+          .from(schema.outboxEvent)
+          .where(
+            and(
+              eq(schema.outboxEvent.repositoryId, repositoryId),
+              eq(schema.outboxEvent.type, 'pull_request.stacked'),
+            ),
+          )
+          .orderBy(schema.outboxEvent.createdAt)
+      ).map(({ payload }) => (payload as { stack: unknown }).stack);
+    /** Delivery bodies for `hook`, waited for, since the outbox fans out in the background. */
+    const bodies = async (hook: string, count: number) => {
+      let found: Record<string, unknown>[] = [];
+      for (let attempt = 0; attempt < 50; attempt++) {
+        found = (
+          await db
+            .select({ payload: schema.deliveryJob.payload })
+            .from(schema.deliveryJob)
+            .where(eq(schema.deliveryJob.endpointId, hook))
+            .orderBy(schema.deliveryJob.createdAt)
+        )
+          .map(({ payload }) => payload as { event: string; body: string })
+          .filter(({ event }) => event !== 'ping')
+          .map(({ body }) => JSON.parse(body));
+        if (found.length >= count) break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      return found;
+    };
+    let numbers: number[];
+
+    beforeAll(async () => {
+      for (const [branch, from] of [
+        ['s1', 'main'],
+        ['s2', 's1'],
+        ['s3', 's2'],
+      ]) {
+        git('checkout', '-q', '-B', branch, from!);
+        writeFileSync(path.join(work, `${branch}.txt`), `${branch}\n`);
+        git('add', `${branch}.txt`);
+        git('commit', '-q', '-m', branch!);
+      }
+      git('checkout', '-q', 'main');
+      await push('s1', 's2', 's3');
+      numbers = [];
+      for (const [head, base] of [
+        ['s1', 'main'],
+        ['s2', 's1'],
+        ['s3', 's2'],
+      ])
+        numbers.push(
+          (await v3('/pulls').send({ title: head, head, base }).expect(201))
+            .body.number,
+        );
+    });
+
+    it('publishes pull_request.stacked once for each request on create and on add, and nothing on unstack', async () => {
+      const { body: hook } = await api()
+        .post(at('/webhooks'))
+        .set('cookie', owner.cookie)
+        .send({
+          url: 'https://93.184.216.34/stacks',
+          events: ['pull_request.stacked', 'pull_request.edited'],
+        })
+        .expect(201);
+      const stack = (
+        await v3('/stacks')
+          .send({ pull_requests: numbers.slice(0, 2) })
+          .expect(201)
+      ).body.number as number;
+      const base = { number: stack, baseRef: 'main' };
+      expect(await stacked()).toEqual([
+        { ...base, size: 2, position: 1 },
+        { ...base, size: 2, position: 2 },
+      ]);
+      await v3(`/stacks/${stack}/add`)
+        .send({ pull_requests: [numbers[2]] })
+        .expect(200);
+      expect((await stacked()).at(-1)).toEqual({
+        ...base,
+        size: 3,
+        position: 3,
+      });
+      // The deliveries carry the stack as it was when each request joined, even once it is gone.
+      await v3(`/stacks/${stack}/unstack`).expect(204);
+      expect(await stacked()).toHaveLength(3);
+
+      // One transaction publishes a stack's deliveries at the same instant, so they are read in stack order.
+      const delivered = (await bodies(hook.id, 3)).sort(
+        (a, b) =>
+          (a.stack as { size: number; position: number }).size -
+            (b.stack as { size: number; position: number }).size ||
+          (a.stack as { position: number }).position -
+            (b.stack as { position: number }).position,
+      );
+      expect(delivered.map((body) => body.event)).toEqual([
+        'pull_request.stacked',
+        'pull_request.stacked',
+        'pull_request.stacked',
+      ]);
+      expect(delivered[0]).toMatchObject({
+        stack: { ...base, size: 2, position: 1 },
+        pullRequest: { number: numbers[0] },
+      });
+      expect(delivered[2]).toMatchObject({
+        stack: { ...base, size: 3, position: 3 },
+      });
+    });
+
+    it('puts stack on the pull request in other pull request events', async () => {
+      const { body: hook } = await api()
+        .post(at('/webhooks'))
+        .set('cookie', owner.cookie)
+        .send({
+          url: 'https://93.184.216.34/edits',
+          events: ['pull_request.edited'],
+        })
+        .expect(201);
+      const stack = (
+        await v3('/stacks')
+          .send({ pull_requests: numbers.slice(0, 2) })
+          .expect(201)
+      ).body.number as number;
+      await api()
+        .patch(`/api/v3/repos/${ownerName}/${repo}/pulls/${numbers[0]}`)
+        .set('authorization', `token ${owner.key}`)
+        .send({ title: 'Edited while stacked' })
+        .expect(200);
+      await api()
+        .patch(`/api/v3/repos/${ownerName}/${repo}/pulls/${numbers[2]}`)
+        .set('authorization', `token ${owner.key}`)
+        .send({ title: 'Edited alone' })
+        .expect(200);
+
+      const delivered = await bodies(hook.id, 2);
+      const byNumber = (number: number) =>
+        delivered.find(
+          (body) => (body.pullRequest as { number: number }).number === number,
+        );
+      expect(byNumber(numbers[0]!)).toMatchObject({
+        pullRequest: {
+          stack: { number: stack, baseRef: 'main', size: 2, position: 1 },
+        },
+      });
+      expect(byNumber(numbers[2]!)).toMatchObject({
+        pullRequest: { stack: null },
+      });
+      expect(byNumber(numbers[0]!)).not.toHaveProperty('stack');
+    });
+  });
+
   it("links a bot sender to its app's page", async () => {
     const { body: hook } = await api()
       .post(at('/webhooks'))

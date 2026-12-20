@@ -5,6 +5,7 @@ import { and, asc, count, eq, exists, inArray, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
 import { pgErrorCode } from '../../lib/db/pg-error-code.js';
+import { publishEvent } from '../../lib/events/events.js';
 import { assertNotImporting } from '../../lib/imports/importing.js';
 import { settleMergeRequest } from '../../lib/pull-requests/settle-merge-request.js';
 import { assertChain, type ChainLink } from '../../lib/pull-requests/stacks.js';
@@ -100,8 +101,17 @@ export class StacksService {
           baseRef: links[0]!.baseRef,
           createdById: actorId,
         })
-        .returning({ id: schema.pullRequestStack.id });
-      await this.enter(tx, { id: stack!.id, number }, links, 1, actorId);
+        .returning({
+          id: schema.pullRequestStack.id,
+          numericId: schema.pullRequestStack.numericId,
+        });
+      await this.enter(
+        tx,
+        { ...stack!, number, baseRef: links[0]!.baseRef, repositoryId },
+        links,
+        1,
+        actorId,
+      );
       return (await this.rows([stack!.id], true, tx))[0]!;
     });
   }
@@ -146,7 +156,13 @@ export class StacksService {
       const top = entries.at(-1)!;
       const links = await this.links(tx, repositoryId, numbers);
       assertChain(links, { baseRef, topHeadRef: top.headRef });
-      await this.enter(tx, stack, links, top.position + 1, actorId);
+      await this.enter(
+        tx,
+        { ...stack, baseRef, repositoryId },
+        links,
+        top.position + 1,
+        actorId,
+      );
       return (await this.rows([stack.id], true, tx))[0]!;
     });
   }
@@ -237,7 +253,12 @@ export class StacksService {
           issueId: entry.issueId,
           actorId,
           type: 'removed_from_stack' as const,
-          details: { stackId: stack.id, stackNumber: stack.number },
+          // GitHub's timeline names the stack by its numeric id, which a dissolved stack no longer has to look up
+          details: {
+            stackId: stack.id,
+            stackNumericId: stack.numericId,
+            stackNumber: stack.number,
+          },
         })),
       );
       if (removed.length < entries.length)
@@ -261,6 +282,17 @@ export class StacksService {
     const [row] = await this.rows([stack.id]);
     if (!row) throw new StackNotFoundError();
     return row;
+  }
+
+  /** A stack by its id, with the repository it is in, for a caller that checks the reader may read that repository. */
+  async getById(stackId: string) {
+    const [stack] = await this.db
+      .select({ repositoryId: schema.pullRequestStack.repositoryId })
+      .from(schema.pullRequestStack)
+      .where(eq(schema.pullRequestStack.id, stackId));
+    const [row] = stack ? await this.rows([stackId], false) : [];
+    if (!stack || !row) throw new StackNotFoundError();
+    return { ...row, repositoryId: stack.repositoryId };
   }
 
   /** A page of the repository's stacks by number, or only the one holding `pullRequestNumber`, with how many there are in all. */
@@ -332,6 +364,7 @@ export class StacksService {
         ? await this.db
             .select({
               pullRequestId: schema.pullRequestStackEntry.pullRequestId,
+              ghostId: schema.pullRequestStack.id,
               id: schema.pullRequestStack.numericId,
               number: schema.pullRequestStack.number,
               size: sql<number>`(select count(*) from ${schema.pullRequestStackEntry} sibling where sibling.stack_id = ${schema.pullRequestStack.id})`.mapWith(
@@ -380,6 +413,7 @@ export class StacksService {
     const [stack] = await this.db
       .select({
         id: schema.pullRequestStack.id,
+        numericId: schema.pullRequestStack.numericId,
         number: schema.pullRequestStack.number,
         baseRef: schema.pullRequestStack.baseRef,
       })
@@ -447,7 +481,13 @@ export class StacksService {
   /** Inserts `links` from `position` up and records each joining on its request's timeline. */
   private async enter(
     tx: Executor,
-    stack: { id: string; number: number },
+    stack: {
+      id: string;
+      numericId: number;
+      number: number;
+      baseRef: string;
+      repositoryId: string;
+    },
     links: { id: string; issueId: string }[],
     position: number,
     actorId: string,
@@ -464,9 +504,34 @@ export class StacksService {
         issueId: link.issueId,
         actorId,
         type: 'added_to_stack' as const,
-        details: { stackId: stack.id, stackNumber: stack.number },
+        // GitHub's timeline names the stack by its numeric id, which a dissolved stack no longer has to look up
+        details: {
+          stackId: stack.id,
+          stackNumericId: stack.numericId,
+          stackNumber: stack.number,
+        },
       })),
     );
+    // Counted once the entries are in, so each joining request's delivery gives the size this call left the stack at.
+    const [{ size }] = await tx
+      .select({ size: count() })
+      .from(schema.pullRequestStackEntry)
+      .where(eq(schema.pullRequestStackEntry.stackId, stack.id));
+    for (const [index, link] of links.entries())
+      await publishEvent(tx, {
+        type: 'pull_request.stacked',
+        repositoryId: stack.repositoryId,
+        actorId,
+        payload: {
+          issueId: link.issueId,
+          stack: {
+            number: stack.number,
+            baseRef: stack.baseRef,
+            size,
+            position: position + index,
+          },
+        },
+      });
   }
 
   /** Stacks by id, in the order given, each with its entries bottom first; without `bases` no base tip is read and `baseSha` is null. A write reads them through its own transaction, so what it answers is what it committed. */

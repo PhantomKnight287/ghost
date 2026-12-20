@@ -150,6 +150,16 @@ type WebhookThread = {
   state: (typeof schema.issue.$inferSelect)['state'];
   author: UserRef | null;
   htmlUrl: string;
+  /** A pull request's stack and its place there, null outside a stack; absent on an issue. */
+  stack?: WebhookStack | null;
+};
+
+/** A stack as Ghost's webhooks describe it. */
+export type WebhookStack = {
+  number: number;
+  baseRef: string;
+  size: number;
+  position: number;
 };
 
 /** The JSON a receiver gets for an event. Which optional fields are set depends on the event. */
@@ -162,6 +172,8 @@ export type WebhookBody = {
   installation?: { id: number };
   issue?: WebhookThread;
   pullRequest?: WebhookThread;
+  /** On `pull_request.stacked`: the stack as it was when the request joined. */
+  stack?: WebhookStack;
   /** A line comment also carries its place in the diff, its thread and `numericId`, the id GitHub's REST layer takes. */
   comment?: {
     id: string;

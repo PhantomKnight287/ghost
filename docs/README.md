@@ -56,6 +56,7 @@ rejected, and the consequences — including the bad ones.
 - [0043 — A closed pull request keeps its range, and a push that brings a head into its base merges it](0043-closed-pull-requests-keep-their-range.md)
 - [0044 — Deleting a branch closes the open pull requests that compare it](0044-deleting-a-branch-closes-its-pull-requests.md)
 - [0045 — Stacks are rows, and a stack merges as one push](0045-stacks-are-rows-and-merge-as-one-push.md)
+- [0046 — GitHub's timeline translates Ghost's own](0046-the-github-timeline-translates-ghosts-own.md)
 
 ## Open
 

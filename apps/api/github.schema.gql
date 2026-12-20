@@ -42,6 +42,27 @@ type AddLabelsToLabelablePayload {
   labelable: Labelable
 }
 
+type AddedToMergeQueueEvent implements Node {
+  id: ID!
+}
+
+type AddedToProjectEvent implements Node {
+  id: ID!
+}
+
+type AddedToProjectV2Event implements Node {
+  id: ID!
+}
+
+type AddedToStackEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
+  pullRequest: PullRequest
+  stackId: BigInt
+  stackNumber: Int
+}
+
 type App implements Node {
   clientId: String
   createdAt: DateTime!
@@ -56,8 +77,30 @@ type App implements Node {
   url: URI!
 }
 
+type ArchivedEvent implements Node {
+  id: ID!
+}
+
 interface Assignable {
   assignees: UserConnection!
+}
+
+type AssignedEvent implements Node {
+  actor: Actor
+  assignee: Assignee
+  createdAt: DateTime!
+  id: ID!
+  user: User
+}
+
+union Assignee = User
+
+type AutoMergeDisabledEvent implements Node {
+  id: ID!
+}
+
+type AutoMergeEnabledEvent implements Node {
+  id: ID!
 }
 
 type AutoMergeRequest {
@@ -67,6 +110,49 @@ type AutoMergeRequest {
   enabledAt: DateTime
   enabledBy: Actor
   mergeMethod: PullRequestMergeMethod!
+}
+
+type AutoRebaseEnabledEvent implements Node {
+  id: ID!
+}
+
+type AutoSquashEnabledEvent implements Node {
+  id: ID!
+}
+
+type AutomaticBaseChangeFailedEvent implements Node {
+  id: ID!
+}
+
+type AutomaticBaseChangeSucceededEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
+  newBase: String!
+  oldBase: String!
+  pullRequest: PullRequest!
+}
+
+type BaseRefChangedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  currentRefName: String!
+  databaseId: Int
+  id: ID!
+  previousRefName: String!
+  pullRequest: PullRequest!
+}
+
+type BaseRefDeletedEvent implements Node {
+  actor: Actor
+  baseRefName: String
+  createdAt: DateTime!
+  id: ID!
+  pullRequest: PullRequest
+}
+
+type BaseRefForcePushedEvent implements Node {
+  id: ID!
 }
 
 """
@@ -86,6 +172,22 @@ type BlameRange {
   commit: Commit!
   endingLine: Int!
   startingLine: Int!
+}
+
+type BlockedByAddedEvent implements Node {
+  id: ID!
+}
+
+type BlockedByRemovedEvent implements Node {
+  id: ID!
+}
+
+type BlockingAddedEvent implements Node {
+  id: ID!
+}
+
+type BlockingRemovedEvent implements Node {
+  id: ID!
 }
 
 type Bot implements Actor & Node & UniformResourceLocatable {
@@ -165,6 +267,17 @@ type ClosePullRequestPayload {
   pullRequest: PullRequest
 }
 
+type ClosedEvent implements Node & UniformResourceLocatable {
+  actor: Actor
+  closer: Closer
+  createdAt: DateTime!
+  id: ID!
+  resourcePath: URI!
+  url: URI!
+}
+
+union Closer = Commit | PullRequest
+
 enum CommentAuthorAssociation {
   COLLABORATOR
   CONTRIBUTOR
@@ -174,6 +287,10 @@ enum CommentAuthorAssociation {
   MEMBER
   NONE
   OWNER
+}
+
+type CommentDeletedEvent implements Node {
+  id: ID!
 }
 
 type Commit implements GitObject & Node & UniformResourceLocatable {
@@ -198,6 +315,10 @@ type Commit implements GitObject & Node & UniformResourceLocatable {
   url: URI!
 }
 
+type ConnectedEvent implements Node {
+  id: ID!
+}
+
 input ConvertPullRequestToDraftInput {
   clientMutationId: String
   pullRequestId: ID!
@@ -206,6 +327,27 @@ input ConvertPullRequestToDraftInput {
 type ConvertPullRequestToDraftPayload {
   clientMutationId: String
   pullRequest: PullRequest
+}
+
+type ConvertToDraftEvent implements Node & UniformResourceLocatable {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
+  pullRequest: PullRequest!
+  resourcePath: URI!
+  url: URI!
+}
+
+type ConvertedFromDraftEvent implements Node {
+  id: ID!
+}
+
+type ConvertedNoteToIssueEvent implements Node {
+  id: ID!
+}
+
+type ConvertedToDiscussionEvent implements Node {
+  id: ID!
 }
 
 input CreateIssueInput {
@@ -260,6 +402,19 @@ type CreateRepositoryPayload {
   repository: Repository
 }
 
+type CrossReferencedEvent implements Node & UniformResourceLocatable {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
+  isCrossRepository: Boolean!
+  referencedAt: DateTime!
+  resourcePath: URI!
+  source: ReferencedSubject!
+  target: ReferencedSubject!
+  url: URI!
+  willCloseTarget: Boolean!
+}
+
 """
 A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
 """
@@ -275,9 +430,25 @@ type DeleteIssuePayload {
   repository: Repository
 }
 
+type DemilestonedEvent implements Node {
+  id: ID!
+}
+
+type DeployedEvent implements Node {
+  id: ID!
+}
+
+type DeploymentEnvironmentChangedEvent implements Node {
+  id: ID!
+}
+
 enum DiffSide {
   LEFT
   RIGHT
+}
+
+type DisconnectedEvent implements Node {
+  id: ID!
 }
 
 enum FileViewedState {
@@ -358,6 +529,27 @@ type GpgSignature implements GitSignature {
 """A string containing HTML code."""
 scalar HTML
 
+type HeadRefDeletedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  headRefName: String!
+  id: ID!
+  pullRequest: PullRequest!
+}
+
+type HeadRefForcePushedEvent implements Node {
+  actor: Actor
+  afterCommit: Commit
+  beforeCommit: Commit
+  createdAt: DateTime!
+  id: ID!
+  pullRequest: PullRequest!
+}
+
+type HeadRefRestoredEvent implements Node {
+  id: ID!
+}
+
 type Issue implements Assignable & Labelable & Node & UniformResourceLocatable {
   assignees(first: Int): UserConnection!
   author: Actor
@@ -386,6 +578,7 @@ type Issue implements Assignable & Labelable & Node & UniformResourceLocatable {
   stateReason: IssueStateReason
   subIssues(first: Int): IssueConnection!
   subIssuesSummary: SubIssuesSummary!
+  timelineItems(after: String, before: String, first: Int, itemTypes: [IssueTimelineItemsItemType!], last: Int, since: DateTime, skip: Int): IssueTimelineItemsConnection!
   title: String!
   updatedAt: DateTime!
   url: URI!
@@ -425,10 +618,30 @@ type IssueCommentEdge {
   node: IssueComment
 }
 
+type IssueCommentPinnedEvent implements Node {
+  id: ID!
+}
+
+type IssueCommentUnpinnedEvent implements Node {
+  id: ID!
+}
+
 type IssueConnection {
   nodes: [Issue]
   pageInfo: PageInfo!
   totalCount: Int!
+}
+
+type IssueFieldAddedEvent implements Node {
+  id: ID!
+}
+
+type IssueFieldChangedEvent implements Node {
+  id: ID!
+}
+
+type IssueFieldRemovedEvent implements Node {
+  id: ID!
 }
 
 input IssueFilters {
@@ -474,11 +687,90 @@ type IssueTemplate {
   title: String
 }
 
+union IssueTimelineItems = AddedToProjectEvent | AddedToProjectV2Event | AssignedEvent | BlockedByAddedEvent | BlockedByRemovedEvent | BlockingAddedEvent | BlockingRemovedEvent | ClosedEvent | CommentDeletedEvent | ConnectedEvent | ConvertedFromDraftEvent | ConvertedNoteToIssueEvent | ConvertedToDiscussionEvent | CrossReferencedEvent | DemilestonedEvent | DisconnectedEvent | IssueComment | IssueCommentPinnedEvent | IssueCommentUnpinnedEvent | IssueFieldAddedEvent | IssueFieldChangedEvent | IssueFieldRemovedEvent | IssueTypeAddedEvent | IssueTypeChangedEvent | IssueTypeRemovedEvent | LabeledEvent | LockedEvent | MarkedAsDuplicateEvent | MentionedEvent | MilestonedEvent | MovedColumnsInProjectEvent | ParentIssueAddedEvent | ParentIssueRemovedEvent | PinnedEvent | ProjectV2ItemStatusChangedEvent | ReferencedEvent | RemovedFromProjectEvent | RemovedFromProjectV2Event | RenamedTitleEvent | ReopenedEvent | SubIssueAddedEvent | SubIssueRemovedEvent | SubscribedEvent | TransferredEvent | UnassignedEvent | UnlabeledEvent | UnlockedEvent | UnmarkedAsDuplicateEvent | UnpinnedEvent | UnsubscribedEvent | UserBlockedEvent
+
+type IssueTimelineItemsConnection {
+  edges: [IssueTimelineItemsEdge]
+  filteredCount: Int!
+  nodes: [IssueTimelineItems]
+  pageCount: Int!
+  pageInfo: PageInfo!
+  totalCount: Int!
+  updatedAt: DateTime!
+}
+
+type IssueTimelineItemsEdge {
+  cursor: String!
+  node: IssueTimelineItems
+}
+
+enum IssueTimelineItemsItemType {
+  ADDED_TO_PROJECT_EVENT
+  ADDED_TO_PROJECT_V2_EVENT
+  ASSIGNED_EVENT
+  BLOCKED_BY_ADDED_EVENT
+  BLOCKED_BY_REMOVED_EVENT
+  BLOCKING_ADDED_EVENT
+  BLOCKING_REMOVED_EVENT
+  CLOSED_EVENT
+  COMMENT_DELETED_EVENT
+  CONNECTED_EVENT
+  CONVERTED_FROM_DRAFT_EVENT
+  CONVERTED_NOTE_TO_ISSUE_EVENT
+  CONVERTED_TO_DISCUSSION_EVENT
+  CROSS_REFERENCED_EVENT
+  DEMILESTONED_EVENT
+  DISCONNECTED_EVENT
+  ISSUE_COMMENT
+  ISSUE_COMMENT_PINNED_EVENT
+  ISSUE_COMMENT_UNPINNED_EVENT
+  ISSUE_FIELD_ADDED_EVENT
+  ISSUE_FIELD_CHANGED_EVENT
+  ISSUE_FIELD_REMOVED_EVENT
+  ISSUE_TYPE_ADDED_EVENT
+  ISSUE_TYPE_CHANGED_EVENT
+  ISSUE_TYPE_REMOVED_EVENT
+  LABELED_EVENT
+  LOCKED_EVENT
+  MARKED_AS_DUPLICATE_EVENT
+  MENTIONED_EVENT
+  MILESTONED_EVENT
+  MOVED_COLUMNS_IN_PROJECT_EVENT
+  PARENT_ISSUE_ADDED_EVENT
+  PARENT_ISSUE_REMOVED_EVENT
+  PINNED_EVENT
+  PROJECT_V2_ITEM_STATUS_CHANGED_EVENT
+  REFERENCED_EVENT
+  REMOVED_FROM_PROJECT_EVENT
+  REMOVED_FROM_PROJECT_V2_EVENT
+  RENAMED_TITLE_EVENT
+  REOPENED_EVENT
+  SUBSCRIBED_EVENT
+  SUB_ISSUE_ADDED_EVENT
+  SUB_ISSUE_REMOVED_EVENT
+  TRANSFERRED_EVENT
+  UNASSIGNED_EVENT
+  UNLABELED_EVENT
+  UNLOCKED_EVENT
+  UNMARKED_AS_DUPLICATE_EVENT
+  UNPINNED_EVENT
+  UNSUBSCRIBED_EVENT
+  USER_BLOCKED_EVENT
+}
+
 type IssueType implements Node {
   color: IssueTypeColor!
   description: String
   id: ID!
   name: String!
+}
+
+type IssueTypeAddedEvent implements Node {
+  id: ID!
+}
+
+type IssueTypeChangedEvent implements Node {
+  id: ID!
 }
 
 enum IssueTypeColor {
@@ -490,6 +782,10 @@ enum IssueTypeColor {
   PURPLE
   RED
   YELLOW
+}
+
+type IssueTypeRemovedEvent implements Node {
+  id: ID!
 }
 
 type Label implements Node {
@@ -524,6 +820,17 @@ interface Labelable {
   labels: LabelConnection
 }
 
+type LabeledEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
+  label: Label!
+}
+
+type LockedEvent implements Node {
+  id: ID!
+}
+
 input MarkFileAsViewedInput {
   clientMutationId: String
   path: String!
@@ -543,6 +850,14 @@ input MarkPullRequestReadyForReviewInput {
 type MarkPullRequestReadyForReviewPayload {
   clientMutationId: String
   pullRequest: PullRequest
+}
+
+type MarkedAsDuplicateEvent implements Node {
+  id: ID!
+}
+
+type MentionedEvent implements Node {
+  id: ID!
 }
 
 input MergePullRequestInput {
@@ -585,12 +900,31 @@ enum MergeableState {
   UNKNOWN
 }
 
+type MergedEvent implements Node & UniformResourceLocatable {
+  actor: Actor
+  commit: Commit
+  createdAt: DateTime!
+  id: ID!
+  mergeRefName: String!
+  pullRequest: PullRequest!
+  resourcePath: URI!
+  url: URI!
+}
+
 type Milestone {
   description: String
   dueOn: DateTime
   id: ID!
   number: Int!
   title: String!
+}
+
+type MilestonedEvent implements Node {
+  id: ID!
+}
+
+type MovedColumnsInProjectEvent implements Node {
+  id: ID!
 }
 
 type Mutation {
@@ -647,6 +981,14 @@ type PageInfo {
   startCursor: String
 }
 
+type ParentIssueAddedEvent implements Node {
+  id: ID!
+}
+
+type ParentIssueRemovedEvent implements Node {
+  id: ID!
+}
+
 enum PatchStatus {
   ADDED
   CHANGED
@@ -654,6 +996,10 @@ enum PatchStatus {
   DELETED
   MODIFIED
   RENAMED
+}
+
+type PinnedEvent implements Node {
+  id: ID!
 }
 
 type ProjectV2 {
@@ -680,6 +1026,10 @@ type ProjectV2ItemFieldSingleSelectValue {
 }
 
 union ProjectV2ItemFieldValue = ProjectV2ItemFieldSingleSelectValue
+
+type ProjectV2ItemStatusChangedEvent implements Node {
+  id: ID!
+}
 
 type PullRequest implements Assignable & Labelable & Node & UniformResourceLocatable {
   additions: Int!
@@ -735,7 +1085,10 @@ type PullRequest implements Assignable & Labelable & Node & UniformResourceLocat
   reviewRequests(after: String, first: Int): ReviewRequestConnection
   reviewThreads(after: String, first: Int, last: Int): PullRequestReviewThreadConnection!
   reviews(after: String, first: Int, last: Int): PullRequestReviewConnection
+  stack: PullRequestStack
+  stackEntry: PullRequestStackEntry
   state: PullRequestState!
+  timelineItems(after: String, before: String, first: Int, itemTypes: [PullRequestTimelineItemsItemType!], last: Int, since: DateTime, skip: Int): PullRequestTimelineItemsConnection!
   title: String!
   updatedAt: DateTime!
   url: URI!
@@ -767,6 +1120,10 @@ type PullRequestCommit implements Node & UniformResourceLocatable {
   id: ID!
   resourcePath: URI!
   url: URI!
+}
+
+type PullRequestCommitCommentThread implements Node {
+  id: ID!
 }
 
 type PullRequestCommitConnection {
@@ -873,6 +1230,37 @@ type PullRequestReviewThreadConnection {
   totalCount: Int!
 }
 
+type PullRequestRevisionMarker {
+  createdAt: DateTime!
+}
+
+type PullRequestStack implements Node {
+  baseRefName: String!
+  entries(after: String, before: String, first: Int, last: Int): PullRequestStackEntryConnection!
+  id: ID!
+  number: Int!
+  size: Int!
+}
+
+type PullRequestStackEntry implements Node {
+  id: ID!
+  position: Int!
+  pullRequest: PullRequest
+  stack: PullRequestStack
+}
+
+type PullRequestStackEntryConnection {
+  edges: [PullRequestStackEntryEdge]
+  nodes: [PullRequestStackEntry]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type PullRequestStackEntryEdge {
+  cursor: String!
+  node: PullRequestStackEntry
+}
+
 enum PullRequestState {
   CLOSED
   MERGED
@@ -883,6 +1271,108 @@ type PullRequestTemplate {
   body: String
   filename: String
   repository: Repository!
+}
+
+union PullRequestTimelineItems = AddedToMergeQueueEvent | AddedToProjectEvent | AddedToProjectV2Event | AddedToStackEvent | ArchivedEvent | AssignedEvent | AutoMergeDisabledEvent | AutoMergeEnabledEvent | AutoRebaseEnabledEvent | AutoSquashEnabledEvent | AutomaticBaseChangeFailedEvent | AutomaticBaseChangeSucceededEvent | BaseRefChangedEvent | BaseRefDeletedEvent | BaseRefForcePushedEvent | BlockedByAddedEvent | BlockedByRemovedEvent | BlockingAddedEvent | BlockingRemovedEvent | ClosedEvent | CommentDeletedEvent | ConnectedEvent | ConvertToDraftEvent | ConvertedFromDraftEvent | ConvertedNoteToIssueEvent | ConvertedToDiscussionEvent | CrossReferencedEvent | DemilestonedEvent | DeployedEvent | DeploymentEnvironmentChangedEvent | DisconnectedEvent | HeadRefDeletedEvent | HeadRefForcePushedEvent | HeadRefRestoredEvent | IssueComment | IssueCommentPinnedEvent | IssueCommentUnpinnedEvent | IssueFieldAddedEvent | IssueFieldChangedEvent | IssueFieldRemovedEvent | IssueTypeAddedEvent | IssueTypeChangedEvent | IssueTypeRemovedEvent | LabeledEvent | LockedEvent | MarkedAsDuplicateEvent | MentionedEvent | MergedEvent | MilestonedEvent | MovedColumnsInProjectEvent | ParentIssueAddedEvent | ParentIssueRemovedEvent | PinnedEvent | ProjectV2ItemStatusChangedEvent | PullRequestCommit | PullRequestCommitCommentThread | PullRequestReview | PullRequestReviewThread | PullRequestRevisionMarker | ReadyForReviewEvent | ReferencedEvent | RemovedFromMergeQueueEvent | RemovedFromProjectEvent | RemovedFromProjectV2Event | RemovedFromStackEvent | RenamedTitleEvent | ReopenedEvent | ReviewDismissedEvent | ReviewRequestRemovedEvent | ReviewRequestedEvent | SubIssueAddedEvent | SubIssueRemovedEvent | SubscribedEvent | TransferredEvent | UnarchivedEvent | UnassignedEvent | UnlabeledEvent | UnlockedEvent | UnmarkedAsDuplicateEvent | UnpinnedEvent | UnsubscribedEvent | UserBlockedEvent
+
+type PullRequestTimelineItemsConnection {
+  edges: [PullRequestTimelineItemsEdge]
+  filteredCount: Int!
+  nodes: [PullRequestTimelineItems]
+  pageCount: Int!
+  pageInfo: PageInfo!
+  totalCount: Int!
+  updatedAt: DateTime!
+}
+
+type PullRequestTimelineItemsEdge {
+  cursor: String!
+  node: PullRequestTimelineItems
+}
+
+enum PullRequestTimelineItemsItemType {
+  ADDED_TO_MERGE_QUEUE_EVENT
+  ADDED_TO_PROJECT_EVENT
+  ADDED_TO_PROJECT_V2_EVENT
+  ADDED_TO_STACK_EVENT
+  ARCHIVED_EVENT
+  ASSIGNED_EVENT
+  AUTOMATIC_BASE_CHANGE_FAILED_EVENT
+  AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT
+  AUTO_MERGE_DISABLED_EVENT
+  AUTO_MERGE_ENABLED_EVENT
+  AUTO_REBASE_ENABLED_EVENT
+  AUTO_SQUASH_ENABLED_EVENT
+  BASE_REF_CHANGED_EVENT
+  BASE_REF_DELETED_EVENT
+  BASE_REF_FORCE_PUSHED_EVENT
+  BLOCKED_BY_ADDED_EVENT
+  BLOCKED_BY_REMOVED_EVENT
+  BLOCKING_ADDED_EVENT
+  BLOCKING_REMOVED_EVENT
+  CLOSED_EVENT
+  COMMENT_DELETED_EVENT
+  CONNECTED_EVENT
+  CONVERTED_FROM_DRAFT_EVENT
+  CONVERTED_NOTE_TO_ISSUE_EVENT
+  CONVERTED_TO_DISCUSSION_EVENT
+  CONVERT_TO_DRAFT_EVENT
+  CROSS_REFERENCED_EVENT
+  DEMILESTONED_EVENT
+  DEPLOYED_EVENT
+  DEPLOYMENT_ENVIRONMENT_CHANGED_EVENT
+  DISCONNECTED_EVENT
+  HEAD_REF_DELETED_EVENT
+  HEAD_REF_FORCE_PUSHED_EVENT
+  HEAD_REF_RESTORED_EVENT
+  ISSUE_COMMENT
+  ISSUE_COMMENT_PINNED_EVENT
+  ISSUE_COMMENT_UNPINNED_EVENT
+  ISSUE_FIELD_ADDED_EVENT
+  ISSUE_FIELD_CHANGED_EVENT
+  ISSUE_FIELD_REMOVED_EVENT
+  ISSUE_TYPE_ADDED_EVENT
+  ISSUE_TYPE_CHANGED_EVENT
+  ISSUE_TYPE_REMOVED_EVENT
+  LABELED_EVENT
+  LOCKED_EVENT
+  MARKED_AS_DUPLICATE_EVENT
+  MENTIONED_EVENT
+  MERGED_EVENT
+  MILESTONED_EVENT
+  MOVED_COLUMNS_IN_PROJECT_EVENT
+  PARENT_ISSUE_ADDED_EVENT
+  PARENT_ISSUE_REMOVED_EVENT
+  PINNED_EVENT
+  PROJECT_V2_ITEM_STATUS_CHANGED_EVENT
+  PULL_REQUEST_COMMIT
+  PULL_REQUEST_COMMIT_COMMENT_THREAD
+  PULL_REQUEST_REVIEW
+  PULL_REQUEST_REVIEW_THREAD
+  PULL_REQUEST_REVISION_MARKER
+  READY_FOR_REVIEW_EVENT
+  REFERENCED_EVENT
+  REMOVED_FROM_MERGE_QUEUE_EVENT
+  REMOVED_FROM_PROJECT_EVENT
+  REMOVED_FROM_PROJECT_V2_EVENT
+  REMOVED_FROM_STACK_EVENT
+  RENAMED_TITLE_EVENT
+  REOPENED_EVENT
+  REVIEW_DISMISSED_EVENT
+  REVIEW_REQUESTED_EVENT
+  REVIEW_REQUEST_REMOVED_EVENT
+  SUBSCRIBED_EVENT
+  SUB_ISSUE_ADDED_EVENT
+  SUB_ISSUE_REMOVED_EVENT
+  TRANSFERRED_EVENT
+  UNARCHIVED_EVENT
+  UNASSIGNED_EVENT
+  UNLABELED_EVENT
+  UNLOCKED_EVENT
+  UNMARKED_AS_DUPLICATE_EVENT
+  UNPINNED_EVENT
+  UNSUBSCRIBED_EVENT
+  USER_BLOCKED_EVENT
 }
 
 enum PullRequestUpdateState {
@@ -923,6 +1413,15 @@ type ReactionGroup {
   users: ReactingUserConnection!
 }
 
+type ReadyForReviewEvent implements Node & UniformResourceLocatable {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
+  pullRequest: PullRequest!
+  resourcePath: URI!
+  url: URI!
+}
+
 type Ref implements Node {
   branchProtectionRule: BranchProtectionRule
   id: ID!
@@ -952,6 +1451,12 @@ enum RefOrderField {
   ALPHABETICAL
   TAG_COMMIT_DATE
 }
+
+type ReferencedEvent implements Node {
+  id: ID!
+}
+
+union ReferencedSubject = Issue | PullRequest
 
 type Release implements Node & UniformResourceLocatable {
   createdAt: DateTime!
@@ -1009,6 +1514,35 @@ type RemoveLabelsFromLabelablePayload {
   labelable: Labelable
 }
 
+type RemovedFromMergeQueueEvent implements Node {
+  id: ID!
+}
+
+type RemovedFromProjectEvent implements Node {
+  id: ID!
+}
+
+type RemovedFromProjectV2Event implements Node {
+  id: ID!
+}
+
+type RemovedFromStackEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
+  pullRequest: PullRequest
+  stackId: BigInt
+  stackNumber: Int
+}
+
+type RenamedTitleEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  currentTitle: String!
+  id: ID!
+  previousTitle: String!
+}
+
 input ReopenIssueInput {
   clientMutationId: String
   issueId: ID!
@@ -1027,6 +1561,12 @@ input ReopenPullRequestInput {
 type ReopenPullRequestPayload {
   clientMutationId: String
   pullRequest: PullRequest
+}
+
+type ReopenedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
 }
 
 type Repository implements Node & UniformResourceLocatable {
@@ -1212,6 +1752,10 @@ type ResolveReviewThreadPayload {
   thread: PullRequestReviewThread
 }
 
+type ReviewDismissedEvent implements Node {
+  id: ID!
+}
+
 type ReviewRequest implements Node {
   asCodeOwner: Boolean!
   id: ID!
@@ -1222,6 +1766,22 @@ type ReviewRequestConnection {
   nodes: [ReviewRequest]
   pageInfo: PageInfo!
   totalCount: Int!
+}
+
+type ReviewRequestRemovedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
+  pullRequest: PullRequest!
+  requestedReviewer: RequestedReviewer
+}
+
+type ReviewRequestedEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
+  pullRequest: PullRequest!
+  requestedReviewer: RequestedReviewer
 }
 
 enum RuleEnforcement {
@@ -1302,10 +1862,22 @@ enum StatusState {
   SUCCESS
 }
 
+type SubIssueAddedEvent implements Node {
+  id: ID!
+}
+
+type SubIssueRemovedEvent implements Node {
+  id: ID!
+}
+
 type SubIssuesSummary {
   completed: Int!
   percentCompleted: Int!
   total: Int!
+}
+
+type SubscribedEvent implements Node {
+  id: ID!
 }
 
 type Tag implements GitObject & Node {
@@ -1334,12 +1906,39 @@ type TeamConnection {
   totalCount: Int!
 }
 
+type TransferredEvent implements Node {
+  id: ID!
+}
+
 """An RFC 3986, RFC 3987, and RFC 6570 (level 4) compliant URI string."""
 scalar URI
+
+type UnarchivedEvent implements Node {
+  id: ID!
+}
+
+type UnassignedEvent implements Node {
+  actor: Actor
+  assignee: Assignee
+  createdAt: DateTime!
+  id: ID!
+  user: User
+}
 
 interface UniformResourceLocatable {
   resourcePath: URI!
   url: URI!
+}
+
+type UnlabeledEvent implements Node {
+  actor: Actor
+  createdAt: DateTime!
+  id: ID!
+  label: Label!
+}
+
+type UnlockedEvent implements Node {
+  id: ID!
 }
 
 input UnmarkFileAsViewedInput {
@@ -1353,6 +1952,14 @@ type UnmarkFileAsViewedPayload {
   pullRequest: PullRequest
 }
 
+type UnmarkedAsDuplicateEvent implements Node {
+  id: ID!
+}
+
+type UnpinnedEvent implements Node {
+  id: ID!
+}
+
 input UnresolveReviewThreadInput {
   clientMutationId: String
   threadId: ID!
@@ -1361,6 +1968,10 @@ input UnresolveReviewThreadInput {
 type UnresolveReviewThreadPayload {
   clientMutationId: String
   thread: PullRequestReviewThread
+}
+
+type UnsubscribedEvent implements Node {
+  id: ID!
 }
 
 input UpdateIssueInput {
@@ -1428,6 +2039,10 @@ type User implements Actor & Node & RepositoryOwner & UniformResourceLocatable {
   repository(name: String!): Repository
   resourcePath: URI!
   url: URI!
+}
+
+type UserBlockedEvent implements Node {
+  id: ID!
 }
 
 type UserConnection {

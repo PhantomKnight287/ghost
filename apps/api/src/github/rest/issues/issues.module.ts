@@ -10,13 +10,16 @@ import { GithubIssuesService } from './issues.service.js';
 import { LabelsController } from './labels.controller.js';
 import { GithubLabelsService } from './labels.service.js';
 import { SearchIssuesController } from './search.controller.js';
+import { TimelineController } from './timeline.controller.js';
+import { GithubTimelineService } from './timeline.service.js';
 import { GithubSearchIssuesService } from './search.service.js';
 
 @Module({
   imports: [IssuesModule, ReposModule],
-  // CommentsController first: its `issues/comments` routes must match before `issues/:number`.
+  // CommentsController and TimelineController first: their `issues/comments` and `issues/events` routes must match before `issues/:number`.
   controllers: [
     CommentsController,
+    TimelineController,
     LabelsController,
     IssuesController,
     SearchIssuesController,
@@ -27,6 +30,7 @@ import { GithubSearchIssuesService } from './search.service.js';
     GithubLabelsService,
     GithubSearchService,
     GithubSearchIssuesService,
+    GithubTimelineService,
   ],
   exports: [GithubIssuesService, GithubSearchService],
 })

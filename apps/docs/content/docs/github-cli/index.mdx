@@ -106,6 +106,7 @@ Issues, comments and labels, under `/api/v3/repos/:owner/:repo`:
 
 - `GET`, `POST /issues`; `GET`, `PATCH /issues/:number`. The list includes pull requests, marked with a `pull_request` key, as on GitHub
 - `GET`, `POST /issues/:number/comments`; `GET /issues/comments`; `GET`, `PATCH`, `DELETE /issues/comments/:comment_id`
+- `GET /issues/:number/timeline` and `GET /issues/:number/events`, oldest first; `GET /issues/events`, the repository's, newest first; `GET /issues/events/:event_id`. Ghost serves the events it records, stack events included; a commit's `tree` and `parents` are empty, as on `GET /commits/:sha`
 - `GET`, `POST`, `PUT`, `DELETE /issues/:number/labels`; `DELETE /issues/:number/labels/:name`
 - `POST`, `DELETE /issues/:number/assignees`; `GET /issues/:number/assignees/:assignee`
 - `GET /assignees`, `GET /assignees/:assignee`

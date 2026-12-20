@@ -1,3 +1,18 @@
+import {
+  PullRequestStackEntryResolver,
+  PullRequestStackFieldsResolver,
+  PullRequestStackNodesService,
+  PullRequestStackResolver,
+} from '../../graphql/resolvers/pull-request-stack/pull-request-stack.resolver.js';
+import {
+  ClosedEventResolver,
+  HeadRefForcePushedEventResolver,
+  IssueTimelineResolver,
+  MergedEventResolver,
+  PullRequestCommitResolver,
+  PullRequestTimelineResolver,
+} from '../../graphql/resolvers/timeline/timeline.resolver.js';
+import { TimelineNodesService } from '../../graphql/resolvers/timeline/timeline-nodes.service.js';
 import { Module } from '@nestjs/common';
 
 import { MaterializerModule } from '../../../materializer/materializer.module.js';
@@ -91,6 +106,17 @@ import { GithubReposService } from './repos.service.js';
     RulesetVerdictsService,
     UsersService,
     GitObjectNodesService,
+    TimelineNodesService,
+    PullRequestStackNodesService,
+    PullRequestStackFieldsResolver,
+    PullRequestStackResolver,
+    PullRequestStackEntryResolver,
+    IssueTimelineResolver,
+    PullRequestTimelineResolver,
+    ClosedEventResolver,
+    MergedEventResolver,
+    HeadRefForcePushedEventResolver,
+    PullRequestCommitResolver,
     RepositoryRefsResolver,
     RefResolver,
     TagResolver,
@@ -98,6 +124,8 @@ import { GithubReposService } from './repos.service.js';
     BlameRangeResolver,
   ],
   exports: [
+    GithubReposService,
+    PullRequestStackNodesService,
     RepositoryNodesService,
     IssueNodesService,
     PullRequestNodesService,

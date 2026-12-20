@@ -666,6 +666,13 @@
       "when": 1797653154467,
       "tag": "0094_stack_base_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797694325784,
+      "tag": "0095_issue_event_numeric_id",
+      "breakpoints": true
     }
   ]
 }

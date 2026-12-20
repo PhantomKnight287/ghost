@@ -190,13 +190,16 @@ export class AppPermissionGuard implements CanActivate {
     levels: [AppPermission, 'read' | 'write'][],
     held: AppPermissions = req.appInstallation!.permissions,
   ) {
-    const { number, comment_id } = req.params as Record<string, string>;
+    const { number, comment_id, event_id } = req.params as Record<
+      string,
+      string
+    >;
     if (
       !this.reflector.getAllAndOverride<boolean>(PULL_REQUESTS_ON_PULLS, [
         context.getHandler(),
         context.getClass(),
       ]) ||
-      (!number && !comment_id) ||
+      (!number && !comment_id && !event_id) ||
       !levels.every(
         ([name, level]) =>
           name === 'issues' && grants(held, 'pull_requests', level),
@@ -206,6 +209,7 @@ export class AppPermissionGuard implements CanActivate {
     return this.installations.onPullRequest(repositoryId, {
       number: number ? Number(number) : undefined,
       commentId: comment_id ? Number(comment_id) : undefined,
+      eventId: event_id ? Number(event_id) : undefined,
     });
   }
 }
