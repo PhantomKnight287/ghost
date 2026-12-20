@@ -219,6 +219,32 @@ if (body.discussion_category_name !== undefined)
 
 There should not be more than 1 exported class annotated with `@Controller` in a single typescript file inside `apps/api`.
 
+## 15. A pull request lists its gaps
+
+A gap is anything the change leaves behind that someone will have to come back for:
+
+- **Slowness.** Something that might or will slow a page, a route or a job: an extra round trip, an N+1 query, work repeated per request, a list read from one page of results.
+- **Missing features.** A feature the change should have but does not, or a case it does not handle.
+- **Deferred work.** Anything the change chose to leave out, such as a part of the design that was scoped out, or a review finding that was set aside.
+
+A pull request that leaves any gap ends its description with a `## Gaps` section. A pull request with none says so: `## Gaps` followed by `None.` An empty section is not an answer.
+
+Each gap is one bullet that a later agent can pick up without asking you:
+
+- what is missing or slow, and where (a file, a route or a page);
+- why it was left, in a few words;
+- what doing it would take, when you know.
+
+A monthly run takes these sections, implements the gaps and closes them out, so a gap that is not written down is a gap that is never done. A gap must never be a `TODO` in the code in place of the bullet; the comment rules in section 4 still apply.
+
+```md
+## Gaps
+
+- **Rebasing a stack on the server.** The web app has no "Rebase stack" button. Authors use `gh stack rebase`. It force-pushes several heads at once, so it needs its own design.
+- **Candidates for adding to a stack** (`pull/[number]/page.tsx`) come from one page of 100 open requests, so a repository with more may never offer the next request in the chain. Needs a query for requests by base branch.
+- **`merge-requirements` repeats work** (`stack-merge.service.ts`): `view` and `walk` run twice per call, and each lower entry is loaded on its own.
+```
+
 ## Philosophy
 
 This codebase will outlive you. Every shortcut becomes someone else's burden. Every hack compounds into technical debt that slows the whole team down.
