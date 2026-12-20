@@ -3,6 +3,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { asc, eq, inArray } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
+import { atLeast } from '@ghost/permissions';
+import { DomainError } from '../../domain/errors.js';
 import type { Executor } from '../../lib/db/executor.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { publishEvent } from '../../lib/events/events.js';
@@ -34,6 +36,7 @@ import {
   RulesetBypassRequiredError,
   RulesetViolationError,
 } from '../../lib/rulesets/rulesets.errors.js';
+import { allowedMergeMethods } from '../../lib/rulesets/evaluate-rulesets.js';
 import type { RulesetVerdict } from '../../lib/rulesets/rulesets.types.js';
 import {
   billedKindOf,
@@ -47,6 +50,7 @@ import { PullRefsService } from '../../services/git/pull-refs/pull-refs.service.
 import { PushTransactionService } from '../../services/git/wal/push-transaction.service.js';
 import { IssueReferencesService } from '../../services/issues/issue-references.service.js';
 import { MergeBuilderService } from '../../services/pull-requests/merge-builder.service.js';
+import { RulesetVerdictsService } from '../../services/rulesets/ruleset-verdicts.service.js';
 import { RuleSuitesService } from '../../services/rulesets/rule-suites.service.js';
 import { StorageQuotaService } from '../../services/storage/storage-quota.service.js';
 import { UsersService } from '../../services/users/users.service.js';
@@ -57,6 +61,32 @@ import {
   type PullRequestRef,
 } from './pull-requests.service.js';
 import { StacksService } from './stacks.service.js';
+
+type GroupVerdict = {
+  violations: RulesetVerdict['violations'];
+  bypassed: RulesetVerdict['bypassed'];
+};
+
+const violationKey = (violation: GroupVerdict['violations'][number]) =>
+  `${violation.rulesetId}|${violation.rule}|${violation.requirement}|${violation.message}`;
+
+/** What every one of the verdicts holds against the group: a refusal only one method meets is not the group's. */
+const sharedBy = (verdicts: GroupVerdict[]): GroupVerdict => {
+  const shared = (
+    pick: (verdict: GroupVerdict) => GroupVerdict['violations'],
+  ) =>
+    pick(verdicts[0]!).filter((violation) =>
+      verdicts.every((verdict) =>
+        pick(verdict).some(
+          (other) => violationKey(other) === violationKey(violation),
+        ),
+      ),
+    );
+  return {
+    violations: shared((verdict) => verdict.violations),
+    bypassed: shared((verdict) => verdict.bypassed),
+  };
+};
 
 /** Merges a pull request together with every unmerged stack entry below it, bottom up, moving the base branch once. A request in no stack is a group of one, so this is every merge Ghost makes. */
 @Injectable()
@@ -76,13 +106,19 @@ export class StackMergeService {
     private readonly references: IssueReferencesService,
     private readonly pullRefs: PullRefsService,
     private readonly materializer: RepositoryMaterializerService,
+    private readonly verdicts: RulesetVerdictsService,
   ) {}
 
-  /** The request and every unmerged entry below it, bottom first, merging into `baseRef`; a request not in a stack is a group of one. `belowHeadSha` is the head of the entry directly below, merged or not, when the member's head holds it: always for every member but the first, which otherwise reads from the merge base, as it does too once the head below is not at or past it. Throws PullRequestNotOpenError / PullRequestDraftError / StackNotRebasedError naming the request at fault, and StackedLegacyMergeError for a stacked request when `compat` asks for GitHub's synchronous merge. */
-  async group(p: PullRequestRef & { requesterId: string; compat?: boolean }) {
+  /** The request, its stack and the stack's entries as they stand, with the base repository opened for a stack. */
+  private async view(
+    p: PullRequestRef & {
+      requesterId: string;
+      compat?: boolean;
+    },
+  ) {
     const { pullRequest, base } = await this.pullRequests.load({
       ...p,
-      operation: 'write',
+      operation: p.operation ?? 'write',
     });
     if (pullRequest.state !== 'open')
       throw new PullRequestNotOpenError(pullRequest.state);
@@ -100,6 +136,7 @@ export class StackMergeService {
       {
         pullRequestId: pullRequest.id,
         number: pullRequest.number,
+        title: pullRequest.title,
         state: 'open' as const,
         merged: false,
         draft: pullRequest.draft,
@@ -111,27 +148,69 @@ export class StackMergeService {
           )) ?? pullRequest.headSha,
       },
     ];
-
     // Every head of a stack is in its repository: a fork cannot join one.
     const gitDir = stack ? await this.materializer.open(base) : null;
-    const members = [];
+    return { pullRequest, base, stack, entries, gitDir };
+  }
+
+  /** What stands in the way of each entry up to the target, bottom first, merged entries included but never blocked. The one definition of "can this entry be merged with the group", shared by the merge and by what the web app shows before it. */
+  private async walk(view: Awaited<ReturnType<StackMergeService['view']>>) {
+    const { pullRequest, entries, gitDir } = view;
+    const walked: {
+      entry: (typeof entries)[number];
+      named: number | undefined;
+      below: (typeof entries)[number] | undefined;
+      based: boolean;
+      blockers: ('closed' | 'draft' | 'not_rebased')[];
+    }[] = [];
+    let unmerged = 0;
     for (const [index, entry] of entries.entries()) {
       const named =
         entry.number === pullRequest.number ? undefined : entry.number;
+      const below = entries[index - 1];
+      if (entry.merged) {
+        walked.push({ entry, named, below, based: false, blockers: [] });
+        if (named === undefined) break;
+        continue;
+      }
+      const based =
+        below !== undefined &&
+        (await isAncestor(gitDir!, below.headSha, entry.headSha));
+      const blockers: ('closed' | 'draft' | 'not_rebased')[] = [];
+      if (entry.state !== 'open') blockers.push('closed');
+      if (entry.draft) blockers.push('draft');
+      // An upper member lands on the merge of the one below, so building it from a head that one no longer has would undo what changed there.
+      if (unmerged > 0 && !based) blockers.push('not_rebased');
+      unmerged++;
+      walked.push({ entry, named, below, based, blockers });
+      if (named === undefined) break;
+    }
+    return walked;
+  }
+
+  /** The request and every unmerged entry below it, bottom first, merging into `baseRef`; a request not in a stack is a group of one. `belowHeadSha` is the head of the entry directly below, merged or not, when the member's head holds it: always for every member but the first, which otherwise reads from the merge base, as it does too once the head below is not at or past it. Throws PullRequestNotOpenError / PullRequestDraftError / StackNotRebasedError naming the request at fault, and StackedLegacyMergeError for a stacked request when `compat` asks for GitHub's synchronous merge. `operation` is the access the caller needs: `read` only to inspect what a merge would do. */
+  async group(
+    p: PullRequestRef & {
+      requesterId: string;
+      compat?: boolean;
+    },
+  ) {
+    const view = await this.view(p);
+    const { pullRequest, base, stack } = view;
+    // Every head of a stack is in its repository: a fork cannot join one.
+    const members = [];
+    for (const { entry, named, below, based, blockers } of await this.walk(
+      view,
+    )) {
       // A merge that committed since the request was read open: going on would take in every entry above it.
       if (entry.merged) {
         if (named === undefined) throw new PullRequestNotOpenError('merged');
         continue;
       }
-      if (entry.state !== 'open')
+      if (blockers.includes('closed'))
         throw new PullRequestNotOpenError(entry.state, named);
-      if (entry.draft) throw new PullRequestDraftError(named);
-      const below = entries[index - 1];
-      const based =
-        below !== undefined &&
-        (await isAncestor(gitDir!, below.headSha, entry.headSha));
-      // An upper member lands on the merge of the one below, so building it from a head that one no longer has would undo what changed there.
-      if (members.length > 0 && !based)
+      if (blockers.includes('draft')) throw new PullRequestDraftError(named);
+      if (blockers.includes('not_rebased'))
         throw new StackNotRebasedError(entry.number, below!.number);
       members.push({
         pullRequestId: entry.pullRequestId,
@@ -139,7 +218,7 @@ export class StackMergeService {
         /** Set for every member but the target, so an error about it says which request it is. */
         named,
         headSha: entry.headSha,
-        belowHeadSha: based ? below.headSha : null,
+        belowHeadSha: based ? below!.headSha : null,
         pullRequest:
           named === undefined
             ? pullRequest
@@ -147,11 +226,10 @@ export class StackMergeService {
                 await this.pullRequests.load({
                   ...p,
                   number: entry.number,
-                  operation: 'write',
+                  operation: p.operation ?? 'write',
                 })
               ).pullRequest,
       });
-      if (named === undefined) break;
     }
     // The request left the stack since its membership was read, and what is left below it is not what was asked for.
     if (members.at(-1)?.pullRequestId !== pullRequest.id)
@@ -164,34 +242,138 @@ export class StackMergeService {
     };
   }
 
-  /** Builds, judges, commits and records the group through one `commitPush`, the same commit point a `git push` uses. `title` and `message` are the target request's; the others merge with their defaults. Returns the target request's merge commit, which the base now points at. */
-  async mergeGroup(
-    p: PullRequestRef & {
-      requesterId: string;
-      method?: MergeMethod;
-      title?: string;
-      message?: string;
-      expectedHeadSha?: string;
-      /** The merger ticked the box to merge over what they may bypass. */
-      bypassRules?: boolean;
-      /** GitHub's synchronous APIs merge over bypassable requirements without asking, as GitHub does, and never merge a stack's group: those go through merge-async. */
-      compat?: boolean;
-      /** Run where the merge commits, before the base moves: throws once the caller can no longer stand behind the merge. */
-      assertOwner?: (tx: Executor) => Promise<void>;
-      /** The stack the merge was accepted for, null for a lone request: a group read from any other is refused. */
-      admittedStackId?: string | null;
-    },
-  ) {
-    const { stackId, base, baseRef, members } = await this.group(p);
-    if (p.admittedStackId !== undefined && p.admittedStackId !== stackId)
-      throw new StackChangedError();
-    const target = members.at(-1)!;
-    if (p.expectedHeadSha && p.expectedHeadSha !== target.headSha)
-      throw new PullRequestHeadMovedError();
+  /** The unmerged entries a merge of this request takes in, bottom first with the target last, each with what blocks it; null when the request is in no stack or nothing below it is unmerged. Reports blockers and never throws for one. */
+  async inspectGroup(p: PullRequestRef & { requesterId: string }) {
+    const view = await this.view({ ...p, operation: 'read' });
+    if (!view.stack) return null;
+    const includes = (await this.walk(view))
+      .filter(({ entry }) => !entry.merged)
+      .map(({ entry, named, blockers }) => ({
+        number: entry.number,
+        title: entry.title,
+        target: named === undefined,
+        blockers,
+      }));
+    return includes.length > 1
+      ? {
+          stackNumber: view.stack.number,
+          includes,
+          base: view.base,
+          baseRef: view.stack.baseRef,
+        }
+      : null;
+  }
 
-    const method = p.method ?? 'merge';
+  /** The merge methods the rulesets allow on the stack's base branch. An upper entry's own base is the branch below it, which no ruleset need name, so its own requirements cannot say. */
+  private async allowedMethodsFor(
+    base: Awaited<ReturnType<StackMergeService['view']>>['base'],
+    baseRef: string,
+  ) {
+    const checked = await this.verdicts.checked(base.id);
+    if (checked.length === 0) return allowedMergeMethods([], '', '');
+    const defaultBranch = await this.verdicts.defaultBranchOf(
+      base,
+      await this.materializer.open(base),
+    );
+    return allowedMergeMethods(checked, `refs/heads/${baseRef}`, defaultBranch);
+  }
+
+  /** Builds and judges the group the way `mergeGroup` does and moves nothing: the violations and bypasses of the whole group, once each. It leaves only unreferenced objects in the base cache, as the merge does before its own judgment. */
+  async judgeGroup(
+    p: PullRequestRef & { requesterId: string; method?: MergeMethod },
+  ) {
+    const { base, baseRef, members } = await this.group({
+      ...p,
+      operation: 'read',
+    });
+    // No rules, nothing to judge, so nothing is built.
+    if ((await this.verdicts.active(base.id)).length === 0)
+      return { violations: [], bypassed: [] };
     const merger = await this.users.getUserById(p.requesterId);
-    const committer = { name: merger.name, email: merger.email };
+    const merges = await this.buildAndJudge({
+      requesterId: p.requesterId,
+      method: p.method ?? 'merge',
+      base,
+      baseRef,
+      members,
+      committer: { name: merger.name, email: merger.email },
+    });
+    const once = <T extends GroupVerdict['violations'][number]>(list: T[]) => [
+      ...new Map(list.map((v) => [violationKey(v), v])).values(),
+    ];
+    return {
+      violations: once(merges.flatMap(({ verdict }) => verdict.violations)),
+      bypassed: once(merges.flatMap(({ verdict }) => verdict.bypassed)),
+    };
+  }
+
+  /** What `GET merge-requirements` answers: the request's own requirements, and for a stacked one the group a merge takes in and the rules' verdict on all of it. A group with a blocker is not built, since the merge would refuse it before any rule is asked. */
+  async requirements(
+    p: PullRequestRef & { requesterId: string; method?: MergeMethod },
+  ) {
+    const own = await this.pullRequests.mergeRequirements(p);
+    const group = await this.inspectGroup(p);
+    if (!group) return { ...own, stack: null };
+    const clear = group.includes.every(({ blockers }) => blockers.length === 0);
+    const allowed = await this.allowedMethodsFor(group.base, group.baseRef);
+    // Building the group is real work, so only someone who could merge it asks for it.
+    const judged =
+      clear && atLeast(group.base.viewerRole, 'write')
+        ? await this.judgeAcrossMethods(p, allowed).catch((error: unknown) => {
+            // A group the merge itself would refuse, such as one that does not apply, says so when merged.
+            if (error instanceof DomainError)
+              return { violations: [], bypassed: [] };
+            throw error;
+          })
+        : { violations: [], bypassed: [] };
+    return {
+      ...own,
+      allowedMethods: own.allowedMethods.filter((method) =>
+        allowed.includes(method),
+      ),
+      stack: {
+        stackNumber: group.stackNumber,
+        includes: group.includes,
+        groupViolations: judged.violations,
+        groupBypassed: judged.bypassed,
+      },
+    };
+  }
+
+  /** The group's verdict under the method asked for; asked for none, under the first the rules allow, and only when that finds something, under the others too, keeping what every one refuses. A preview under one method can refuse what another would merge, such as unsigned commits a squash replaces with a signed one. */
+  private async judgeAcrossMethods(
+    p: PullRequestRef & { requesterId: string; method?: MergeMethod },
+    allowed: MergeMethod[],
+  ): Promise<GroupVerdict> {
+    const methods = p.method
+      ? [p.method]
+      : allowed.length > 0
+        ? allowed
+        : ['merge' as const];
+    const first = await this.judgeGroup({ ...p, method: methods[0] });
+    if (
+      methods.length === 1 ||
+      (first.violations.length === 0 && first.bypassed.length === 0)
+    )
+      return first;
+    const rest = await Promise.all(
+      methods.slice(1).map((method) => this.judgeGroup({ ...p, method })),
+    );
+    return sharedBy([first, ...rest]);
+  }
+
+  /** Builds each member's merge commit onto the one below and judges it against the stack base, bottom first. A refusal other than a rule's, such as a head that moved, throws. */
+  private async buildAndJudge(p: {
+    requesterId: string;
+    method: MergeMethod;
+    title?: string;
+    message?: string;
+    base: Awaited<ReturnType<StackMergeService['group']>>['base'];
+    baseRef: string;
+    members: Awaited<ReturnType<StackMergeService['group']>>['members'];
+    committer: { name: string; email: string };
+  }) {
+    const { base, baseRef, members, method, committer } = p;
     const merges: {
       member: (typeof members)[number];
       git: LiveComparison;
@@ -246,6 +428,48 @@ export class StackMergeService {
       });
       merges.push({ member, git, mergeCommitSha, verdict, belowHeadSha });
     }
+
+    return merges;
+  }
+
+  /** Builds, judges, commits and records the group through one `commitPush`, the same commit point a `git push` uses. `title` and `message` are the target request's; the others merge with their defaults. Returns the target request's merge commit, which the base now points at. */
+  async mergeGroup(
+    p: PullRequestRef & {
+      requesterId: string;
+      method?: MergeMethod;
+      title?: string;
+      message?: string;
+      expectedHeadSha?: string;
+      /** The merger ticked the box to merge over what they may bypass. */
+      bypassRules?: boolean;
+      /** GitHub's synchronous APIs merge over bypassable requirements without asking, as GitHub does, and never merge a stack's group: those go through merge-async. */
+      compat?: boolean;
+      /** Run where the merge commits, before the base moves: throws once the caller can no longer stand behind the merge. */
+      assertOwner?: (tx: Executor) => Promise<void>;
+      /** The stack the merge was accepted for, null for a lone request: a group read from any other is refused. */
+      admittedStackId?: string | null;
+    },
+  ) {
+    const { stackId, base, baseRef, members } = await this.group(p);
+    if (p.admittedStackId !== undefined && p.admittedStackId !== stackId)
+      throw new StackChangedError();
+    const target = members.at(-1)!;
+    if (p.expectedHeadSha && p.expectedHeadSha !== target.headSha)
+      throw new PullRequestHeadMovedError();
+
+    const method = p.method ?? 'merge';
+    const merger = await this.users.getUserById(p.requesterId);
+    const committer = { name: merger.name, email: merger.email };
+    const merges = await this.buildAndJudge({
+      requesterId: p.requesterId,
+      method,
+      title: p.title,
+      message: p.message,
+      base,
+      baseRef,
+      members,
+      committer,
+    });
 
     const first = merges[0]!;
     const last = merges.at(-1)!;

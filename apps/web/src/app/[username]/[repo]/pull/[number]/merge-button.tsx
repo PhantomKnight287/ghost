@@ -12,6 +12,7 @@ import { useAction } from "next-safe-action/hooks";
 import { useState } from "react";
 import { toast } from "sonner";
 import { mergePullRequest } from "@/components/pull-requests/actions";
+import { onActionFailure } from "@/components/pull-requests/action-failure";
 import type { MergeMethod } from "@/components/pull-requests/common";
 import { Button } from "@/components/ui/button";
 import {
@@ -91,8 +92,11 @@ export function MergeButton({
       toast.success("Pull request merged.");
       router.refresh();
     },
-    onError: ({ error }) =>
-      toast.error(error.serverError ?? "Could not merge this pull request."),
+    onError: onActionFailure(
+      "Could not merge this pull request.",
+      toast.error,
+      () => router.refresh(),
+    ),
   });
 
   if (editing) {

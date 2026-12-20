@@ -208,10 +208,40 @@ export class GetIssuesResponseDTO {
 }
 
 export class IssueEventDetailsDTO {
-  @ApiProperty({ type: [RuleViolationDTO] })
+  @ApiPropertyOptional({ type: [RuleViolationDTO] })
   @ValidateNested({ each: true })
   @Type(() => RuleViolationDTO)
-  violations: RuleViolationDTO[];
+  @IsOptional()
+  violations?: RuleViolationDTO[];
+
+  @ApiPropertyOptional({
+    description: 'The stack a stack event is about, by its number.',
+  })
+  @IsInt()
+  @IsOptional()
+  stackNumber?: number;
+
+  @ApiPropertyOptional({
+    description: 'The base a base_ref_changed event moved from.',
+  })
+  @IsString()
+  @IsOptional()
+  from?: string;
+
+  @ApiPropertyOptional({
+    description: 'The base a base_ref_changed event moved to.',
+  })
+  @IsString()
+  @IsOptional()
+  to?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'The branch a base_ref_deleted event names, or a merged event landed on.',
+  })
+  @IsString()
+  @IsOptional()
+  ref?: string;
 }
 
 export class IssueTimelineEventDTO {

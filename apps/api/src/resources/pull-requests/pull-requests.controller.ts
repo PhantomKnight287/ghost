@@ -360,7 +360,7 @@ export class PullRequestsController {
     @Query() query: MergeRequirementsQueryDTO,
     @Session() session: UserSession,
   ) {
-    return this.pullRequests.mergeRequirements({
+    return this.stackMerge.requirements({
       username,
       repo,
       number,

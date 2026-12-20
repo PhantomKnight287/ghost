@@ -12,6 +12,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { createServerClient, notFoundIfHidden } from "@/lib/api/server";
 import { cn } from "@/lib/utils";
 import { CursorPagination } from "@/components/cursor-pagination";
+import { stackPosition } from "@/components/pull-requests/common";
 import { ThreadStateIcon } from "@/components/thread-state";
 
 const PAGE_SIZE = 20;
@@ -133,6 +134,11 @@ export default async function PullRequestsPage({
                     >
                       {pull.title}
                     </Link>
+                    {stackPosition(pull.stack) && (
+                      <Badge variant="outline" className="ml-2 rounded-full">
+                        Stack {stackPosition(pull.stack)}
+                      </Badge>
+                    )}
                     {pull.draft && pull.state === "open" && (
                       <Badge variant="outline" className="ml-2 rounded-full">
                         Draft

@@ -96,3 +96,64 @@ export function reviewerRows({
     });
   return [...rows.values()];
 }
+
+/** Where a request sits in its stack, such as "2 of 3", counted from the base; null outside a stack. */
+export function stackPosition(
+  stack: { size: number; position: number } | null | undefined,
+) {
+  return stack ? `${stack.position} of ${stack.size}` : null;
+}
+
+type Side = { ref: string; username: string | null; slug: string | null };
+
+const sameRepository = (head: Side, base: Side) =>
+  head.username !== null &&
+  head.username === base.username &&
+  head.slug === base.slug;
+
+/** The open requests that could go on top of `top`, a branch: in no stack, in this repository (a stack cannot cross forks), and not the stack's own base. The API still judges the chain; this only narrows what is offered. */
+export function stackCandidates(
+  pulls: {
+    number: number;
+    title: string;
+    stack: unknown;
+    head: Side;
+    base: Side;
+  }[],
+  {
+    top,
+    stackBase,
+    current,
+  }: {
+    top: string;
+    /** The stack's base branch, or null when the current request is in none, when its own base is the one no head may be. */
+    stackBase: string | null;
+    current: { number: number; head: Side; base: Side };
+  },
+) {
+  if (!sameRepository(current.head, current.base)) return [];
+  return pulls
+    .filter(
+      (pull) =>
+        pull.stack === null &&
+        pull.number !== current.number &&
+        pull.base.ref === top &&
+        pull.head.ref !== (stackBase ?? current.base.ref) &&
+        sameRepository(pull.head, pull.base),
+    )
+    .map(({ number, title }) => ({ number, title }));
+}
+
+/** Whether requests may be put on a stack from the page of one of its requests: a stack is extended while it is open, whichever of its requests is viewed, and a new one starts only from an open request. */
+export function canAddToStack({
+  canWrite,
+  stackOpen,
+  state,
+}: {
+  canWrite: boolean;
+  /** Whether the stack the request is in is open, or null when it is in none. */
+  stackOpen: boolean | null;
+  state: "open" | "closed" | "merged";
+}) {
+  return canWrite && (stackOpen ?? state === "open");
+}

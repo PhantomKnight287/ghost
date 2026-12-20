@@ -1104,6 +1104,8 @@ describe.skipIf(!hasBackends)('pull request rules', { timeout: 30_000 }, () => {
         allowedMethods: ['squash'],
         reviewsRequired: true,
         requiredContexts: [],
+        // Not in a stack.
+        stack: null,
       });
 
       const asAuthor = await requirements(number, author);

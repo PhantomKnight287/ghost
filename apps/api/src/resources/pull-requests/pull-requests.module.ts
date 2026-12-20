@@ -26,6 +26,8 @@ import { ReviewsController } from './reviews.controller.js';
 import { ReviewsService } from './reviews.service.js';
 import { MergeRequestsService } from './merge-requests.service.js';
 import { StackMergeService } from './stack-merge.service.js';
+import { StackRoutesService } from './stack-routes.service.js';
+import { StacksController } from './stacks.controller.js';
 import { StacksService } from './stacks.service.js';
 import { ViewedFilesService } from './viewed-files.service.js';
 import { ViewerPullRequestsController } from './viewer-pull-requests.controller.js';
@@ -43,6 +45,7 @@ import { ViewerPullRequestsController } from './viewer-pull-requests.controller.
     ViewerPullRequestsController,
     ReviewsController,
     ReviewRequestsController,
+    StacksController,
   ],
   providers: [
     PullRequestsService,
@@ -52,6 +55,7 @@ import { ViewerPullRequestsController } from './viewer-pull-requests.controller.
     ReviewRequestsService,
     ReviewThreadsService,
     StacksService,
+    StackRoutesService,
     StackMergeService,
     MergeRequestsService,
     UsersService,

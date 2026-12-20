@@ -190,7 +190,7 @@ export function Timeline({
             <FromNowHoverCard date={event.createdAt} />
           </p>
           <ul className="mt-1 ml-6 list-disc">
-            {event.details?.violations.map((violation) => (
+            {event.details?.violations?.map((violation) => (
               <li
                 key={`${violation.rulesetId}:${violation.requirement ?? violation.rule}`}
               >
