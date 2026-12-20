@@ -104,6 +104,7 @@ import {
   UnrelatedHistoriesError,
   UnrelatedRepositoriesError,
 } from '../../lib/pull-requests/pull-requests.errors.js';
+import { StacksService } from './stacks.service.js';
 import { StackedBaseChangeError } from '../../lib/pull-requests/stacks.errors.js';
 import { CommitChecksService } from '../checks/commit-checks.service.js';
 import type { AuthorizedRepository } from '../../lib/repositories/access/repository-access.js';
@@ -157,6 +158,7 @@ export class PullRequestsService {
     private readonly commitChecks: CommitChecksService,
     private readonly verdicts: RulesetVerdictsService,
     private readonly mergeBuilder: MergeBuilderService,
+    private readonly stacks: StacksService,
   ) {}
 
   async createPullRequest({
@@ -1443,6 +1445,10 @@ export class PullRequestsService {
         ),
     ]);
 
+    // One query for the page, not one per request.
+    const stackById = await this.stacks.stackOf(
+      pullRequests.map((pullRequest) => pullRequest.id),
+    );
     const sideById = new Map(sides.map((side) => [side.repositoryId, side]));
     const authorById = new Map(authors.map((author) => [author.id, author]));
     // A deleted head repository has no row, and reads as null rather than as some other repository.
@@ -1468,6 +1474,13 @@ export class PullRequestsService {
         authorImage: author?.image ?? null,
         createdAt: pullRequest.createdAt.toISOString(),
         updatedAt: pullRequest.updatedAt.toISOString(),
+        stack: stackById.has(pullRequest.id)
+          ? {
+              number: stackById.get(pullRequest.id)!.number,
+              size: stackById.get(pullRequest.id)!.size,
+              position: stackById.get(pullRequest.id)!.position,
+            }
+          : null,
       };
     });
   }

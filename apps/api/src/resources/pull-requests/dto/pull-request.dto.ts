@@ -37,6 +37,20 @@ export class PullRequestSideDTO {
   ref: string;
 }
 
+export class PullRequestStackDTO {
+  @ApiProperty({ description: "The stack's own number in the repository." })
+  @IsInt()
+  number: number;
+
+  @ApiProperty({ description: 'How many requests the stack holds.' })
+  @IsInt()
+  size: number;
+
+  @ApiProperty({ description: '1 is the request closest to the base.' })
+  @IsInt()
+  position: number;
+}
+
 export class PullRequestDTO {
   @ApiProperty()
   @IsString()
@@ -106,6 +120,16 @@ export class PullRequestDTO {
   @ApiProperty()
   @IsISO8601()
   updatedAt: string;
+
+  @ApiProperty({
+    type: PullRequestStackDTO,
+    nullable: true,
+    description: 'The stack this request is in, or null.',
+  })
+  @ValidateNested()
+  @Type(() => PullRequestStackDTO)
+  @IsOptional()
+  stack: PullRequestStackDTO | null;
 }
 
 export class SquashMessageDTO {
