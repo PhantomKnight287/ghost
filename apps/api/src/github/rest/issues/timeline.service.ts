@@ -1,3 +1,4 @@
+import { DomainError } from '../../../domain/errors.js';
 import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -80,20 +81,17 @@ export class GithubTimelineService {
   ) {
     const repository = await this.github.readable(owner, repo, viewer);
     const page = pageOf(query);
-    const { events, issueNumbers } = await this.issues.listRepositoryEvents({
-      username: owner,
-      repo,
-      requesterId: viewer?.userId,
-      page: page.page,
-      perPage: page.perPage + 1,
-      types: GITHUB_EVENT_TYPES as never,
-    });
+    const { events, total, issueNumbers } =
+      await this.issues.listRepositoryEvents({
+        username: owner,
+        repo,
+        requesterId: viewer?.userId,
+        page: page.page,
+        perPage: page.perPage,
+        types: GITHUB_EVENT_TYPES as never,
+      });
     const shown = events;
-    const rests = await this.items(
-      repository,
-      viewer,
-      shown.slice(0, page.perPage),
-    );
+    const rests = await this.items(repository, viewer, shown);
     const issues = new Map(
       await Promise.all(
         [...new Set(issueNumbers.values())].map(
@@ -109,9 +107,6 @@ export class GithubTimelineService {
       ...rest,
       issue: issues.get(issueNumbers.get(shown[index]!.event.issueId)!),
     }));
-    // The repository-wide list is paged by the database; one item past the page says there is another.
-    const total =
-      page.offset + items.length + (events.length > page.perPage ? 1 : 0);
     return new RestPage(items, page, total);
   }
 
@@ -129,12 +124,35 @@ export class GithubTimelineService {
       requesterId: viewer?.userId,
     });
     // A commit that mentions the issue is GitHub's commit reference, which Ghost does not produce.
-    const shown = timeline.filter(
+    const candidates = timeline.filter(
       (item) =>
         timelineKind(item) !== null &&
         !(item.kind === 'reference' && item.sourceType === 'commit') &&
         keep(item),
     );
+    // The token's own limits apply to a reference's source, so drop the ones it cannot read before the page and its total are cut.
+    const readable = await Promise.all(
+      candidates.map(async (item) => {
+        if (item.kind !== 'reference') return true;
+        if (!item.source) return false;
+        const source = await this.github
+          .getIssue(
+            {
+              owner: item.repository.username,
+              repo: item.repository.slug,
+              viewer,
+            },
+            item.source.number,
+          )
+          .catch((error) => {
+            // Not found, forbidden or out of the token's scope: the viewer cannot see it.
+            if (error instanceof DomainError) return null;
+            throw error;
+          });
+        return source !== null;
+      }),
+    );
+    const shown = candidates.filter((_, index) => readable[index]);
     const page = pageOf(query);
     const items = await this.items(
       repository,
@@ -163,7 +181,9 @@ export class GithubTimelineService {
             ]
           : item.kind === 'reference'
             ? [item.actorUsername]
-            : [],
+            : item.kind === 'review'
+              ? [item.authorUsername ?? '']
+              : [],
       ),
       labels: [],
     });
@@ -230,16 +250,14 @@ export class GithubTimelineService {
           };
         }
         if (item.kind === 'reference') {
-          const issue = await this.github
-            .getIssue(
-              {
-                owner: item.repository.username,
-                repo: item.repository.slug,
-                viewer,
-              },
-              item.source?.number ?? 0,
-            )
-            .catch(() => null);
+          const issue = await this.github.getIssue(
+            {
+              owner: item.repository.username,
+              repo: item.repository.slug,
+              viewer,
+            },
+            item.source?.number ?? 0,
+          );
           return {
             actor: user(item.actorUsername),
             created_at: item.createdAt,

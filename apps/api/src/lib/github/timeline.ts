@@ -15,10 +15,10 @@ export type TimelineItemLike = {
 };
 
 export type TimelinePageArgs = {
-  first?: number;
-  after?: string;
-  last?: number;
-  before?: string;
+  first?: number | null;
+  after?: string | null;
+  last?: number | null;
+  before?: string | null;
   skip?: number;
   since?: Date;
   itemTypes?: string[];
@@ -112,8 +112,12 @@ function sortKey(cursor: string) {
 /** Pages a timeline sorted oldest first the way GitHub's `timelineItems` does: `since` and `itemTypes` filter, `after` and `before` cut, `skip` drops from the front, `first` or `last` take; items with no GitHub kind are never counted. */
 export function pageTimeline<T extends TimelineItemLike>(
   items: T[],
-  { first, after, last, before, skip, since, itemTypes }: TimelinePageArgs,
+  args: TimelinePageArgs,
 ) {
+  // GraphQL hands an omitted argument over as null as often as undefined.
+  const { after, before, skip, since, itemTypes } = args;
+  const first = args.first ?? undefined;
+  const last = args.last ?? undefined;
   const known = items.filter((item) => timelineKind(item) !== null);
   const filtered = known.filter(
     (item) =>

@@ -446,6 +446,8 @@ export class StackMergeService {
                 actorId: p.requesterId,
                 type: 'merged',
                 commitSha: mergeCommitSha,
+                // An upper request keeps the lower one's branch as its base, so the branch the stack landed on is recorded here.
+                details: { ref: baseRef },
               });
               if (verdict.bypassed.length > 0) {
                 await tx.insert(schema.issueEvent).values({

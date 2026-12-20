@@ -57,11 +57,20 @@ export class TimelineNodesService {
       requesterId: viewer?.userId,
     });
     // A commit that mentions the issue is GitHub's ReferencedEvent, which Ghost does not produce; an issue's timeline shows only what GitHub's issue timeline has.
-    const shown = timeline.filter((item) => {
+    const candidates = timeline.filter((item) => {
       if (item.kind === 'reference' && item.sourceType === 'commit')
         return false;
       return parent.kind === 'PullRequest' || timelineKind(item)?.onIssues;
     });
+    // The token's own limits apply to a reference's source, so drop the ones it cannot read before the page and its counts are cut.
+    const readable = await Promise.all(
+      candidates.map(async (item) =>
+        item.kind === 'reference' && item.sourceIssueId
+          ? !!(await this.repositories.issueById(item.sourceIssueId, viewer))
+          : item.kind !== 'reference',
+      ),
+    );
+    const shown = candidates.filter((_, index) => readable[index]);
     const page = pageTimeline(shown, args);
     // The repository's labels, read once for the page and only if a label event is on it.
     let read: Promise<LabelRow[]> | undefined;
@@ -131,7 +140,11 @@ export class TimelineNodesService {
           source.repositoryGhostId !== parent.repositoryGhostId,
         source,
         target: parent,
-        willCloseTarget: false,
+        // Only an open pull request's closing keyword is still pending; a merged one has already closed it.
+        willCloseTarget:
+          item.closing &&
+          item.source?.isPullRequest &&
+          item.source.state === 'open',
         url: `${parent.url}${anchor}`,
         resourcePath: `${parent.resourcePath}${anchor}`,
       });
@@ -215,7 +228,7 @@ export class TimelineNodesService {
             ...located,
             pullRequest,
             commitSha: event.commitSha,
-            mergeRefName: pullRequest?.baseRefName ?? '',
+            mergeRefName: event.details?.ref ?? pullRequest?.baseRefName ?? '',
           };
         case 'ready_for_review':
         case 'converted_to_draft':

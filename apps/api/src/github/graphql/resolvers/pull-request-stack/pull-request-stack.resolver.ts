@@ -148,13 +148,13 @@ export class PullRequestStackResolver {
     @Args('first', { type: () => Int, nullable: true }) first?: number,
     @Args('after', { type: () => String, nullable: true }) after?: string,
     @Args('last', { type: () => Int, nullable: true }) last?: number,
-    // GitHub takes `before`; a stack is small enough that `after` and `last` cover it.
-    @Args('before', { type: () => String, nullable: true }) _before?: string,
+    @Args('before', { type: () => String, nullable: true }) before?: string,
   ) {
     return sliceConnection(await this.stacks.entries(stack), {
       first,
       after,
       last,
+      before,
     });
   }
 }

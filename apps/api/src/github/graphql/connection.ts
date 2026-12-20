@@ -88,15 +88,25 @@ export function sliceConnection<T>(
     first,
     last,
     after,
-  }: { first?: number | null; last?: number | null; after?: string | null },
+    before,
+  }: {
+    first?: number | null;
+    last?: number | null;
+    after?: string | null;
+    before?: string | null;
+  },
 ): ConnectionOf<T> {
   const start = cursorOffset(after);
-  const rest = items.slice(start);
+  // `before` is an exclusive upper bound: the cursor of offset n is the item at index n - 1.
+  const limit = before
+    ? Math.min(items.length, Math.max(0, cursorOffset(before) - 1))
+    : items.length;
+  const rest = items.slice(start, Math.max(start, limit));
   const nodes =
     last != null
-      ? rest.slice(rest.length - Math.max(0, last))
+      ? rest.slice(Math.max(0, rest.length - Math.max(0, last)))
       : rest.slice(0, Math.max(0, first ?? rest.length));
-  const end = last != null ? items.length : start + nodes.length;
+  const end = last != null ? start + rest.length : start + nodes.length;
   return {
     nodes,
     edges: nodes.map((node, index) => ({
@@ -106,8 +116,9 @@ export function sliceConnection<T>(
     totalCount: items.length,
     pageInfo: {
       hasNextPage: end < items.length,
-      hasPreviousPage: last != null ? nodes.length < rest.length : start > 0,
-      startCursor: null,
+      hasPreviousPage: last != null ? end - nodes.length > 0 : start > 0,
+      startCursor:
+        nodes.length > 0 ? offsetCursor(end - nodes.length + 1) : null,
       endCursor: nodes.length > 0 ? offsetCursor(end) : null,
     },
   };

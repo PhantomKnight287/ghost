@@ -1101,15 +1101,21 @@ export class IssuesService {
       requesterId,
       operation: 'read',
     });
-    const rows = await this.eventRows(
-      and(
-        eq(schema.issue.repositoryId, repository.id),
-        types ? inArray(schema.issueEvent.type, types) : undefined,
-      ),
-    )
-      .orderBy(desc(schema.issueEvent.createdAt), desc(schema.issueEvent.id))
-      .limit(perPage)
-      .offset((page - 1) * perPage);
+    const where = and(
+      eq(schema.issue.repositoryId, repository.id),
+      types ? inArray(schema.issueEvent.type, types) : undefined,
+    );
+    const [rows, [counted]] = await Promise.all([
+      this.eventRows(where)
+        .orderBy(desc(schema.issueEvent.createdAt), desc(schema.issueEvent.id))
+        .limit(perPage)
+        .offset((page - 1) * perPage),
+      this.db
+        .select({ total: count() })
+        .from(schema.issueEvent)
+        .innerJoin(schema.issue, eq(schema.issue.id, schema.issueEvent.issueId))
+        .where(where),
+    ]);
     const events = await this.withReadableSources(
       rows,
       repository.id,
@@ -1117,6 +1123,8 @@ export class IssuesService {
     );
     return {
       events,
+      /** Every event the filter matches, not just this page's. */
+      total: counted?.total ?? 0,
       issueNumbers: new Map(
         rows.map((row) => [row.event.issueId, row.issueNumber]),
       ),

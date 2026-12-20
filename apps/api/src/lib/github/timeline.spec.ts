@@ -102,6 +102,13 @@ describe('timelineKind', () => {
 });
 
 describe('pageTimeline', () => {
+  it('treats null counts as omitted', () => {
+    expect(ids(pageTimeline(items, { first: null, last: 2 }))).toEqual(
+      ids(pageTimeline(items, { last: 2 })),
+    );
+    expect(pageTimeline(items, { last: null }).nodes.length).toBeGreaterThan(0);
+  });
+
   it('filters by itemTypes and since, counting before and after', () => {
     const page = pageTimeline(items, {
       itemTypes: ['ISSUE_COMMENT', 'CLOSED_EVENT'],

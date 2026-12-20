@@ -70,6 +70,27 @@ describe('sliceConnection', () => {
   });
 });
 
+describe('sliceConnection backward paging', () => {
+  const items = ['a', 'b', 'c'];
+
+  it('stops before the `before` cursor, exclusive', () => {
+    const { edges } = sliceConnection(items, { first: 3 });
+    const page = sliceConnection(items, { last: 1, before: edges![2]!.cursor });
+    expect(page.nodes).toEqual(['b']);
+    expect(page.pageInfo).toMatchObject({
+      hasNextPage: true,
+      hasPreviousPage: true,
+    });
+  });
+
+  it('returns every item when `last` exceeds the list, and names the first edge in startCursor', () => {
+    const page = sliceConnection(items, { last: 4 });
+    expect(page.nodes).toEqual(items);
+    expect(page.pageInfo.startCursor).toBe(page.edges![0]!.cursor);
+    expect(page.pageInfo.hasPreviousPage).toBe(false);
+  });
+});
+
 describe('keysetPageInfo', () => {
   it('has a previous page only after a cursor, and ends where the page says', () => {
     expect(keysetPageInfo({ hasMore: true, nextCursor: 'n' }, null)).toEqual({

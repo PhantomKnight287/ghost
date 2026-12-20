@@ -148,6 +148,7 @@ export class IssueReferencesService {
           id: schema.issueReference.id,
           sourceType: schema.issueReference.sourceType,
           sourceIssueId: schema.issueReference.sourceIssueId,
+          closing: schema.issueReference.closing,
           actorId: schema.issueReference.actorId,
           commitSha: sql<
             string | null

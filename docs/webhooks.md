@@ -141,9 +141,9 @@ A receiver or library that already checks GitHub's `X-Hub-Signature-256` works u
 
 ## Stacks
 
-Every pull request event's `pullRequest` carries `stack`: `{ number, baseRef, size, position }` for a request in a stack, counted from the base, or `null`. It is read when the delivery is made.
+Every pull request event's `pullRequest` carries `stack`: `{ number, baseRef, size, position }` for a request in a stack, counted from the base, or `null`. It is read when the payload is built at fanout, and a retry sends the same body, so it stays as it was then even if the stack changes before the delivery is made.
 
-`pull_request.stacked` is sent once for each request that joins a stack: one per request when a stack is created, and one per request `add` puts on top. Nothing is sent when requests leave a stack. Its top-level `stack` is the stack as it was when that request joined, so a delivery made after the stack changed still says what happened; `pullRequest.stack` is the stack as it is now.
+`pull_request.stacked` is sent once for each request that joins a stack: one per request when a stack is created, and one per request `add` puts on top. Nothing is sent when requests leave a stack. Its top-level `stack` is the stack as it was when that request joined, so a delivery made after the stack changed still says what happened; `pullRequest.stack` is the stack as it was when the payload was built.
 
 ## Retries
 
