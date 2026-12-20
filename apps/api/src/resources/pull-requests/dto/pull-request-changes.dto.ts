@@ -329,10 +329,36 @@ export class MergeRequirementsIncludedDTO {
   blockers: (typeof STACK_BLOCKERS)[number][];
 }
 
+export class MergeRequirementsAboveDTO {
+  @ApiProperty({ description: 'The pull request number.' })
+  @IsInt()
+  number: number;
+
+  @ApiProperty()
+  @IsString()
+  title: string;
+}
+
 export class MergeRequirementsStackDTO {
   @ApiProperty({ description: "The stack's own number." })
   @IsInt()
   stackNumber: number;
+
+  @ApiProperty({
+    example: 'main',
+    description: "The branch the stack lands on: the stack's base.",
+  })
+  @IsString()
+  baseRef: string;
+
+  @ApiProperty({
+    type: [MergeRequirementsAboveDTO],
+    description:
+      'The unmerged requests above this one, bottom first. They stay open when it merges, and the next is retargeted to the base.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => MergeRequirementsAboveDTO)
+  above: MergeRequirementsAboveDTO[];
 
   @ApiProperty({
     type: [MergeRequirementsIncludedDTO],
@@ -366,7 +392,7 @@ export class MergeRequirementsDTO {
     type: MergeRequirementsStackDTO,
     nullable: true,
     description:
-      'The stack group a merge takes in, or null for a request in no stack, or the lowest unmerged one of its stack.',
+      'The stack group a merge takes in, or null for a request in no stack.',
   })
   @ValidateNested()
   @Type(() => MergeRequirementsStackDTO)

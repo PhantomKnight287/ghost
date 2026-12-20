@@ -32,6 +32,8 @@ const requirements = (
   requiredContexts: [],
   stack: stack && {
     stackNumber: 4,
+    baseRef: "main",
+    above: [],
     includes: [included(1), included(2), included(3, { target: true })],
     groupViolations: [],
     groupBypassed: [],
@@ -74,16 +76,17 @@ const mergeDisabled = (html: string) => {
 };
 
 describe("MergePanel for a stacked request", () => {
-  test("names the requests a merge also merges, linked, and not the target", () => {
+  test("names the requests a merge lands, in order, linked", () => {
     const html = render({ requirements: requirements({}) });
-    expect(html).toContain("also merges");
+    expect(html).toContain(
+      "Merging lands 3 pull requests on main, bottom first",
+    );
     expect(html).toContain('href="/alice/app/pull/1"');
     expect(html).toContain('href="/alice/app/pull/2"');
-    expect(html).not.toContain('href="/alice/app/pull/3"');
   });
 
   test("says nothing about a stack for a request in none", () => {
-    expect(render()).not.toContain("also merges");
+    expect(render()).not.toContain("stack #");
   });
 
   test("blocks the merge and names the entry for each kind of blocker", () => {
@@ -135,7 +138,7 @@ describe("MergePanel for a stacked request", () => {
       mergeCommitSha: "abcdef1234567",
       requirements: requirements({}),
     });
-    expect(html).not.toContain("also merges");
+    expect(html).not.toContain("Merging lands");
   });
 
   test("offers the bypass when only the group's rules allow disjoint methods", () => {
@@ -154,5 +157,16 @@ describe("MergePanel for a stacked request", () => {
       },
     });
     expect(html).toContain("Merge anyway, bypassing ruleset requirements");
+  });
+
+  test("says on the bottom request that it merges alone and what stays above", () => {
+    const html = render({
+      requirements: requirements({
+        includes: [included(1, { target: true })],
+        above: [{ number: 2, title: "Land 2" }],
+      }),
+    });
+    expect(html).toContain("Bottom of stack #4, merges on its own");
+    expect(html).toContain("#2 moves onto main");
   });
 });

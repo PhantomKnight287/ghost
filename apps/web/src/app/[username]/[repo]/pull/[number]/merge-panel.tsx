@@ -26,13 +26,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { UserLink } from "@/components/users/user-link";
 import type { components } from "@/lib/api/v1";
 import { MergeButton } from "./merge-button";
-
-const stackBlockerText = {
-  draft: "is a draft; mark it ready for review before merging.",
-  closed: "is closed; reopen it or unstack it before merging.",
-  not_rebased:
-    "needs rebasing onto the request below it; run gh stack rebase and push.",
-} as const;
+import { StackMergeDetails, stackMergeSummary } from "./stack-merge-details";
 
 export function MergePanel({
   username,
@@ -106,13 +100,7 @@ export function MergePanel({
   const bypassable = once(
     shown([...(requirements?.bypassed ?? []), ...(group?.groupBypassed ?? [])]),
   );
-  // A draft target is already said by the draft section, so only the others and a rebase are listed here.
-  const stackBlockers = (group?.includes ?? []).flatMap((entry) =>
-    entry.blockers
-      .filter((blocker) => !(entry.target && blocker === "draft"))
-      .map((blocker) => ({ entry, blocker })),
-  );
-  const alsoMerged = (group?.includes ?? []).filter((entry) => !entry.target);
+  const stackSummary = group ? stackMergeSummary(group) : null;
   const methodBypassable = [
     ...(requirements?.bypassed ?? []),
     ...(group?.groupBypassed ?? []),
@@ -123,7 +111,9 @@ export function MergePanel({
   const needsBypass =
     bypassable.length > 0 || (allowed.length === 0 && methodBypassable);
   const blocked =
-    blocking.length > 0 || methods.length === 0 || stackBlockers.length > 0;
+    blocking.length > 0 ||
+    methods.length === 0 ||
+    stackSummary?.blocked === true;
 
   const draftToggle = useAction(setDraft, {
     onSuccess: ({ input }) => {
@@ -281,41 +271,17 @@ export function MergePanel({
         </Section>
       )}
 
-      {alsoMerged.length > 0 && (
+      {group && stackSummary && (
         <Section
           icon={<Layers className="size-4" />}
           tone={
-            stackBlockers.length > 0
+            stackSummary.blocked
               ? "bg-red-500 text-white"
               : "bg-muted text-muted-foreground"
           }
-          title={
-            stackBlockers.length > 0
-              ? "Merging is blocked by this pull request's stack"
-              : `Merging also merges ${alsoMerged.length} other pull request${alsoMerged.length === 1 ? "" : "s"} in its stack`
-          }
+          title={stackSummary.title}
         >
-          <ul className="mt-1 flex flex-col gap-1">
-            {alsoMerged.map((entry) => (
-              <li key={entry.number}>
-                <Link
-                  href={`/${username}/${repo}/pull/${entry.number}`}
-                  className="text-foreground hover:underline"
-                >
-                  #{entry.number} {entry.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {stackBlockers.length > 0 && (
-            <ul className="mt-2 flex flex-col gap-1 text-foreground">
-              {stackBlockers.map(({ entry, blocker }) => (
-                <li key={`${entry.number}:${blocker}`}>
-                  #{entry.number} {stackBlockerText[blocker]}
-                </li>
-              ))}
-            </ul>
-          )}
+          <StackMergeDetails username={username} repo={repo} stack={group} />
         </Section>
       )}
 

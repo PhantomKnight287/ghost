@@ -30936,6 +30936,22 @@
           "seq"
         ]
       },
+      "MergeRequirementsAboveDTO": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "description": "The pull request number."
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "title"
+        ]
+      },
       "StackMergeBlocker": {
         "type": "string",
         "enum": [
@@ -31050,6 +31066,18 @@
             "type": "number",
             "description": "The stack's own number."
           },
+          "baseRef": {
+            "type": "string",
+            "example": "main",
+            "description": "The branch the stack lands on: the stack's base."
+          },
+          "above": {
+            "description": "The unmerged requests above this one, bottom first. They stay open when it merges, and the next is retargeted to the base.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeRequirementsAboveDTO"
+            }
+          },
           "includes": {
             "description": "The unmerged entries a merge takes in, bottom first, the request being merged last.",
             "type": "array",
@@ -31074,6 +31102,8 @@
         },
         "required": [
           "stackNumber",
+          "baseRef",
+          "above",
           "includes",
           "groupViolations",
           "groupBypassed"
@@ -31084,7 +31114,7 @@
         "properties": {
           "stack": {
             "nullable": true,
-            "description": "The stack group a merge takes in, or null for a request in no stack, or the lowest unmerged one of its stack.",
+            "description": "The stack group a merge takes in, or null for a request in no stack.",
             "type": "object",
             "allOf": [
               {

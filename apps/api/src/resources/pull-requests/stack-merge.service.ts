@@ -242,7 +242,7 @@ export class StackMergeService {
     };
   }
 
-  /** The unmerged entries a merge of this request takes in, bottom first with the target last, each with what blocks it; null when the request is in no stack or nothing below it is unmerged. Reports blockers and never throws for one. */
+  /** The unmerged entries a merge of this request takes in, bottom first with the target last, each with what blocks it, and what stays open above it; null when the request is in no stack. Reports blockers and never throws for one. */
   async inspectGroup(p: PullRequestRef & { requesterId: string }) {
     const view = await this.view({ ...p, operation: 'read' });
     if (!view.stack) return null;
@@ -254,14 +254,20 @@ export class StackMergeService {
         target: named === undefined,
         blockers,
       }));
-    return includes.length > 1
-      ? {
-          stackNumber: view.stack.number,
-          includes,
-          base: view.base,
-          baseRef: view.stack.baseRef,
-        }
-      : null;
+    const target = view.entries.findIndex(
+      ({ number }) => number === view.pullRequest.number,
+    );
+    return {
+      stackNumber: view.stack.number,
+      includes,
+      // What stays open above the request: it is retargeted when this one merges, but not merged with it.
+      above: view.entries
+        .slice(target + 1)
+        .filter(({ merged }) => !merged)
+        .map(({ number, title }) => ({ number, title })),
+      base: view.base,
+      baseRef: view.stack.baseRef,
+    };
   }
 
   /** The merge methods the rulesets allow on the stack's base branch. An upper entry's own base is the branch below it, which no ruleset need name, so its own requirements cannot say. */
@@ -318,7 +324,9 @@ export class StackMergeService {
     const allowed = await this.allowedMethodsFor(group.base, group.baseRef);
     // Building the group is real work, so only someone who could merge it asks for it.
     const judged =
-      clear && atLeast(group.base.viewerRole, 'write')
+      clear &&
+      group.includes.length > 1 &&
+      atLeast(group.base.viewerRole, 'write')
         ? await this.judgeAcrossMethods(p, allowed).catch((error: unknown) => {
             // A group the merge itself would refuse, such as one that does not apply, says so when merged.
             if (error instanceof DomainError)
@@ -333,7 +341,9 @@ export class StackMergeService {
       ),
       stack: {
         stackNumber: group.stackNumber,
+        baseRef: group.baseRef,
         includes: group.includes,
+        above: group.above,
         groupViolations: judged.violations,
         groupBypassed: judged.bypassed,
       },

@@ -5,7 +5,6 @@ import {
   canAddToStack,
   reviewerRows,
   stackCandidates,
-  stackPosition,
   titleFromBranch,
 } from "./common";
 
@@ -75,16 +74,6 @@ describe("reviewerRows", () => {
     });
 
     expect(rows).toEqual([]);
-  });
-});
-
-describe("stackPosition", () => {
-  it("reads as where the request sits in its stack", () => {
-    expect(stackPosition({ size: 3, position: 2 })).toBe("2 of 3");
-  });
-
-  it("is null for a request in no stack", () => {
-    expect(stackPosition(null)).toBeNull();
   });
 });
 

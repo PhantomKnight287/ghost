@@ -68,6 +68,27 @@ describe.skipIf(!hasBackends)(
       });
     });
 
+    it('describes the stack for the bottom request too, naming what stays above it', async () => {
+      const repo = await fx.stacked();
+      const { stack } = await requirements(repo, 1);
+      expect(stack).toMatchObject({
+        baseRef: 'main',
+        includes: [{ number: 1, target: true, blockers: [] }],
+        above: [
+          { number: 2, title: 'Land b' },
+          { number: 3, title: 'Land c' },
+        ],
+        groupViolations: [],
+      });
+    });
+
+    it('lists nothing above the top request', async () => {
+      const repo = await fx.stacked();
+      const { stack } = await requirements(repo, 3);
+      expect(stack.above).toEqual([]);
+      expect(stack.baseRef).toBe('main');
+    });
+
     it('is null for a request in no stack, and keeps the existing fields', async () => {
       const repo = await fx.chain();
       const body = await requirements(repo, 2);

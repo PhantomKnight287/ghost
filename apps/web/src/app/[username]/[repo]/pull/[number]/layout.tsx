@@ -15,6 +15,7 @@ import { createServerClient, notFoundIfHidden } from "@/lib/api/server";
 import { cn } from "@/lib/utils";
 
 import { PullRequestNav } from "./pull-request-nav";
+import { StackStrip } from "./stack-strip";
 import { threadStateStyle } from "@/components/thread-state";
 
 export async function generateMetadata({
@@ -50,6 +51,12 @@ export default async function PullRequestLayout({
   if (!pull.data) {
     throw new Error(`Failed to load pull request #${number}`);
   }
+
+  const stack = pull.data.stack
+    ? await client.GET("/api/repositories/{username}/{repo}/stacks/{number}", {
+        params: { path: { username, repo, number: pull.data.stack.number } },
+      })
+    : null;
 
   const { state, base, head } = pull.data;
   // Server-computed: the author, or whoever can write to the base repository.
@@ -128,6 +135,15 @@ export default async function PullRequestLayout({
           </div>
         </div>
       </div>
+
+      {stack?.data && (
+        <StackStrip
+          username={username}
+          repo={repo}
+          current={pull.data.number}
+          stack={stack.data}
+        />
+      )}
 
       {head.username === null && state === "closed" && (
         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">

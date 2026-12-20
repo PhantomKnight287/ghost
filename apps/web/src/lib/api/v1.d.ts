@@ -7063,6 +7063,11 @@ export interface components {
             /** @description Sequence the merge landed at in the base log. */
             seq: number;
         };
+        MergeRequirementsAboveDTO: {
+            /** @description The pull request number. */
+            number: number;
+            title: string;
+        };
         /**
          * @description Why the merge would refuse this entry.
          * @enum {string}
@@ -7097,6 +7102,13 @@ export interface components {
         MergeRequirementsStackDTO: {
             /** @description The stack's own number. */
             stackNumber: number;
+            /**
+             * @description The branch the stack lands on: the stack's base.
+             * @example main
+             */
+            baseRef: string;
+            /** @description The unmerged requests above this one, bottom first. They stay open when it merges, and the next is retargeted to the base. */
+            above: components["schemas"]["MergeRequirementsAboveDTO"][];
             /** @description The unmerged entries a merge takes in, bottom first, the request being merged last. */
             includes: components["schemas"]["MergeRequirementsIncludedDTO"][];
             /** @description Unmet requirements of the group as a whole, which the viewer cannot bypass. Empty while an entry has a blocker, since the group is then not judged. */
@@ -7105,7 +7117,7 @@ export interface components {
             groupBypassed: components["schemas"]["RuleViolationDTO"][];
         };
         MergeRequirementsDTO: {
-            /** @description The stack group a merge takes in, or null for a request in no stack, or the lowest unmerged one of its stack. */
+            /** @description The stack group a merge takes in, or null for a request in no stack. */
             stack: components["schemas"]["MergeRequirementsStackDTO"] | null;
             /** @description Unmet requirements the viewer cannot bypass; any one blocks the merge. */
             violations: components["schemas"]["RuleViolationDTO"][];
