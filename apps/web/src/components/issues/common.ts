@@ -54,6 +54,9 @@ export const updateLabelSchema = createLabelSchema.extend({
   description: createLabelSchema.shape.description.unwrap().nullable(),
 });
 
+const stackName = (number?: number) =>
+  number === undefined ? "a stack" : `stack #${number}`;
+
 /** What happened, without who did it: the timeline links the actor in front of it. */
 export function eventDescription(
   event: {
@@ -62,6 +65,7 @@ export function eventDescription(
     assigneeUsername: string | null;
     oldTitle: string | null;
     newTitle: string | null;
+    details?: { stackNumber?: number; from?: string; to?: string } | null;
   },
   noun: "issue" | "pull request" = "issue",
 ): string {
@@ -84,6 +88,14 @@ export function eventDescription(
       return "deleted the base branch";
     case "automatic_base_change_succeeded":
       return "changed the base branch automatically";
+    case "added_to_stack":
+      return `added this ${noun} to ${stackName(event.details?.stackNumber)}`;
+    case "removed_from_stack":
+      return `removed this ${noun} from ${stackName(event.details?.stackNumber)}`;
+    case "base_ref_changed":
+      return event.details?.from && event.details.to
+        ? `changed the base branch from ${event.details.from} to ${event.details.to}`
+        : "changed the base branch";
     case "renamed":
       return `renamed this ${noun}`;
     case "edited":

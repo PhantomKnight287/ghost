@@ -63,4 +63,46 @@ describe("eventDescription", () => {
   it("names the merge", () => {
     expect(described("merged")).toBe("merged this pull request");
   });
+
+  describe("stack events", () => {
+    const withDetails = (
+      type: string,
+      details: { stackNumber?: number; from?: string; to?: string } | null,
+    ) =>
+      eventDescription(
+        {
+          type,
+          labelName: null,
+          assigneeUsername: null,
+          oldTitle: null,
+          newTitle: null,
+          details,
+        },
+        "pull request",
+      );
+
+    it("names the stack a request joined or left", () => {
+      expect(withDetails("added_to_stack", { stackNumber: 4 })).toBe(
+        "added this pull request to stack #4",
+      );
+      expect(withDetails("removed_from_stack", { stackNumber: 4 })).toBe(
+        "removed this pull request from stack #4",
+      );
+    });
+
+    it("still reads without the stack's number", () => {
+      expect(withDetails("added_to_stack", null)).toBe(
+        "added this pull request to a stack",
+      );
+    });
+
+    it("names both branches of a base change", () => {
+      expect(withDetails("base_ref_changed", { from: "a", to: "main" })).toBe(
+        "changed the base branch from a to main",
+      );
+      expect(withDetails("base_ref_changed", null)).toBe(
+        "changed the base branch",
+      );
+    });
+  });
 });

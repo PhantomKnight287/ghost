@@ -96,3 +96,10 @@ export function reviewerRows({
     });
   return [...rows.values()];
 }
+
+/** Where a request sits in its stack, such as "2 of 3", counted from the base; null outside a stack. */
+export function stackPosition(
+  stack: { size: number; position: number } | null | undefined,
+) {
+  return stack ? `${stack.position} of ${stack.size}` : null;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { IssueTimelineItem } from "@/types/issue";
-import { reviewerRows, titleFromBranch } from "./common";
+import { reviewerRows, stackPosition, titleFromBranch } from "./common";
 
 describe("titleFromBranch", () => {
   it("turns the branch's last segment into a sentence", () => {
@@ -69,5 +69,15 @@ describe("reviewerRows", () => {
     });
 
     expect(rows).toEqual([]);
+  });
+});
+
+describe("stackPosition", () => {
+  it("reads as where the request sits in its stack", () => {
+    expect(stackPosition({ size: 3, position: 2 })).toBe("2 of 3");
+  });
+
+  it("is null for a request in no stack", () => {
+    expect(stackPosition(null)).toBeNull();
   });
 });
