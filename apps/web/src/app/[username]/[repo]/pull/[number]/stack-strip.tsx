@@ -3,6 +3,7 @@ import { ChevronRight, GitBranch, Layers } from "lucide-react";
 import Link from "next/link";
 
 import { ThreadStateIcon } from "@/components/thread-state";
+import { StackMenu } from "./stack-menu";
 import type { components } from "@/lib/api/v1";
 
 type Stack = components["schemas"]["StackDTO"];
@@ -23,11 +24,14 @@ export function StackStrip({
   repo,
   current,
   stack,
+  canManage = false,
 }: {
   username: string;
   repo: string;
   current: number;
   stack: Stack;
+  /** The viewer may change the stack: put a request on top, or unstack. */
+  canManage?: boolean;
 }) {
   const position = stack.entries.findIndex(({ number }) => number === current);
   return (
@@ -74,11 +78,20 @@ export function StackStrip({
           );
         })}
       </ol>
-      {position >= 0 && (
-        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-          {position + 1} of {stack.entries.length}
-        </span>
-      )}
+      <div className="ml-auto flex items-center gap-2">
+        {canManage && stack.open && (
+          <StackMenu
+            username={username}
+            repo={repo}
+            stackNumber={stack.number}
+          />
+        )}
+        {position >= 0 && (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {position + 1} of {stack.entries.length}
+          </span>
+        )}
+      </div>
     </nav>
   );
 }

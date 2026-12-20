@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { StackMergeDetails, stackMergeSummary } from "./stack-merge-details";
+import {
+  StackMergeDetails,
+  stackMergeNote,
+  stackMergeSummary,
+} from "./stack-merge-details";
 
 type Stack = React.ComponentProps<typeof StackMergeDetails>["stack"];
 
@@ -27,11 +31,8 @@ const stack = (extra: Partial<Stack> = {}): Stack => ({
 });
 
 describe("stackMergeSummary", () => {
-  test("says how many land together, where, and in what order", () => {
-    expect(stackMergeSummary(stack())).toEqual({
-      title: "Merging lands #1, #2 and #3 on main, bottom first",
-      blocked: false,
-    });
+  test("has no headline for a clear group, since the stack strip already shows it", () => {
+    expect(stackMergeSummary(stack())).toBeNull();
   });
 
   test("calls the bottom request what it is, and that it merges alone", () => {
@@ -50,9 +51,8 @@ describe("stackMergeSummary", () => {
 
   test("calls the last open request the last one", () => {
     expect(
-      stackMergeSummary(stack({ includes: [included(3, { target: true })] }))
-        .title,
-    ).toBe("Last open request in stack #4");
+      stackMergeSummary(stack({ includes: [included(3, { target: true })] })),
+    ).toBeNull();
   });
 
   test("names the blocking requests, or counts them past two", () => {
@@ -71,8 +71,8 @@ describe("stackMergeSummary", () => {
       title: "Merging is blocked by #1",
       blocked: true,
     });
-    expect(blocked([1, 2]).title).toBe("Merging is blocked by #1 and #2");
-    expect(blocked([1, 2, 3]).title).toBe(
+    expect(blocked([1, 2])?.title).toBe("Merging is blocked by #1 and #2");
+    expect(blocked([1, 2, 3])?.title).toBe(
       "Merging is blocked by 3 pull requests in this stack",
     );
   });
@@ -86,8 +86,35 @@ describe("stackMergeSummary", () => {
             included(3, { target: true, blockers: ["draft"] }),
           ],
         }),
-      ).blocked,
-    ).toBe(false);
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("stackMergeNote", () => {
+  test("says beside the merge button what else it merges, in order", () => {
+    expect(stackMergeNote(stack())).toBe("Also merges #1 and #2 first.");
+    expect(
+      stackMergeNote(
+        stack({ includes: [included(2), included(3, { target: true })] }),
+      ),
+    ).toBe("Also merges #2 first.");
+  });
+
+  test("has nothing to say for the bottom request, or while something blocks", () => {
+    expect(
+      stackMergeNote(stack({ includes: [included(1, { target: true })] })),
+    ).toBeNull();
+    expect(
+      stackMergeNote(
+        stack({
+          includes: [
+            included(1, { blockers: ["draft"] }),
+            included(3, { target: true }),
+          ],
+        }),
+      ),
+    ).toBeNull();
   });
 });
 

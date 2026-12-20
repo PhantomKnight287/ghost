@@ -27,7 +27,7 @@ const list = (numbers: number[]) =>
         .map((number) => `#${number}`)
         .join(", ")} and #${numbers.at(-1)}`;
 
-/** The headline of the stack section of the merge box, and whether the stack blocks the merge. */
+/** The stack section of the merge box, or null when the stack strip already says all there is: a clear group has nothing to add, and neither has the last open request. It has something when the stack blocks the merge, and for the bottom request, which leaves the rest open. */
 export function stackMergeSummary(stack: Stack) {
   const blockers = stack.includes.filter((entry) => blocking(entry).length > 0);
   if (blockers.length > 0)
@@ -38,18 +38,21 @@ export function stackMergeSummary(stack: Stack) {
           : `Merging is blocked by ${list(blockers.map(({ number }) => number))}`,
       blocked: true,
     };
-  if (stack.includes.length > 1)
+  if (stack.includes.length === 1 && stack.above.length > 0)
     return {
-      title: `Merging lands ${list(stack.includes.map(({ number }) => number))} on ${stack.baseRef}, bottom first`,
+      title: `Bottom of stack #${stack.stackNumber}, merges on its own`,
       blocked: false,
     };
-  return {
-    title:
-      stack.above.length > 0
-        ? `Bottom of stack #${stack.stackNumber}, merges on its own`
-        : `Last open request in stack #${stack.stackNumber}`,
-    blocked: false,
-  };
+  return null;
+}
+
+/** What a clear merge of an upper request takes in besides itself, said beside the button it belongs to. */
+export function stackMergeNote(stack: Stack) {
+  const lower = stack.includes.filter((entry) => !entry.target);
+  const clear = stack.includes.every((entry) => blocking(entry).length === 0);
+  return clear && lower.length > 0
+    ? `Also merges ${list(lower.map(({ number }) => number))} first.`
+    : null;
 }
 
 /** What the headline cannot say: for the bottom request, what stays open above it; and once something blocks, the requests in the order they land with what stops each. A clear group needs no list, since the stack strip above the tabs already shows it. */

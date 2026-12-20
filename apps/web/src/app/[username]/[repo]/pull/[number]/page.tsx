@@ -21,7 +21,6 @@ import {
 
 import { MergePanel } from "./merge-panel";
 import { ReviewerEditor } from "./reviewer-editor";
-import { StackPanel } from "./stack-panel";
 import { StackWith } from "./stack-with";
 
 export async function generateMetadata({
@@ -75,34 +74,29 @@ export default async function PullRequestPage({
   notFoundIfHidden(pull.response);
   if (!pull.data) throw new Error(`Failed to load pull request #${number}`);
 
-  // The stack this request is in, and the open requests that could go on top of the stack, or of this request when it is in none.
-  const stack = pull.data.stack
-    ? await client.GET("/api/repositories/{username}/{repo}/stacks/{number}", {
-        params: { path: { username, repo, number: pull.data.stack.number } },
-      })
-    : null;
-  const top = stack?.data?.entries.at(-1)?.headRef ?? pull.data.head.ref;
-  const canStack = canAddToStack({
-    canWrite: atLeast(role, "write"),
-    stackOpen: stack ? Boolean(stack.data?.open) : null,
-    state: pull.data.state,
-  });
-  const candidates = canStack
-    ? await client
-        .GET("/api/repositories/{username}/{repo}/pulls", {
-          params: {
-            path: { username, repo },
-            query: { state: "open", limit: 100 },
-          },
-        })
-        .then(({ data }) =>
-          stackCandidates(data?.pullRequests ?? [], {
-            top,
-            stackBase: stack?.data?.baseRef ?? null,
-            current: pull.data,
-          }),
-        )
-    : [];
+  // The open requests that could go on top of this one, to start a stack from it; a stack's own menu reads its candidates when opened.
+  const candidates =
+    !pull.data.stack &&
+    canAddToStack({
+      canWrite: atLeast(role, "write"),
+      stackOpen: null,
+      state: pull.data.state,
+    })
+      ? await client
+          .GET("/api/repositories/{username}/{repo}/pulls", {
+            params: {
+              path: { username, repo },
+              query: { state: "open", limit: 100 },
+            },
+          })
+          .then(({ data }) =>
+            stackCandidates(data?.pullRequests ?? [], {
+              top: pull.data.head.ref,
+              stackBase: null,
+              current: pull.data,
+            }),
+          )
+      : [];
 
   const viewer = session?.user.username;
   // Server-computed: the author, or whoever can write to the base repository.
@@ -176,15 +170,6 @@ export default async function PullRequestPage({
       </div>
 
       <aside className="flex flex-col gap-4">
-        {stack?.data && (
-          <StackPanel
-            username={username}
-            repo={repo}
-            stack={stack.data}
-            canWrite={atLeast(role, "write")}
-            candidates={candidates}
-          />
-        )}
         {!pull.data.stack && (
           <StackWith
             username={username}

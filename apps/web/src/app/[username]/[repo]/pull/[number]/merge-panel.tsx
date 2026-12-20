@@ -26,7 +26,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { UserLink } from "@/components/users/user-link";
 import type { components } from "@/lib/api/v1";
 import { MergeButton } from "./merge-button";
-import { StackMergeDetails, stackMergeSummary } from "./stack-merge-details";
+import {
+  StackMergeDetails,
+  stackMergeNote,
+  stackMergeSummary,
+} from "./stack-merge-details";
 
 export function MergePanel({
   username,
@@ -114,6 +118,7 @@ export function MergePanel({
     blocking.length > 0 ||
     methods.length === 0 ||
     stackSummary?.blocked === true;
+  const stackNote = group ? stackMergeNote(group) : null;
 
   const draftToggle = useAction(setDraft, {
     onSuccess: ({ input }) => {
@@ -370,6 +375,11 @@ export function MergePanel({
                       bypassRules={needsBypass && bypassing}
                       squash={squash}
                     />
+                    {stackNote && (
+                      <p className="text-xs text-muted-foreground">
+                        {stackNote}
+                      </p>
+                    )}
                   </div>
                 )}
           </div>

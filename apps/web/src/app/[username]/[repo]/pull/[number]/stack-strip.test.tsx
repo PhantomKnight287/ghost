@@ -1,7 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { StackStrip } from "./stack-strip";
+const navigation = await import("next/navigation");
+// Outside the app router there is no router to read.
+mock.module("next/navigation", () => ({
+  ...navigation,
+  useRouter: () => ({ refresh() {} }),
+}));
+
+const { StackStrip } = await import("./stack-strip");
 
 const entry = (
   number: number,
@@ -78,5 +85,28 @@ describe("StackStrip", () => {
     expect(html).toContain("Land 1 (merged)");
     expect(html).toContain("Land 2 (draft)");
     expect(html).toContain("Land 3 (closed)");
+  });
+
+  test("puts the controls in the strip, where the stack is, for a writer", () => {
+    expect(render({ canManage: true })).toContain("Manage stack");
+  });
+
+  test("has no controls for someone who cannot change the stack", () => {
+    expect(render()).not.toContain("Manage stack");
+    expect(render({ canManage: false })).not.toContain("Manage stack");
+  });
+
+  test("has no controls once every request is merged, since nothing can change", () => {
+    expect(
+      render({
+        canManage: true,
+        stack: {
+          number: 4,
+          baseRef: "main",
+          open: false,
+          entries: [entry(1, { merged: true }), entry(2, { merged: true })],
+        },
+      }),
+    ).not.toContain("Manage stack");
   });
 });

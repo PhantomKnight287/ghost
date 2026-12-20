@@ -11,7 +11,12 @@ import {
   ThreadSubscriptionSkeleton,
 } from "@/components/notifications/thread-subscription";
 import { Badge } from "@/components/ui/badge";
-import { createServerClient, notFoundIfHidden } from "@/lib/api/server";
+import { atLeast } from "@ghost/permissions";
+import {
+  createServerClient,
+  getViewerRole,
+  notFoundIfHidden,
+} from "@/lib/api/server";
 import { cn } from "@/lib/utils";
 
 import { PullRequestNav } from "./pull-request-nav";
@@ -41,7 +46,10 @@ export default async function PullRequestLayout({
 }: LayoutProps<"/[username]/[repo]/pull/[number]">) {
   const { username, repo, number } = await params;
 
-  const client = await createServerClient();
+  const [client, role] = await Promise.all([
+    createServerClient(),
+    getViewerRole(username, repo),
+  ]);
   const pull = await client.GET(
     "/api/repositories/{username}/{repo}/pulls/{number}",
     { params: { path: { username, repo, number: Number(number) } } },
@@ -142,6 +150,7 @@ export default async function PullRequestLayout({
           repo={repo}
           current={pull.data.number}
           stack={stack.data}
+          canManage={atLeast(role, "write")}
         />
       )}
 
