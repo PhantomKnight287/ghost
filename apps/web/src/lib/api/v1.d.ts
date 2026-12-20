@@ -2072,6 +2072,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repositories/{username}/{repo}/stacks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stack pull requests, bottom first */
+        post: operations["StacksController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repositories/{username}/{repo}/stacks/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A stack and its entries */
+        get: operations["StacksController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repositories/{username}/{repo}/stacks/{number}/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put pull requests on top of a stack */
+        post: operations["StacksController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repositories/{username}/{repo}/stacks/{number}/unstack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove every entry that is not merged or being merged; the stack is gone when none remain */
+        post: operations["StacksController_unstack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repositories/{username}/{repo}/issues": {
         parameters: {
             query?: never;
@@ -6802,6 +6870,14 @@ export interface components {
             /** @example main */
             ref: string;
         };
+        PullRequestStackDTO: {
+            /** @description The stack's own number in the repository. */
+            number: number;
+            /** @description How many requests the stack holds. */
+            size: number;
+            /** @description 1 is the request closest to the base. */
+            position: number;
+        };
         PullRequestDTO: {
             id: string;
             /** @description Per base repository, and what the URL carries. */
@@ -6821,6 +6897,8 @@ export interface components {
             authorImage: string | null;
             createdAt: string;
             updatedAt: string;
+            /** @description The stack this request is in, or null. */
+            stack: components["schemas"]["PullRequestStackDTO"] | null;
         };
         /** @enum {string} */
         PullRequestStateFilter: "open" | "closed" | "merged" | "all";
@@ -6884,6 +6962,8 @@ export interface components {
             authorImage: string | null;
             createdAt: string;
             updatedAt: string;
+            /** @description The stack this request is in, or null. */
+            stack: components["schemas"]["PullRequestStackDTO"] | null;
             /** @description Commit the two branches diverged from. */
             mergeBase: string | null;
             /** @description Commits the head branch adds on top of the base. */
@@ -6983,6 +7063,20 @@ export interface components {
             /** @description Sequence the merge landed at in the base log. */
             seq: number;
         };
+        /**
+         * @description Why the merge would refuse this entry.
+         * @enum {string}
+         */
+        StackMergeBlocker: "draft" | "closed" | "not_rebased";
+        MergeRequirementsIncludedDTO: {
+            /** @description The pull request number. */
+            number: number;
+            title: string;
+            /** @description The request being merged, last in the group. */
+            target: boolean;
+            /** @description Why the merge would refuse this entry. */
+            blockers: components["schemas"]["StackMergeBlocker"][];
+        };
         /** @enum {string} */
         RuleType: "creation" | "update" | "deletion" | "non_fast_forward" | "required_linear_history" | "pull_request" | "required_status_checks" | "required_signatures";
         /**
@@ -7000,7 +7094,19 @@ export interface components {
             requirement?: components["schemas"]["RuleRequirement"];
             message: string;
         };
+        MergeRequirementsStackDTO: {
+            /** @description The stack's own number. */
+            stackNumber: number;
+            /** @description The unmerged entries a merge takes in, bottom first, the request being merged last. */
+            includes: components["schemas"]["MergeRequirementsIncludedDTO"][];
+            /** @description Unmet requirements of the group as a whole, which the viewer cannot bypass. Empty while an entry has a blocker, since the group is then not judged. */
+            groupViolations: components["schemas"]["RuleViolationDTO"][];
+            /** @description Unmet requirements of the group the viewer may bypass. */
+            groupBypassed: components["schemas"]["RuleViolationDTO"][];
+        };
         MergeRequirementsDTO: {
+            /** @description The stack group a merge takes in, or null for a request in no stack, or the lowest unmerged one of its stack. */
+            stack: components["schemas"]["MergeRequirementsStackDTO"] | null;
             /** @description Unmet requirements the viewer cannot bypass; any one blocks the merge. */
             violations: components["schemas"]["RuleViolationDTO"][];
             /** @description Unmet requirements the viewer may bypass by merging with `bypassRules`. */
@@ -7194,6 +7300,35 @@ export interface components {
              */
             teams?: string[];
         };
+        StackPullRequestsRequestDTO: {
+            /** @description Pull request numbers, from the bottom of the stack to the top. */
+            numbers: number[];
+        };
+        StackEntryDTO: {
+            /** @description The pull request number. */
+            number: number;
+            title: string;
+            /** @enum {string} */
+            state: "open" | "closed";
+            merged: boolean;
+            draft: boolean;
+            authorUsername: string | null;
+            /** @example main */
+            baseRef: string;
+            /** @example feature */
+            headRef: string;
+            /** @description 1 is the request closest to the base. */
+            position: number;
+        };
+        StackDTO: {
+            /** @description The stack's own number in the repository. */
+            number: number;
+            /** @example main */
+            baseRef: string;
+            /** @description True while any entry is not merged. */
+            open: boolean;
+            entries: components["schemas"]["StackEntryDTO"][];
+        };
         CreateIssueRequestDTO: {
             /** @example Login fails with 500 on Safari */
             title: string;
@@ -7340,7 +7475,15 @@ export interface components {
         /** @enum {string} */
         IssueEventType: "opened" | "closed" | "reopened" | "renamed" | "edited" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "merged" | "ready_for_review" | "converted_to_draft" | "committed" | "head_force_pushed" | "head_ref_deleted" | "review_requested" | "review_request_removed" | "rules_bypassed" | "added_to_stack" | "removed_from_stack" | "base_ref_changed" | "base_ref_deleted" | "automatic_base_change_succeeded";
         IssueEventDetailsDTO: {
-            violations: components["schemas"]["RuleViolationDTO"][];
+            violations?: components["schemas"]["RuleViolationDTO"][];
+            /** @description The stack a stack event is about, by its number. */
+            stackNumber?: number;
+            /** @description The base a base_ref_changed event moved from. */
+            from?: string;
+            /** @description The base a base_ref_changed event moved to. */
+            to?: string;
+            /** @description The branch a base_ref_deleted event names, or a merged event landed on. */
+            ref?: string;
         };
         IssueTimelineEventDTO: {
             id: string;
@@ -15175,6 +15318,192 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    StacksController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StackPullRequestsRequestDTO"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StackDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    StacksController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StackDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    StacksController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StackPullRequestsRequestDTO"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StackDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    StacksController_unstack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StackDTO"];
+                };
+            };
+            /** @description The stack is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

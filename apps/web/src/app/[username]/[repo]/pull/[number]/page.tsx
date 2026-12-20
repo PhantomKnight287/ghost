@@ -17,6 +17,7 @@ import { reviewerRows } from "@/components/pull-requests/common";
 
 import { MergePanel } from "./merge-panel";
 import { ReviewerEditor } from "./reviewer-editor";
+import { StackPanel } from "./stack-panel";
 
 export async function generateMetadata({
   params,
@@ -68,6 +69,30 @@ export default async function PullRequestPage({
 
   notFoundIfHidden(pull.response);
   if (!pull.data) throw new Error(`Failed to load pull request #${number}`);
+
+  // The stack this request is in, and the open requests that could go on top of it.
+  const stack = pull.data.stack
+    ? await client.GET("/api/repositories/{username}/{repo}/stacks/{number}", {
+        params: { path: { username, repo, number: pull.data.stack.number } },
+      })
+    : null;
+  const top = stack?.data?.entries.at(-1);
+  const candidates =
+    stack?.data?.open && top && atLeast(role, "write")
+      ? await client
+          .GET("/api/repositories/{username}/{repo}/pulls", {
+            params: {
+              path: { username, repo },
+              query: { state: "open", limit: 100 },
+            },
+          })
+          .then(({ data }) =>
+            (data?.pullRequests ?? []).filter(
+              (candidate) =>
+                candidate.stack === null && candidate.base.ref === top.headRef,
+            ),
+          )
+      : [];
 
   const viewer = session?.user.username;
   // Server-computed: the author, or whoever can write to the base repository.
@@ -141,6 +166,19 @@ export default async function PullRequestPage({
       </div>
 
       <aside className="flex flex-col gap-4">
+        {stack?.data && (
+          <StackPanel
+            username={username}
+            repo={repo}
+            current={Number(number)}
+            stack={stack.data}
+            canWrite={atLeast(role, "write")}
+            candidates={candidates.map(({ number, title }) => ({
+              number,
+              title,
+            }))}
+          />
+        )}
         <ReviewerEditor
           username={username}
           repo={repo}
