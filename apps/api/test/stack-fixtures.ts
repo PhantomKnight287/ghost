@@ -15,8 +15,11 @@ const lines = (edits: Record<number, string>) =>
   `${LINES.map((line, i) => edits[i] ?? line).join('\n')}\n`;
 
 /** A running app with an owner and the branches `main ← a ← b ← c`, each changing its own file, for suites that need stacks. */
-export async function stackFixtures(label: string) {
-  const { app, origin } = await startApp();
+export async function stackFixtures(
+  label: string,
+  env: Record<string, string> = {},
+) {
+  const { app, origin } = await startApp(env);
   const stamp = Date.now();
   const username = `${label}${stamp}`;
   const owner: Account = { ...(await signUp(app, username)), username };

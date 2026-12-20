@@ -14,6 +14,7 @@ import { pageLinks } from "@/lib/agent-pages";
 import { atLeast } from "@ghost/permissions";
 
 import {
+  canAddToStack,
   reviewerRows,
   stackCandidates,
 } from "@/components/pull-requests/common";
@@ -81,10 +82,11 @@ export default async function PullRequestPage({
       })
     : null;
   const top = stack?.data?.entries.at(-1)?.headRef ?? pull.data.head.ref;
-  const canStack =
-    atLeast(role, "write") &&
-    pull.data.state === "open" &&
-    (stack ? Boolean(stack.data?.open) : true);
+  const canStack = canAddToStack({
+    canWrite: atLeast(role, "write"),
+    stackOpen: stack ? Boolean(stack.data?.open) : null,
+    state: pull.data.state,
+  });
   const candidates = canStack
     ? await client
         .GET("/api/repositories/{username}/{repo}/pulls", {

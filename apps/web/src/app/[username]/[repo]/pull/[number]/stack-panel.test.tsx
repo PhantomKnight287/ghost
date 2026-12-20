@@ -106,4 +106,15 @@ describe("StackPanel", () => {
       }),
     ).not.toContain("Add a request");
   });
+
+  test("offers no unstacking once every entry is merged", () => {
+    const html = render({
+      canWrite: true,
+      stack: {
+        ...stack([entry(1, { merged: true }), entry(2, { merged: true })]),
+        open: false,
+      },
+    });
+    expect(html).not.toContain("Unstack");
+  });
 });

@@ -126,7 +126,7 @@ export function stackCandidates(
     current,
   }: {
     top: string;
-    /** The stack's base branch, or null when the current request is in none. */
+    /** The stack's base branch, or null when the current request is in none, when its own base is the one no head may be. */
     stackBase: string | null;
     current: { number: number; head: Side; base: Side };
   },
@@ -138,8 +138,22 @@ export function stackCandidates(
         pull.stack === null &&
         pull.number !== current.number &&
         pull.base.ref === top &&
-        pull.head.ref !== stackBase &&
+        pull.head.ref !== (stackBase ?? current.base.ref) &&
         sameRepository(pull.head, pull.base),
     )
     .map(({ number, title }) => ({ number, title }));
+}
+
+/** Whether requests may be put on a stack from the page of one of its requests: a stack is extended while it is open, whichever of its requests is viewed, and a new one starts only from an open request. */
+export function canAddToStack({
+  canWrite,
+  stackOpen,
+  state,
+}: {
+  canWrite: boolean;
+  /** Whether the stack the request is in is open, or null when it is in none. */
+  stackOpen: boolean | null;
+  state: "open" | "closed" | "merged";
+}) {
+  return canWrite && (stackOpen ?? state === "open");
 }

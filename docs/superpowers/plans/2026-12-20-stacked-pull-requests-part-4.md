@@ -46,7 +46,7 @@
 - Produces: `PullRequestStackDTO { number: number; size: number; position: number }` and `PullRequestDTO.stack: PullRequestStackDTO | null`.
 
 - [ ] **Step 1: Write the failing e2e test**, set up like `stack-merge.e2e-spec.ts` (branches `a ← b ← c`, requests #1, #2, #3, stacked through `StacksService.create`):
-  - `GET …/pulls/2` has `stack: { number: 1, size: 3, position: 2 }`.
+  - `GET …/pulls/2` has `stack: { number: 4, size: 3, position: 2 }`. A stack takes the next issue number, so it is #4 after three requests.
   - `GET …/pulls` has `stack` set on each stacked request and `null` on an unstacked one.
   - The list makes one stack query for the page (count queries with a spy on `StacksService.stackOf`: called once).
 - [ ] **Step 2: Run it.** `cd apps/api && bun run test:e2e test/pull-request-stack-fields.e2e-spec.ts`. Expected: FAIL (`stack` undefined).
@@ -75,7 +75,7 @@
   - `StackDTO { number: number; baseRef: string; open: boolean; entries: StackEntryDTO[] }`, `StackEntryDTO { number: number; title: string; state: 'open' | 'closed'; merged: boolean; draft: boolean; authorUsername: string | null; baseRef: string; headRef: string; position: number }`
 
 - [ ] **Step 1: Write the failing e2e tests**, against Ghost's own routes with a session, for these cases:
-  - Create `{ numbers: [1, 2] }` → 201 with `number: 1`, `open: true`, entries `[1, 2]`.
+  - Create `{ numbers: [1, 2] }` → 201 with `number: 4` (the next issue number after three requests), `open: true`, entries `[1, 2]`.
   - The same call again → 422 `Pull request #1 is already in a stack`.
   - Add `{ numbers: [3] }` → 200 with three entries. `GET :number` equals it.
   - A stack that does not exist → 404.
@@ -110,7 +110,7 @@ judgeGroup(p: PullRequestRef & { requesterId: string; method?: MergeMethod }): P
 
 - `mergeGroup` calls the same extracted build-and-judge step as `judgeGroup`, so the two cannot drift (extract the loop at `stack-merge.service.ts` from `for (const [index, member] of members.entries())` through the verdicts; do not copy it).
 - `MergeRequirementsDTO.stack: MergeRequirementsStackDTO | null` with `{ stackNumber: number; includes: { number: number; title: string; blockers: ('draft'|'closed'|'not_rebased')[] }[]; groupViolations: RuleViolationDTO[]; groupBypassed: RuleViolationDTO[] }`.
-- `getMergeRequirements` fills `stack` only when `inspectGroup` is non-null and no entry has a blocker; otherwise `groupViolations` and `groupBypassed` are empty, since the group cannot be built.
+- `getMergeRequirements` fills `stack` whenever `inspectGroup` is non-null, so a blocker is always named. Only building and judging need an unblocked group and a viewer who can merge: otherwise `groupViolations` and `groupBypassed` are empty. Asked for no method, the group is judged under the first method the base allows, and under the others too when that finds something, keeping what every method refuses.
 
 - [ ] **Step 1: Write the failing e2e tests** (stack #1, #2, #3 as in Task 1):
   - `merge-requirements` on #3 has `stack.includes` numbers `[1, 2]` and no blockers.

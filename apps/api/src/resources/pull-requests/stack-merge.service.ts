@@ -62,6 +62,32 @@ import {
 } from './pull-requests.service.js';
 import { StacksService } from './stacks.service.js';
 
+type GroupVerdict = {
+  violations: RulesetVerdict['violations'];
+  bypassed: RulesetVerdict['bypassed'];
+};
+
+const violationKey = (violation: GroupVerdict['violations'][number]) =>
+  `${violation.rulesetId}|${violation.rule}|${violation.requirement}|${violation.message}`;
+
+/** What every one of the verdicts holds against the group: a refusal only one method meets is not the group's. */
+const sharedBy = (verdicts: GroupVerdict[]): GroupVerdict => {
+  const shared = (
+    pick: (verdict: GroupVerdict) => GroupVerdict['violations'],
+  ) =>
+    pick(verdicts[0]!).filter((violation) =>
+      verdicts.every((verdict) =>
+        pick(verdict).some(
+          (other) => violationKey(other) === violationKey(violation),
+        ),
+      ),
+    );
+  return {
+    violations: shared((verdict) => verdict.violations),
+    bypassed: shared((verdict) => verdict.bypassed),
+  };
+};
+
 /** Merges a pull request together with every unmerged stack entry below it, bottom up, moving the base branch once. A request in no stack is a group of one, so this is every merge Ghost makes. */
 @Injectable()
 export class StackMergeService {
@@ -272,22 +298,8 @@ export class StackMergeService {
       members,
       committer: { name: merger.name, email: merger.email },
     });
-    const once = <
-      T extends {
-        rulesetId: string;
-        rule: string;
-        requirement?: string;
-        message: string;
-      },
-    >(
-      list: T[],
-    ) => [
-      ...new Map(
-        list.map((v) => [
-          `${v.rulesetId}|${v.rule}|${v.requirement}|${v.message}`,
-          v,
-        ]),
-      ).values(),
+    const once = <T extends GroupVerdict['violations'][number]>(list: T[]) => [
+      ...new Map(list.map((v) => [violationKey(v), v])).values(),
     ];
     return {
       violations: once(merges.flatMap(({ verdict }) => verdict.violations)),
@@ -307,10 +319,7 @@ export class StackMergeService {
     // Building the group is real work, so only someone who could merge it asks for it.
     const judged =
       clear && atLeast(group.base.viewerRole, 'write')
-        ? await this.judgeGroup({
-            ...p,
-            method: p.method ?? allowed[0],
-          }).catch((error: unknown) => {
+        ? await this.judgeAcrossMethods(p, allowed).catch((error: unknown) => {
             // A group the merge itself would refuse, such as one that does not apply, says so when merged.
             if (error instanceof DomainError)
               return { violations: [], bypassed: [] };
@@ -329,6 +338,28 @@ export class StackMergeService {
         groupBypassed: judged.bypassed,
       },
     };
+  }
+
+  /** The group's verdict under the method asked for; asked for none, under the first the rules allow, and only when that finds something, under the others too, keeping what every one refuses. A preview under one method can refuse what another would merge, such as unsigned commits a squash replaces with a signed one. */
+  private async judgeAcrossMethods(
+    p: PullRequestRef & { requesterId: string; method?: MergeMethod },
+    allowed: MergeMethod[],
+  ): Promise<GroupVerdict> {
+    const methods = p.method
+      ? [p.method]
+      : allowed.length > 0
+        ? allowed
+        : ['merge' as const];
+    const first = await this.judgeGroup({ ...p, method: methods[0] });
+    if (
+      methods.length === 1 ||
+      (first.violations.length === 0 && first.bypassed.length === 0)
+    )
+      return first;
+    const rest = await Promise.all(
+      methods.slice(1).map((method) => this.judgeGroup({ ...p, method })),
+    );
+    return sharedBy([first, ...rest]);
   }
 
   /** Builds each member's merge commit onto the one below and judges it against the stack base, bottom first. A refusal other than a rule's, such as a head that moved, throws. */

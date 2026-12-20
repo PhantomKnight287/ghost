@@ -142,18 +142,20 @@ function StackActions({
           ))}
         </div>
       )}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="justify-start text-destructive"
-        disabled={busy}
-        onClick={() =>
-          remove.execute({ username, repo, stackNumber: stack.number })
-        }
-      >
-        {remove.isPending && <Spinner data-icon="inline-start" />}
-        Unstack
-      </Button>
+      {stack.open && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="justify-start text-destructive"
+          disabled={busy}
+          onClick={() =>
+            remove.execute({ username, repo, stackNumber: stack.number })
+          }
+        >
+          {remove.isPending && <Spinner data-icon="inline-start" />}
+          Unstack
+        </Button>
+      )}
     </div>
   );
 }

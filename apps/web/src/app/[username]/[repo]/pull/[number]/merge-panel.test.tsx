@@ -137,4 +137,22 @@ describe("MergePanel for a stacked request", () => {
     });
     expect(html).not.toContain("also merges");
   });
+
+  test("offers the bypass when only the group's rules allow disjoint methods", () => {
+    const methodRefusal = {
+      ref: "refs/heads/main",
+      rulesetId: "rs_1",
+      rulesetName: "methods",
+      rule: "pull_request" as const,
+      requirement: "merge_method" as const,
+      message: "No merge method is allowed.",
+    };
+    const html = render({
+      requirements: {
+        ...requirements({ groupBypassed: [methodRefusal] }),
+        allowedMethods: [],
+      },
+    });
+    expect(html).toContain("Merge anyway, bypassing ruleset requirements");
+  });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import type { IssueTimelineItem } from "@/types/issue";
 import {
+  canAddToStack,
   reviewerRows,
   stackCandidates,
   stackPosition,
@@ -144,6 +145,16 @@ describe("stackCandidates", () => {
     ).toEqual([]);
   });
 
+  it("leaves out a request whose head is the first request's own base", () => {
+    expect(
+      stackCandidates([pull(3, "a", "b")], {
+        top: "b",
+        stackBase: null,
+        current,
+      }),
+    ).toEqual([]);
+  });
+
   it("offers nothing on a request that is itself from a fork", () => {
     expect(
       stackCandidates([pull(3, "c", "b")], {
@@ -152,5 +163,31 @@ describe("stackCandidates", () => {
         current: { ...current, head: side("b", "app-fork") },
       }),
     ).toEqual([]);
+  });
+});
+
+describe("canAddToStack", () => {
+  it("needs write access", () => {
+    expect(
+      canAddToStack({ canWrite: false, stackOpen: null, state: "open" }),
+    ).toBe(false);
+  });
+
+  it("starts a stack only from an open request", () => {
+    expect(
+      canAddToStack({ canWrite: true, stackOpen: null, state: "open" }),
+    ).toBe(true);
+    expect(
+      canAddToStack({ canWrite: true, stackOpen: null, state: "merged" }),
+    ).toBe(false);
+  });
+
+  it("extends a stack that is open, whichever of its requests is viewed", () => {
+    expect(
+      canAddToStack({ canWrite: true, stackOpen: true, state: "merged" }),
+    ).toBe(true);
+    expect(
+      canAddToStack({ canWrite: true, stackOpen: false, state: "open" }),
+    ).toBe(false);
   });
 });

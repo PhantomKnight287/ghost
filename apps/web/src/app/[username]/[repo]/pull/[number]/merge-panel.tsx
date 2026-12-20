@@ -113,9 +113,10 @@ export function MergePanel({
       .map((blocker) => ({ entry, blocker })),
   );
   const alsoMerged = (group?.includes ?? []).filter((entry) => !entry.target);
-  const methodBypassable = (requirements?.bypassed ?? []).some(
-    ({ requirement }) => requirement === "merge_method",
-  );
+  const methodBypassable = [
+    ...(requirements?.bypassed ?? []),
+    ...(group?.groupBypassed ?? []),
+  ].some(({ requirement }) => requirement === "merge_method");
   const allowed = requirements?.allowedMethods ?? [...mergeMethods];
   const methods =
     allowed.length > 0 ? allowed : methodBypassable ? [...mergeMethods] : [];
