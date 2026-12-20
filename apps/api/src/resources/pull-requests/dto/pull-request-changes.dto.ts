@@ -304,7 +304,75 @@ export class RuleViolationDTO {
   message: string;
 }
 
+export const STACK_BLOCKERS = ['draft', 'closed', 'not_rebased'] as const;
+
+export class MergeRequirementsIncludedDTO {
+  @ApiProperty({ description: 'The pull request number.' })
+  @IsInt()
+  number: number;
+
+  @ApiProperty()
+  @IsString()
+  title: string;
+
+  @ApiProperty({ description: 'The request being merged, last in the group.' })
+  @IsBoolean()
+  target: boolean;
+
+  @ApiProperty({
+    enumName: 'StackMergeBlocker',
+    enum: STACK_BLOCKERS,
+    isArray: true,
+    description: 'Why the merge would refuse this entry.',
+  })
+  @IsIn(STACK_BLOCKERS, { each: true })
+  blockers: (typeof STACK_BLOCKERS)[number][];
+}
+
+export class MergeRequirementsStackDTO {
+  @ApiProperty({ description: "The stack's own number." })
+  @IsInt()
+  stackNumber: number;
+
+  @ApiProperty({
+    type: [MergeRequirementsIncludedDTO],
+    description:
+      'The unmerged entries a merge takes in, bottom first, the request being merged last.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => MergeRequirementsIncludedDTO)
+  includes: MergeRequirementsIncludedDTO[];
+
+  @ApiProperty({
+    type: [RuleViolationDTO],
+    description:
+      'Unmet requirements of the group as a whole, which the viewer cannot bypass. Empty while an entry has a blocker, since the group is then not judged.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => RuleViolationDTO)
+  groupViolations: RuleViolationDTO[];
+
+  @ApiProperty({
+    type: [RuleViolationDTO],
+    description: 'Unmet requirements of the group the viewer may bypass.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => RuleViolationDTO)
+  groupBypassed: RuleViolationDTO[];
+}
+
 export class MergeRequirementsDTO {
+  @ApiProperty({
+    type: MergeRequirementsStackDTO,
+    nullable: true,
+    description:
+      'The stack group a merge takes in, or null for a request in no stack, or the lowest unmerged one of its stack.',
+  })
+  @ValidateNested()
+  @Type(() => MergeRequirementsStackDTO)
+  @IsOptional()
+  stack: MergeRequirementsStackDTO | null;
+
   @ApiProperty({
     type: [RuleViolationDTO],
     description:

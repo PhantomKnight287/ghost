@@ -30936,6 +30936,44 @@
           "seq"
         ]
       },
+      "StackMergeBlocker": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "closed",
+          "not_rebased"
+        ],
+        "description": "Why the merge would refuse this entry."
+      },
+      "MergeRequirementsIncludedDTO": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "description": "The pull request number."
+          },
+          "title": {
+            "type": "string"
+          },
+          "target": {
+            "type": "boolean",
+            "description": "The request being merged, last in the group."
+          },
+          "blockers": {
+            "type": "array",
+            "description": "Why the merge would refuse this entry.",
+            "items": {
+              "$ref": "#/components/schemas/StackMergeBlocker"
+            }
+          }
+        },
+        "required": [
+          "number",
+          "title",
+          "target",
+          "blockers"
+        ]
+      },
       "RuleType": {
         "type": "string",
         "enum": [
@@ -31005,9 +31043,55 @@
           "message"
         ]
       },
+      "MergeRequirementsStackDTO": {
+        "type": "object",
+        "properties": {
+          "stackNumber": {
+            "type": "number",
+            "description": "The stack's own number."
+          },
+          "includes": {
+            "description": "The unmerged entries a merge takes in, bottom first, the request being merged last.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeRequirementsIncludedDTO"
+            }
+          },
+          "groupViolations": {
+            "description": "Unmet requirements of the group as a whole, which the viewer cannot bypass. Empty while an entry has a blocker, since the group is then not judged.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleViolationDTO"
+            }
+          },
+          "groupBypassed": {
+            "description": "Unmet requirements of the group the viewer may bypass.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleViolationDTO"
+            }
+          }
+        },
+        "required": [
+          "stackNumber",
+          "includes",
+          "groupViolations",
+          "groupBypassed"
+        ]
+      },
       "MergeRequirementsDTO": {
         "type": "object",
         "properties": {
+          "stack": {
+            "nullable": true,
+            "description": "The stack group a merge takes in, or null for a request in no stack, or the lowest unmerged one of its stack.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MergeRequirementsStackDTO"
+              }
+            ]
+          },
           "violations": {
             "description": "Unmet requirements the viewer cannot bypass; any one blocks the merge.",
             "type": "array",
@@ -31042,6 +31126,7 @@
           }
         },
         "required": [
+          "stack",
           "violations",
           "bypassed",
           "allowedMethods",

@@ -104,6 +104,21 @@ export async function stackFixtures(label: string) {
       .expect(201);
     return repo;
   };
+  /** Stacks `numbers` through the GitHub-compatible route, bottom first. */
+  const stack = (repo: string, numbers: number[]) =>
+    api()
+      .post(`/api/v3/repos/${owner.username}/${repo}/stacks`)
+      .set('authorization', `token ${owner.key}`)
+      .send({ pull_requests: numbers })
+      .expect(201);
+  const mainTip = async (repo: string) =>
+    (
+      await promisify(execFile)('git', [
+        'ls-remote',
+        url(repo),
+        'refs/heads/main',
+      ])
+    ).stdout.split('\t')[0]!;
   const close = async () => {
     await app.close();
     rmSync(work, { recursive: true, force: true });
@@ -121,6 +136,8 @@ export async function stackFixtures(label: string) {
     chain,
     stacked,
     repository,
+    stack,
+    mainTip,
     commitOn,
     close,
   };
