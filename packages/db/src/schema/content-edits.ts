@@ -21,7 +21,7 @@ export const contentEditTarget = pgEnum("content_edit_target", [
   "repository",
 ]);
 
-/** One edit: `changes` holds the previous value of each field it changed. `targetId` has no foreign key since it can name any of seven tables, so a writer that deletes a target deletes its edits in the same transaction. A deleted edit keeps its row and loses its `changes`. */
+/** One edit: `changes` holds the previous value of each field it changed. `targetId` has no foreign key since it can name any of seven tables, so deleting a target leaves its edits until its repository goes. A deleted edit keeps its row and loses its `changes`. */
 export const contentEdit = pgTable(
   "content_edit",
   {

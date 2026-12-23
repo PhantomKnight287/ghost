@@ -45,7 +45,7 @@ One table, `content_edit`, rather than a table per object: every row has the sam
 | `id` | `cedit_` cuid |
 | `repository_id` | cascade; revisions leave with their repository |
 | `target_type` | enum: `issue`, `issue_comment`, `review`, `review_comment`, `label`, `release`, `repository` |
-| `target_id` | the target's text id; no foreign key, since one column cannot reference seven tables, so deleting a target deletes its rows in the same transaction as the target |
+| `target_id` | the target's text id; no foreign key, since one column cannot reference seven tables, so a deleted target leaves its rows until the repository goes (a gap) as the target |
 | `editor_id` | user, `set null` |
 | `changes` | jsonb: `{ [field]: previousValue }`, one row per edit holding every field that changed |
 | `edited_at` | timestamptz ([0018](../../0018-timestamps-are-timestamptz.md)) |

@@ -4,7 +4,7 @@
 
 ## Decision
 
-`content_edit` has one row per edit of an issue, pull request, comment, review, review comment, label, release or repository. `changes` holds the previous value of each field that edit changed, so the row is the edit and the current value stays on the object. `target_id` has no foreign key, since one column cannot reference seven tables, so whatever deletes a target deletes its edits in the same transaction.
+`content_edit` has one row per edit of an issue, pull request, comment, review, review comment, label, release or repository. `changes` holds the previous value of each field that edit changed, so the row is the edit and the current value stays on the object. `target_id` has no foreign key, since one column cannot reference seven tables, so deleting a target leaves its edits behind until the repository is deleted; purging them with the target is a known gap.
 
 The same `changes`, in GitHub's shape (`{ field: { from } }`), is stored on the outbox event, so a retried or late delivery sends what was true at the edit rather than what the row holds by then.
 
