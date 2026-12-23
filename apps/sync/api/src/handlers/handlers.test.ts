@@ -228,6 +228,20 @@ describe("Ghost events", () => {
       g({ kind: "label", from: "ghost", name: "bug", deleted: false }),
     ],
     [
+      "label.edited with a rename",
+      ghost("label.edited", {
+        label: { name: "defect" },
+        changes: { name: { from: "bug" } },
+      }),
+      g({
+        kind: "label",
+        from: "ghost",
+        name: "defect",
+        deleted: false,
+        previousName: "bug",
+      }),
+    ],
+    [
       "label.deleted",
       ghost("label.deleted", { label: { name: "bug" } }),
       g({ kind: "label", from: "ghost", name: "bug", deleted: true }),

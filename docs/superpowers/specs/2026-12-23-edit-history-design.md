@@ -29,7 +29,7 @@ Ghost overwrites what an edit replaced, and its `*.edited` webhooks carry only i
 
 ## Non-goals
 
-- The web "edited" marker and history dropdown, and revision deletion over HTTP (the service supports it). Both go in the PR's gaps.
+- The web "edited" marker and history dropdown, and deleting a revision. `deleted_at` and `deleted_by_id` are in the table for it, but nothing sets them yet. Both go in the PR's gaps.
 - REST `last_edited_at` and `editor`: GitHub's REST API does not return them on issues, comments or reviews, only GraphQL does, and 0040 makes the GitHub layer a translation.
 - GraphQL nodes for reviews and review comments; Ghost has none yet.
 - Backfilling revisions for edits made before this ships.
@@ -49,7 +49,7 @@ One table, `content_edit`, rather than a table per object: every row has the sam
 | `editor_id` | user, `set null` |
 | `changes` | jsonb: `{ [field]: previousValue }`, one row per edit holding every field that changed |
 | `edited_at` | timestamptz ([0018](../../0018-timestamps-are-timestamptz.md)) |
-| `deleted_at`, `deleted_by_id` | a deleted revision keeps its row and loses its content |
+| `deleted_at`, `deleted_by_id` | for deleting a revision later: it keeps its row and loses its `changes`; nothing writes them yet |
 
 Index on `(target_type, target_id, edited_at desc)`.
 

@@ -1,4 +1,5 @@
-import type { Database } from '@ghost/db';
+import { type Database, schema } from '@ghost/db';
+import { eq } from 'drizzle-orm';
 import { Inject, Injectable } from '@nestjs/common';
 
 import { DATABASE } from '../../../database/database.module.js';
@@ -24,6 +25,7 @@ import type {
   GithubCreateReviewDTO,
   GithubDraftReviewCommentDTO,
   GithubSubmitReviewDTO,
+  GithubUpdateReviewDTO,
   ReviewEvent,
 } from './dto/review-comment.dto.js';
 
@@ -130,6 +132,33 @@ export class GithubReviewsService {
         comments: [],
       },
     );
+    return this.byNumericId(repository, signedIn, number, reviewId);
+  }
+
+  async update(
+    { owner, repo, viewer }: GithubRepositoryTarget,
+    number: number,
+    reviewId: number,
+    body: GithubUpdateReviewDTO,
+  ) {
+    const { repository, viewer: signedIn } = await this.github.writable(
+      owner,
+      repo,
+      viewer,
+      'PUT /repos/:owner/:repo/pulls/:number/reviews/:review_id',
+    );
+    await this.byNumericId(repository, signedIn, number, reviewId);
+    const [review] = await this.db
+      .select({ id: schema.pullRequestReview.id })
+      .from(schema.pullRequestReview)
+      .where(eq(schema.pullRequestReview.numericId, reviewId));
+    await this.reviews.updateReview({
+      ...this.github.ref(repository, signedIn),
+      requesterId: signedIn.userId,
+      number,
+      reviewId: review!.id,
+      body: body.body,
+    });
     return this.byNumericId(repository, signedIn, number, reviewId);
   }
 

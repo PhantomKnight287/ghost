@@ -158,6 +158,14 @@ export class GithubSubmitReviewDTO {
   body?: string;
 }
 
+/** GitHub's update-review body. */
+export class GithubUpdateReviewDTO {
+  @ApiProperty({ description: "The review's new summary." })
+  @IsString()
+  @MaxLength(20000)
+  body: string;
+}
+
 export class GithubReviewLinksDTO {
   @ApiProperty({ type: GithubLinkDTO })
   html: GithubLinkDTO;

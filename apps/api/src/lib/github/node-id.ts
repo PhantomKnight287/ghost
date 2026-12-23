@@ -16,6 +16,7 @@ const PREFIXES = {
   ReviewRequest: 'RR',
   Commit: 'C',
   IssueComment: 'IC',
+  UserContentEdit: 'UCE',
   Label: 'LA',
   Release: 'RE',
   ReleaseAsset: 'RA',

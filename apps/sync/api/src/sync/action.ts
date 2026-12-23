@@ -28,7 +28,7 @@ export type SyncAction =
       key: string;
       deleted: boolean;
     }
-  /** `previousName` when the label was renamed; GitHub reports it, Ghost does not. */
+  /** `previousName` when the label was renamed, from `changes.name.from` of either host's `label.edited`. */
   | {
       kind: "label";
       from: Side;

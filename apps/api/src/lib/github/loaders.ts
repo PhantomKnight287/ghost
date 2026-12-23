@@ -1,6 +1,6 @@
 import { type Database, schema } from '@ghost/db';
 import DataLoader from 'dataloader';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 
 import type { GithubRequest } from '../../github/auth/github-request.js';
 import { rulesetColumns } from '../rulesets/ruleset-columns.js';
@@ -82,6 +82,46 @@ export function createLoaders(db: Database) {
         return ids.map((id) => rows.filter((row) => row.repositoryId === id));
       },
     ),
+    /** Edits of an issue, comment or review per `<target type>:<target id>`, newest first. */
+    contentEditsByTarget: new DataLoader<string, ContentEditRow[]>(
+      async (keys) => {
+        const targets = keys.map((key) => {
+          const [targetType, ...id] = key.split(':');
+          return {
+            targetType: targetType as ContentEditRow['targetType'],
+            targetId: id.join(':'),
+          };
+        });
+        const rows = await db
+          .select()
+          .from(schema.contentEdit)
+          .where(
+            or(
+              ...[...new Set(targets.map((target) => target.targetType))].map(
+                (targetType) =>
+                  and(
+                    eq(schema.contentEdit.targetType, targetType),
+                    inArray(
+                      schema.contentEdit.targetId,
+                      targets
+                        .filter((target) => target.targetType === targetType)
+                        .map((target) => target.targetId),
+                    ),
+                  ),
+              ),
+            ),
+          )
+          .orderBy(
+            desc(schema.contentEdit.editedAt),
+            desc(schema.contentEdit.id),
+          );
+        return targets.map(({ targetType, targetId }) =>
+          rows.filter(
+            (row) => row.targetType === targetType && row.targetId === targetId,
+          ),
+        );
+      },
+    ),
     /** Submitted reviews per pull_request id, oldest first; pending ones are their author's alone. */
     reviewsByPullRequestId: new DataLoader<string, ReviewRow[]>(async (ids) => {
       const rows = await reviewsOf(db, [...ids]);
@@ -100,6 +140,8 @@ export async function loadFound<Key, Row>(
   if (failure) throw failure;
   return rows.filter((row): row is Row => row !== null);
 }
+
+export type ContentEditRow = typeof schema.contentEdit.$inferSelect;
 
 export type ReviewRow = Awaited<ReturnType<typeof reviewsOf>>[number];
 

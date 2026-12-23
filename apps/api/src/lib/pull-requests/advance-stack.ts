@@ -1,6 +1,7 @@
 import { schema } from '@ghost/db';
 import { asc, eq } from 'drizzle-orm';
 
+import { recordEdit } from '../edits/record-edit.js';
 import { publishEvent } from '../events/events.js';
 import type { Executor, Transaction } from '../db/executor.js';
 import { pgErrorCode } from '../db/pg-error-code.js';
@@ -108,11 +109,19 @@ export async function advanceStack(
     type: 'base_ref_changed',
     details: { from: next.baseRef, to: stack.baseRef },
   });
+  const changes = await recordEdit(tx, {
+    repositoryId: stack.repositoryId,
+    targetType: 'issue',
+    targetId: next.issueId,
+    editorId: null,
+    before: { base: next.baseRef },
+    after: { base: stack.baseRef },
+  });
   await publishEvent(tx, {
     type: 'issue.edited',
     repositoryId: stack.repositoryId,
     actorId: null,
-    payload: { issueId: next.issueId },
+    payload: { issueId: next.issueId, changes: changes! },
   });
   return next.id;
 }

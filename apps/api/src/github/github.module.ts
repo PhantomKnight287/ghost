@@ -25,6 +25,13 @@ import { PullRequestsModule } from '../resources/pull-requests/pull-requests.mod
 import { ReleasesModule } from '../resources/releases/releases.module.js';
 import { RepositoriesModule } from '../resources/repositories/repositories.module.js';
 import { GithubAuthMiddleware } from './auth/github-auth.middleware.js';
+import { ContentEditNodesService } from './graphql/resolvers/content-edit/content-edit-nodes.service.js';
+import {
+  IssueCommentEditsResolver,
+  IssueEditsResolver,
+  PullRequestEditsResolver,
+} from './graphql/resolvers/content-edit/content-edited.resolver.js';
+import { UserContentEditResolver } from './graphql/resolvers/content-edit/user-content-edit.resolver.js';
 import { IssueCommentResolver } from './graphql/resolvers/issue-comment/issue-comment.resolver.js';
 import { IssueMutationsResolver } from './graphql/resolvers/issue-mutations/issue-mutations.resolver.js';
 import { IssueMutationsService } from './graphql/resolvers/issue-mutations/issue-mutations.service.js';
@@ -128,6 +135,11 @@ import { GithubRulesetsModule } from './rest/rulesets/rulesets.module.js';
     UserTokensService,
     ViewerResolver,
     IssueCommentResolver,
+    ContentEditNodesService,
+    IssueEditsResolver,
+    PullRequestEditsResolver,
+    IssueCommentEditsResolver,
+    UserContentEditResolver,
     SearchResolver,
     IssueMutationsResolver,
     RepositoryMutationsResolver,

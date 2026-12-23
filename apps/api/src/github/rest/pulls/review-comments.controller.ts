@@ -129,6 +129,25 @@ export class ReviewCommentsController {
     return this.comments.create({ owner, repo, viewer }, number, body);
   }
 
+  @Post(':number/comments/:comment_id/replies')
+  @ApiOperation({ summary: 'Reply to a top-level review comment' })
+  @ApiCreatedResponse({ type: GithubReviewCommentDTO })
+  reply(
+    @Param('owner', TransformToLowercasePipe) owner: string,
+    @Param('repo', TransformToLowercasePipe) repo: string,
+    @Param('number', ID) number: number,
+    @Param('comment_id', ID) commentId: number,
+    @Body() body: GithubCommentDTO,
+    @Viewer() viewer: GithubViewer | null,
+  ) {
+    return this.comments.reply(
+      { owner, repo, viewer },
+      number,
+      commentId,
+      body,
+    );
+  }
+
   @Get(':number/reviews/:review_id/comments')
   @ApiOperation({ summary: "A review's line comments" })
   @ApiOkResponse({ type: [GithubReviewCommentDTO] })

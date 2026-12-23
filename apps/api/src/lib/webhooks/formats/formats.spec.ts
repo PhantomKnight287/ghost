@@ -472,6 +472,16 @@ describe('messageOf', () => {
       'On it',
     ],
     [
+      {
+        event: 'pull_request.review_comment_edited',
+        pullRequest: pull,
+        comment: { ...comment, path: 'bell.ts' },
+      },
+      'ada edited a comment on bell.ts in pull request #7: Bell count',
+      pull.htmlUrl,
+      'On it',
+    ],
+    [
       { event: 'label.created', label },
       'ada created the label bug',
       `${repository.htmlUrl}/labels`,

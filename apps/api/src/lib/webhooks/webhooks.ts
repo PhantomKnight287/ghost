@@ -194,6 +194,8 @@ export type WebhookBody = {
     body: string | null;
     dismissalMessage: string | null;
   };
+  /** On every `*.edited` event: the previous value of each field the edit changed, as GitHub's `changes`. */
+  changes?: Record<string, { from: unknown }>;
   assignee?: UserRef;
   requestedReviewer?: UserRef;
   requestedTeam?: { id: string; name: string; slug: string };

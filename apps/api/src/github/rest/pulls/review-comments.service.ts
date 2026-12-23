@@ -5,7 +5,10 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../../database/database.module.js';
 import { isoTimestamp } from '../../../lib/db/sql.js';
-import { GithubNotFoundError } from '../../../lib/github/github.errors.js';
+import {
+  GithubNotFoundError,
+  UnprocessableError,
+} from '../../../lib/github/github.errors.js';
 import { encodeNodeId } from '../../../lib/github/node-id.js';
 import {
   authorAssociation,
@@ -14,7 +17,10 @@ import {
   RestPage,
 } from '../../../lib/github/rest.js';
 import { visibleReview } from '../../../lib/pull-requests/reviews.js';
-import { PullRequestsService } from '../../../resources/pull-requests/pull-requests.service.js';
+import {
+  type PullRequestRef,
+  PullRequestsService,
+} from '../../../resources/pull-requests/pull-requests.service.js';
 import { ReviewsService } from '../../../resources/pull-requests/reviews.service.js';
 import type {
   GithubRepositoryTarget,
@@ -134,17 +140,7 @@ export class GithubReviewCommentsService {
         signedIn,
         body.in_reply_to,
       );
-      const reply = await this.reviews.replyToComment({
-        ...ref,
-        commentId: replied.id,
-        body: body.body,
-      });
-      const { items } = await this.comments(
-        repository,
-        signedIn,
-        eq(comment.id, reply.id),
-      );
-      return items[0];
+      return this.replyTo(repository, signedIn, ref, replied.id, body.body);
     }
     // DTO validation requires `path` and `line` without `in_reply_to`.
     const review = await this.githubReviews.submit(ref, {
@@ -157,6 +153,56 @@ export class GithubReviewCommentsService {
       repository,
       signedIn,
       eq(comment.reviewId, review.id),
+    );
+    return items[0];
+  }
+
+  /** A reply in the thread of a top-level comment of this pull request; a reply to a reply is refused, as GitHub refuses it. */
+  async reply(
+    { owner, repo, viewer }: GithubRepositoryTarget,
+    number: number,
+    commentId: number,
+    body: GithubCommentDTO,
+  ) {
+    const { repository, viewer: signedIn } = await this.github.writable(
+      owner,
+      repo,
+      viewer,
+      'POST /repos/:owner/:repo/pulls/:number/comments/:comment_id/replies',
+    );
+    const replied = await this.ghostComment(repository, signedIn, commentId);
+    if (replied.number !== number) throw new GithubNotFoundError();
+    if (replied.inReplyToId !== null)
+      throw new UnprocessableError('Only top-level comments can be replied to');
+    return this.replyTo(
+      repository,
+      signedIn,
+      {
+        ...this.github.ref(repository, signedIn),
+        requesterId: signedIn.userId,
+        number,
+      },
+      replied.id,
+      body.body,
+    );
+  }
+
+  private async replyTo(
+    repository: RepositoryNode,
+    viewer: GithubViewer,
+    ref: PullRequestRef & { requesterId: string },
+    commentId: string,
+    body: string,
+  ) {
+    const reply = await this.reviews.replyToComment({
+      ...ref,
+      commentId,
+      body,
+    });
+    const { items } = await this.comments(
+      repository,
+      viewer,
+      eq(comment.id, reply.id),
     );
     return items[0];
   }
@@ -235,7 +281,11 @@ export class GithubReviewCommentsService {
     numericId: number,
   ) {
     const [found] = await this.db
-      .select({ id: comment.id, number: schema.issue.number })
+      .select({
+        id: comment.id,
+        number: schema.issue.number,
+        inReplyToId: comment.inReplyToId,
+      })
       .from(comment)
       .innerJoin(
         schema.pullRequest,

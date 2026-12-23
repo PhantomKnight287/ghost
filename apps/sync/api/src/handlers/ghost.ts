@@ -13,6 +13,7 @@ type GhostPayload = {
   comment?: { id: string };
   review?: { id: string };
   label?: { name: string };
+  changes?: { name?: { from: string } };
   checkRun?: { numericId: number; headSha: string };
   checkSuite?: { headSha: string };
   status?: { sha: string };
@@ -109,15 +110,19 @@ function actionOf(event: string, body: GhostPayload): SyncAction | null {
         number: thread.number,
         deleted: verb === "deleted",
       };
-    case "label":
-      return body.label && ["created", "edited", "deleted"].includes(verb)
-        ? {
-            kind: "label",
-            from: "ghost",
-            name: body.label.name,
-            deleted: verb === "deleted",
-          }
-        : null;
+    case "label": {
+      if (!body.label || !["created", "edited", "deleted"].includes(verb))
+        return null;
+      const action: SyncAction = {
+        kind: "label",
+        from: "ghost",
+        name: body.label.name,
+        deleted: verb === "deleted",
+      };
+      return body.changes?.name
+        ? { ...action, previousName: body.changes.name.from }
+        : action;
+    }
     case "check_run":
       if (verb === "rerequested")
         return body.checkRun

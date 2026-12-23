@@ -14,6 +14,7 @@ import {
 import { DATABASE } from '../../database/database.module.js';
 import { isTextBlob, readBlob } from '../../lib/git/blob/read-blob.js';
 import { fileHunks, type Hunk, mergeBase } from '../../lib/git/diff/diff.js';
+import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { packRange } from '../../lib/git/merge/merge.js';
 import { fileBody } from '../../lib/git/protocol/git-request-body.js';
@@ -330,6 +331,26 @@ export class ReviewsService {
         .update(schema.pullRequestReview)
         .set({ body })
         .where(eq(schema.pullRequestReview.id, review.id));
+      const changes = await recordEdit(tx, {
+        repositoryId: loaded.base.id,
+        targetType: 'review',
+        targetId: review.id,
+        editorId: params.requesterId,
+        before: { body: review.body },
+        after: { body },
+      });
+      if (changes) {
+        await publishEvent(tx, {
+          type: 'pull_request.review_edited',
+          repositoryId: loaded.base.id,
+          actorId: params.requesterId,
+          payload: {
+            issueId: loaded.pullRequest.issueId,
+            reviewId: review.id,
+            changes,
+          },
+        });
+      }
       await this.references.record(
         tx,
         {
@@ -480,6 +501,30 @@ export class ReviewsService {
         .where(eq(schema.pullRequestReviewComment.id, comment.id))
         .returning(replyColumns);
       if (!row) throw new ReviewCommentNotFoundError();
+
+      // GitHub announces a pending comment when its review is submitted, not when it is edited.
+      const changes = comment.pending
+        ? null
+        : await recordEdit(tx, {
+            repositoryId: loaded.base.id,
+            targetType: 'review_comment',
+            targetId: comment.id,
+            editorId: params.requesterId,
+            before: { body: comment.body },
+            after: { body: params.body },
+          });
+      if (changes) {
+        await publishEvent(tx, {
+          type: 'pull_request.review_comment_edited',
+          repositoryId: loaded.base.id,
+          actorId: params.requesterId,
+          payload: {
+            issueId: loaded.pullRequest.issueId,
+            commentId: comment.id,
+            changes,
+          },
+        });
+      }
 
       // A pending comment's mentions are recorded when its review is submitted.
       if (!comment.pending) {

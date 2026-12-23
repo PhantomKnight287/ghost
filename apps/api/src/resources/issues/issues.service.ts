@@ -25,6 +25,7 @@ import { currentViaAppId, viaAppOf } from '../../lib/apps/via-app.js';
 import type { Executor } from '../../lib/db/executor.js';
 import { keyset } from '../../lib/db/keyset.js';
 import { escapeLike, isoTimestamp, sameName } from '../../lib/db/sql.js';
+import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { assertNotImporting } from '../../lib/imports/importing.js';
 import { canEditThread } from '../../lib/issues/can-edit-thread.js';
@@ -603,15 +604,15 @@ export class IssuesService {
     return {
       issue,
       base,
-      // `alsoEdited`: the caller changed the issue in the same transaction, so this publishes its one issue.edited.
-      write: (tx: Executor, alsoEdited = false) =>
+      // `baseRef`: the caller retargeted the request in the same transaction, so its edit and this one are one issue.edited.
+      write: (tx: Executor, baseRef?: { from: string; to: string }) =>
         this.writeEdit(tx, {
           issue,
           base,
           requesterId: params.requesterId,
           title,
           body,
-          alsoEdited,
+          baseRef,
         }),
     };
   }
@@ -624,12 +625,12 @@ export class IssuesService {
       requesterId,
       title,
       body,
-      alsoEdited,
+      baseRef,
     }: Awaited<ReturnType<IssuesService['load']>> & {
       requesterId: string;
       title?: string;
       body?: string | null;
-      alsoEdited: boolean;
+      baseRef?: { from: string; to: string };
     },
   ) {
     const oldTitle = issue.title;
@@ -663,16 +664,20 @@ export class IssuesService {
         body,
       );
     }
-    if (
-      alsoEdited ||
-      (title !== undefined && title !== oldTitle) ||
-      (body !== undefined && body !== issue.body)
-    ) {
+    const changes = await recordEdit(tx, {
+      repositoryId: base.id,
+      targetType: 'issue',
+      targetId: issue.id,
+      editorId: requesterId,
+      before: { title: issue.title, body: issue.body, base: baseRef?.from },
+      after: { title, body, base: baseRef?.to },
+    });
+    if (changes) {
       await publishEvent(tx, {
         type: 'issue.edited',
         repositoryId: base.id,
         actorId: requesterId,
-        payload: { issueId: issue.id },
+        payload: { issueId: issue.id, changes },
       });
     }
     return row;
@@ -958,12 +963,20 @@ export class IssuesService {
         .where(eq(schema.issueComment.id, comment.id))
         .returning(commentColumns);
       if (!row) throw new IssueCommentNotFoundError();
-      if (params.body !== comment.body) {
+      const changes = await recordEdit(tx, {
+        repositoryId: base.id,
+        targetType: 'issue_comment',
+        targetId: comment.id,
+        editorId: params.requesterId,
+        before: { body: comment.body },
+        after: { body: params.body },
+      });
+      if (changes) {
         await publishEvent(tx, {
           type: 'issue.comment_edited',
           repositoryId: base.id,
           actorId: params.requesterId,
-          payload: { issueId: issue.id, commentId: comment.id },
+          payload: { issueId: issue.id, commentId: comment.id, changes },
         });
       }
 
@@ -1388,16 +1401,28 @@ export class IssuesService {
         })
         .where(eq(schema.label.id, label.id))
         .returning(labelColumns);
-      if (
-        updated.name !== label.name ||
-        updated.description !== label.description ||
-        updated.color !== label.color
-      ) {
+      const changes = await recordEdit(tx, {
+        repositoryId: repository.id,
+        targetType: 'label',
+        targetId: label.id,
+        editorId: params.requesterId,
+        before: {
+          name: label.name,
+          description: label.description,
+          color: label.color,
+        },
+        after: {
+          name: updated.name,
+          description: updated.description,
+          color: updated.color,
+        },
+      });
+      if (changes) {
         await publishEvent(tx, {
           type: 'label.edited',
           repositoryId: repository.id,
           actorId: params.requesterId,
-          payload: { labelId: label.id },
+          payload: { labelId: label.id, changes },
         });
       }
       return updated;

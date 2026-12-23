@@ -31,6 +31,7 @@ import { ownerToken } from '../../lib/codeowners/codeowners.js';
 import { InvalidCursorError, keyset } from '../../lib/db/keyset.js';
 import { escapeLike, isoTimestamp, sameName } from '../../lib/db/sql.js';
 import { errorMessage } from '../../lib/error-message.js';
+import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import {
   type ArchiveFormat,
@@ -1156,17 +1157,30 @@ export class RepositoriesService {
           repository.id,
         );
       }
-      if (
-        row.name !== repository.name ||
-        row.description !== repository.description ||
-        row.visibility !== repository.visibility ||
-        row.defaultBranch !== repository.defaultBranch
-      ) {
+      const changes = await recordEdit(tx, {
+        repositoryId: repository.id,
+        targetType: 'repository',
+        targetId: repository.id,
+        editorId: requesterId,
+        before: {
+          name: repository.name,
+          description: repository.description,
+          visibility: repository.visibility,
+          defaultBranch: repository.defaultBranch,
+        },
+        after: {
+          name: row.name,
+          description: row.description,
+          visibility: row.visibility,
+          defaultBranch: row.defaultBranch,
+        },
+      });
+      if (changes) {
         await publishEvent(tx, {
           type: 'repository.edited',
           repositoryId: repository.id,
           actorId: requesterId,
-          payload: {},
+          payload: { changes },
         });
       }
       return row;

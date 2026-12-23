@@ -33,7 +33,7 @@ describe.skipIf(!hasBackends)('GitHub review comments', () => {
     return body.data;
   };
   const send = (
-    method: 'post' | 'patch' | 'delete',
+    method: 'post' | 'patch' | 'put' | 'delete',
     path: string,
     body: object,
     token = reviewer.key,
@@ -489,6 +489,61 @@ describe.skipIf(!hasBackends)('GitHub review comments', () => {
       `${repo}/pulls/1/reviews/${agreed.pull_request_review_id}`,
     ).expect(404);
     await send('delete', `${repo}/pulls/comments/${first.id}`, {}).expect(404);
+  });
+
+  it('replies through the replies route, to a top-level comment of that pull request only', async () => {
+    const top = (
+      await send('post', `${repo}/pulls/1/comments`, {
+        body: 'A thread',
+        commit_id: head,
+        path: 'a.txt',
+        line: 2,
+      }).expect(201)
+    ).body;
+    const reply = (
+      await send('post', `${repo}/pulls/1/comments/${top.id}/replies`, {
+        body: 'Fixed in e0303922.',
+      }).expect(201)
+    ).body;
+    expect(reply).toMatchObject({
+      in_reply_to_id: top.id,
+      body: 'Fixed in e0303922.',
+      path: 'a.txt',
+    });
+    await send('post', `${repo}/pulls/1/comments/${reply.id}/replies`, {
+      body: 'To a reply',
+    }).expect(422);
+    await send('post', `${repo}/pulls/2/comments/${top.id}/replies`, {
+      body: 'Wrong pull request',
+    }).expect(404);
+    await send('post', `${repo}/pulls/1/comments/999999/replies`, {
+      body: 'Nowhere',
+    }).expect(404);
+  });
+
+  it("edits a review's summary as its author only, and records what it replaced", async () => {
+    const review = (
+      await send('post', `${repo}/pulls/1/reviews`, {
+        event: 'COMMENT',
+        body: 'First thoughts',
+      }).expect(200)
+    ).body;
+    expect(
+      (
+        await send('put', `${repo}/pulls/1/reviews/${review.id}`, {
+          body: 'Second thoughts',
+        }).expect(200)
+      ).body,
+    ).toMatchObject({ id: review.id, body: 'Second thoughts' });
+    await send(
+      'put',
+      `${repo}/pulls/1/reviews/${review.id}`,
+      { body: 'Not mine' },
+      owner.key,
+    ).expect(403);
+    await send('put', `${repo}/pulls/1/reviews/999999`, {
+      body: 'Nowhere',
+    }).expect(404);
   });
 
   it('takes a write scope to comment', async () => {

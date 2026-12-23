@@ -1,6 +1,7 @@
 import { schema } from '@ghost/db';
 import { and, asc, eq, lte, ne, sql } from 'drizzle-orm';
 
+import { recordEdit } from '../edits/record-edit.js';
 import { publishEvent } from '../events/events.js';
 import type { Transaction } from '../db/executor.js';
 import { pgErrorCode } from '../db/pg-error-code.js';
@@ -139,11 +140,19 @@ export async function retargetDeletedStackBase(
         details: { from: deletedRef, to: defaultBranch },
       },
     ]);
+    const changes = await recordEdit(tx, {
+      repositoryId: read.repositoryId,
+      targetType: 'issue',
+      targetId: entry.issueId,
+      editorId: actorId,
+      before: { base: deletedRef },
+      after: { base: defaultBranch },
+    });
     await publishEvent(tx, {
       type: 'issue.edited',
       repositoryId: read.repositoryId,
       actorId,
-      payload: { issueId: entry.issueId },
+      payload: { issueId: entry.issueId, changes: changes! },
     });
     retargeted.push(entry.id);
   }

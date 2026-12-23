@@ -578,6 +578,7 @@ export class WebhookFanoutService {
         body.comment = event.payload.comment;
         break;
       case 'pull_request.review_commented':
+      case 'pull_request.review_comment_edited':
       // the thread's first comment stands for the thread
       case 'pull_request_review_thread.resolved':
       case 'pull_request_review_thread.unresolved': {
@@ -602,6 +603,7 @@ export class WebhookFanoutService {
         break;
       }
       case 'pull_request.reviewed':
+      case 'pull_request.review_edited':
       case 'pull_request.review_dismissed': {
         const [review] = await this.db
           .select({
@@ -729,6 +731,8 @@ export class WebhookFanoutService {
         body.from = event.payload.from;
         break;
     }
+    // Events stored before edits carried `changes` have none, and send none.
+    if ('changes' in event.payload) body.changes = event.payload.changes;
     return body;
   }
 

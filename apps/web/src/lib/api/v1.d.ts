@@ -4178,6 +4178,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v3/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reply to a top-level review comment */
+        post: operations["ReviewCommentsController_reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v3/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/comments": {
         parameters: {
             query?: never;
@@ -4222,7 +4239,8 @@ export interface paths {
         };
         /** One review of a pull request, by its integer id */
         get: operations["GithubReviewsController_get"];
-        put?: never;
+        /** Edit a review's summary, as its author */
+        put: operations["GithubReviewsController_update"];
         post?: never;
         /** Discard your pending review and its comments */
         delete: operations["GithubReviewsController_delete"];
@@ -6561,7 +6579,7 @@ export interface components {
             contexts: string[];
         };
         /** @enum {string} */
-        WebhookEvent: "push" | "issue.opened" | "issue.edited" | "issue.closed" | "issue.reopened" | "issue.deleted" | "issue.assigned" | "issue.unassigned" | "issue.labeled" | "issue.unlabeled" | "issue.commented" | "issue.comment_edited" | "issue.comment_deleted" | "pull_request.opened" | "pull_request.edited" | "pull_request.closed" | "pull_request.reopened" | "pull_request.ready_for_review" | "pull_request.converted_to_draft" | "pull_request.synchronized" | "pull_request.reviewed" | "pull_request.review_dismissed" | "pull_request.review_commented" | "pull_request.review_requested" | "pull_request.review_request_removed" | "pull_request_review_thread.resolved" | "pull_request_review_thread.unresolved" | "pull_request.merged" | "pull_request.stacked" | "commit_status.created" | "check_run.created" | "check_run.completed" | "check_suite.completed" | "label.created" | "label.edited" | "label.deleted" | "release.created" | "release.published" | "release.edited" | "release.deleted" | "star.created" | "star.deleted" | "watch.started" | "fork.created" | "repository.edited" | "repository.transferred" | "member.added" | "member.removed";
+        WebhookEvent: "push" | "issue.opened" | "issue.edited" | "issue.closed" | "issue.reopened" | "issue.deleted" | "issue.assigned" | "issue.unassigned" | "issue.labeled" | "issue.unlabeled" | "issue.commented" | "issue.comment_edited" | "issue.comment_deleted" | "pull_request.opened" | "pull_request.edited" | "pull_request.closed" | "pull_request.reopened" | "pull_request.ready_for_review" | "pull_request.converted_to_draft" | "pull_request.synchronized" | "pull_request.reviewed" | "pull_request.review_dismissed" | "pull_request.review_commented" | "pull_request.review_edited" | "pull_request.review_comment_edited" | "pull_request.review_requested" | "pull_request.review_request_removed" | "pull_request_review_thread.resolved" | "pull_request_review_thread.unresolved" | "pull_request.merged" | "pull_request.stacked" | "commit_status.created" | "check_run.created" | "check_run.completed" | "check_suite.completed" | "label.created" | "label.edited" | "label.deleted" | "release.created" | "release.published" | "release.edited" | "release.deleted" | "star.created" | "star.deleted" | "watch.started" | "fork.created" | "repository.edited" | "repository.transferred" | "member.added" | "member.removed";
         WebhookDTO: {
             id: string;
             url: string;
@@ -9065,6 +9083,10 @@ export interface components {
             event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
             /** @description Replaces the pending review's summary when given. */
             body?: string;
+        };
+        GithubUpdateReviewDTO: {
+            /** @description The review's new summary. */
+            body: string;
         };
         GithubTeamDTO: {
             node_id: string;
@@ -20774,6 +20796,43 @@ export interface operations {
             };
         };
     };
+    ReviewCommentsController_reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+                number: number;
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GithubCommentDTO"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubReviewCommentDTO"];
+                };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
     ReviewCommentsController_listForReview: {
         parameters: {
             query?: {
@@ -20900,6 +20959,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubReviewDTO"];
+                };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
+    GithubReviewsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+                number: number;
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GithubUpdateReviewDTO"];
+            };
+        };
         responses: {
             200: {
                 headers: {

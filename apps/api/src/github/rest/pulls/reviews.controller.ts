@@ -7,6 +7,7 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Put,
   Query,
   UseFilters,
   UseInterceptors,
@@ -23,6 +24,7 @@ import {
   GithubCreateReviewDTO,
   GithubReviewDTO,
   GithubSubmitReviewDTO,
+  GithubUpdateReviewDTO,
 } from './dto/review-comment.dto.js';
 import { GithubReviewsService } from './reviews.service.js';
 import { TransformToLowercasePipe } from '../../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
@@ -103,6 +105,20 @@ export class GithubReviewsController {
       reviewId,
       body,
     );
+  }
+
+  @Put(':review_id')
+  @ApiOperation({ summary: "Edit a review's summary, as its author" })
+  @ApiOkResponse({ type: GithubReviewDTO })
+  update(
+    @Param('owner', TransformToLowercasePipe) owner: string,
+    @Param('repo', TransformToLowercasePipe) repo: string,
+    @Param('number', ID) number: number,
+    @Param('review_id', ID) reviewId: number,
+    @Body() body: GithubUpdateReviewDTO,
+    @Viewer() viewer: GithubViewer | null,
+  ) {
+    return this.reviews.update({ owner, repo, viewer }, number, reviewId, body);
   }
 
   @Delete(':review_id')

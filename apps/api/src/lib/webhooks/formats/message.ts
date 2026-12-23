@@ -224,6 +224,18 @@ export function messageOf(body: WebhookBody | WebhookPing): WebhookMessage {
         GREY,
         body.review?.dismissalMessage ?? null,
       );
+    case 'pull_request.review_edited':
+      return onThread(
+        `edited a review on ${about}`,
+        GREY,
+        body.review?.body ?? null,
+      );
+    case 'pull_request.review_comment_edited':
+      return onThread(
+        `edited a comment on ${body.comment?.path ?? 'the code'} in ${about}`,
+        GREY,
+        body.comment?.body ?? null,
+      );
     case 'pull_request.review_requested':
       return onThread(`requested a review from ${reviewer} on ${about}`, BLUE);
     case 'pull_request.review_request_removed':

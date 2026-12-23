@@ -145,6 +145,30 @@ Every pull request event's `pullRequest` carries `stack`: `{ number, baseRef, si
 
 `pull_request.stacked` is sent once for each request that joins a stack: one per request when a stack is created, and one per request `add` puts on top. Nothing is sent when requests leave a stack. Its top-level `stack` is the stack as it was when that request joined, so a delivery made after the stack changed still says what happened; `pullRequest.stack` is the stack as it was when the payload was built.
 
+## Edits
+
+Every `*.edited` event carries `changes`, which holds the previous value of each field the edit changed, as GitHub's does: `{ "<field>": { "from": <previous value> } }`. A field the edit left alone is not in it, and an edit that changed nothing sends no event.
+
+```json
+{
+  "event": "label.edited",
+  "label": { "id": "lbl_…", "name": "defect", "color": "ff0000", "description": null },
+  "changes": { "name": { "from": "bug" } }
+}
+```
+
+| Event | Fields `changes` can hold |
+| --- | --- |
+| `issue.edited`, `pull_request.edited` | `title`, `body`, and `base` (the base branch, also when a push deleting it moved the request) |
+| `issue.comment_edited` | `body` |
+| `pull_request.review_edited` | `body` |
+| `pull_request.review_comment_edited` | `body` |
+| `label.edited` | `name`, `color`, `description` |
+| `release.edited` | `name`, `body`, `isDraft`, `isPrerelease` |
+| `repository.edited` | `name`, `description`, `visibility`, `defaultBranch` |
+
+`changes` is stored with the event, so a retry sends what was true at the edit. Events published before Ghost kept edits have no `changes`. A comment on a pending review is announced when its review is submitted, not when it is edited.
+
 ## Retries
 
 - A 2xx response is a success.

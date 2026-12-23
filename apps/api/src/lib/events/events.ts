@@ -2,6 +2,7 @@ import { schema } from '@ghost/db';
 import { sql } from 'drizzle-orm';
 
 import type { Executor } from '../db/executor.js';
+import type { EditChanges } from '../edits/record-edit.js';
 import type { Commit } from '../git/commits/list-commits.js';
 
 /** What each event carries. Ids only: a consumer reads the rows as they are when it runs, and skips an event whose rows are gone. A deletion carries what it deleted, since there is no row left to read. Issue events cover pull requests too, since a pull request is an issue. */
@@ -17,7 +18,7 @@ export type EventPayloads = {
       authorId: string;
     };
   };
-  'issue.edited': { issueId: string };
+  'issue.edited': { issueId: string; changes: EditChanges };
   'issue.closed': { issueId: string };
   'issue.reopened': { issueId: string };
   'issue.assigned': { issueId: string; assigneeId: string };
@@ -25,7 +26,11 @@ export type EventPayloads = {
   'issue.labeled': { issueId: string; labelId: string };
   'issue.unlabeled': { issueId: string; labelId: string };
   'issue.commented': { issueId: string; commentId: string };
-  'issue.comment_edited': { issueId: string; commentId: string };
+  'issue.comment_edited': {
+    issueId: string;
+    commentId: string;
+    changes: EditChanges;
+  };
   'issue.comment_deleted': {
     issueId: string;
     comment: { id: string; body: string };
@@ -54,6 +59,16 @@ export type EventPayloads = {
   'pull_request.reviewed': { issueId: string; reviewId: string };
   'pull_request.review_dismissed': { issueId: string; reviewId: string };
   'pull_request.review_commented': { issueId: string; commentId: string };
+  'pull_request.review_comment_edited': {
+    issueId: string;
+    commentId: string;
+    changes: EditChanges;
+  };
+  'pull_request.review_edited': {
+    issueId: string;
+    reviewId: string;
+    changes: EditChanges;
+  };
   /** `commentId` is the thread's first comment, which stands for the thread. */
   'pull_request_review_thread.resolved': { issueId: string; commentId: string };
   'pull_request_review_thread.unresolved': {
@@ -71,7 +86,7 @@ export type EventPayloads = {
     requestedTeamId?: string;
   };
   'label.created': { labelId: string };
-  'label.edited': { labelId: string };
+  'label.edited': { labelId: string; changes: EditChanges };
   'label.deleted': {
     label: {
       id: string;
@@ -83,7 +98,7 @@ export type EventPayloads = {
   'release.created': { releaseId: string };
   /** On create when not a draft, and each time a draft is published. */
   'release.published': { releaseId: string };
-  'release.edited': { releaseId: string };
+  'release.edited': { releaseId: string; changes: EditChanges };
   'release.deleted': {
     release: { id: string; tagName: string; name: string | null };
   };
@@ -102,7 +117,7 @@ export type EventPayloads = {
   'watch.started': Record<string, never>;
   /** Published on the repository that was forked. */
   'fork.created': { forkId: string };
-  'repository.edited': Record<string, never>;
+  'repository.edited': { changes: EditChanges };
   /** `from` is the previous owner's name. */
   'repository.transferred': { from: string };
   /** An invited collaborator accepted. */
