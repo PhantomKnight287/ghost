@@ -113,16 +113,13 @@ export default async function PullRequestLayout({
               />{" "}
               wants to merge {pull.data.commitCount} commit
               {pull.data.commitCount === 1 ? "" : "s"} into{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5 text-xs break-all">
+              <code className="rounded bg-muted px-1.5 py-0.5 text-xs wrap-anywhere">
                 {branchLabel(base, head)}
               </code>{" "}
               from{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5 text-xs break-all">
+              <code className="rounded bg-muted px-1.5 py-0.5 text-xs wrap-anywhere">
                 {branchLabel(head, base)}
-              </code>
-            </span>
-
-            <span>
+              </code>{" "}
               · opened <FromNowHoverCard date={pull.data.createdAt} />
             </span>
           </div>

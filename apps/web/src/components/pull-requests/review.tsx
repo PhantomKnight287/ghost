@@ -412,9 +412,9 @@ function ReplyBox({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="h-8 min-w-0 flex-1 rounded-md border bg-background px-3 text-left text-sm text-muted-foreground transition-colors hover:border-ring hover:text-foreground"
+        className="h-8 min-w-0 flex-1 truncate rounded-md border bg-background px-3 text-left text-sm text-muted-foreground transition-colors hover:border-ring hover:text-foreground"
       >
-        Write a reply…
+        Reply…
       </button>
     );
   }

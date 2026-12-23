@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { CommentItem } from "@/components/issues/comments";
-import { commitRunAt, eventDescription } from "@/components/issues/common";
+import { eventDescription, eventRunAt } from "@/components/issues/common";
 import { ThreadStateIcon } from "@/components/thread-state";
 import { UserLink } from "@/components/users/user-link";
 import { ReviewItem } from "@/components/pull-requests/review";
@@ -81,7 +81,7 @@ export function Timeline({
     }
 
     if (item.kind === "event" && item.event.type === "committed") {
-      const run = commitRunAt(items, index);
+      const run = eventRunAt(items, index, "committed");
       if (!run) return null;
       return (
         <div key={item.id} className="flex flex-col gap-1.5 px-4 text-xs">
@@ -115,6 +115,25 @@ export function Timeline({
             ))}
           </ul>
         </div>
+      );
+    }
+
+    if (item.kind === "event" && item.event.type === "edited") {
+      const run = eventRunAt(items, index, "edited");
+      const latest = run?.at(-1);
+      if (!run || !latest) return null;
+      return (
+        <p key={item.id} className="px-4 text-xs text-muted-foreground">
+          <UserLink
+            username={item.event.actorUsername}
+            image={item.event.actorImage}
+            avatar="xs"
+            className="align-middle"
+          />{" "}
+          {eventDescription(item.event, noun)}
+          {run.length > 1 && ` ${run.length} times`} ·{" "}
+          <FromNowHoverCard date={latest.createdAt} />
+        </p>
       );
     }
 
