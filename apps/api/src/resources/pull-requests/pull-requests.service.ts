@@ -21,6 +21,7 @@ import {
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
 import { pgErrorCode } from '../../lib/db/pg-error-code.js';
+import { lastBodyEditOf } from '../../lib/edits/body-edits.js';
 import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import {
@@ -427,9 +428,15 @@ export class PullRequestsService {
             head: git.headSha,
           })
         : null;
+    const [edits] = await this.db
+      .select({ lastEdit: lastBodyEditOf('issue', schema.issue.id) })
+      .from(schema.issue)
+      .where(eq(schema.issue.id, pullRequest.issueId));
 
     return {
       ...(await this.expandPullRequest(pullRequest)),
+      issueId: pullRequest.issueId,
+      lastEdit: edits?.lastEdit ?? null,
       // The stored head is only refreshed on merge; an open request's diff, and whether a line comment is outdated, go by the branch as it stands.
       headSha: git.headSha,
       mergeBase: git.mergeBase,

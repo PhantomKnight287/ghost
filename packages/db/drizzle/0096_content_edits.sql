@@ -5,7 +5,7 @@ CREATE TABLE "content_edit" (
 	"target_type" "content_edit_target" NOT NULL,
 	"target_id" text NOT NULL,
 	"editor_id" text,
-	"changes" jsonb,
+	"changes" jsonb NOT NULL,
 	"edited_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone,
 	"deleted_by_id" text
@@ -14,4 +14,4 @@ CREATE TABLE "content_edit" (
 ALTER TABLE "content_edit" ADD CONSTRAINT "content_edit_repository_id_repository_id_fk" FOREIGN KEY ("repository_id") REFERENCES "public"."repository"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "content_edit" ADD CONSTRAINT "content_edit_editor_id_user_id_fk" FOREIGN KEY ("editor_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "content_edit" ADD CONSTRAINT "content_edit_deleted_by_id_user_id_fk" FOREIGN KEY ("deleted_by_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "content_edit_target_idx" ON "content_edit" USING btree ("target_type","target_id","edited_at");
+CREATE INDEX "content_edit_target_idx" ON "content_edit" USING btree ("target_id","edited_at");

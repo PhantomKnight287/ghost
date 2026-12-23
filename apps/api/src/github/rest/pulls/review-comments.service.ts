@@ -5,6 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../../database/database.module.js';
 import { isoTimestamp } from '../../../lib/db/sql.js';
+import { lastBodyEditOf } from '../../../lib/edits/body-edits.js';
 import {
   GithubNotFoundError,
   UnprocessableError,
@@ -335,6 +336,7 @@ export class GithubReviewCommentsService {
         body: comment.body,
         createdAt: isoTimestamp(comment.createdAt),
         updatedAt: isoTimestamp(comment.updatedAt),
+        lastEdit: lastBodyEditOf('review_comment', comment.id),
         total: sql<number>`count(*) over ()`.mapWith(Number),
       })
       .from(comment)
@@ -364,7 +366,10 @@ export class GithubReviewCommentsService {
           .limit(list.page.perPage)
       : query);
     const context = await this.github.context(repository, {
-      logins: rows.map((row) => row.authorLogin),
+      logins: rows.flatMap((row) => [
+        row.authorLogin,
+        ...(row.lastEdit?.editorUsername ? [row.lastEdit.editorUsername] : []),
+      ]),
       labels: [],
     });
     const { apiUrl, webUrl } = context.repository;
@@ -391,6 +396,8 @@ export class GithubReviewCommentsService {
           body: row.body,
           created_at: row.createdAt,
           updated_at: row.updatedAt,
+          last_edited_at: row.lastEdit?.editedAt ?? null,
+          editor: context.users.get(row.lastEdit?.editorUsername ?? '') ?? null,
           html_url: htmlUrl,
           pull_request_url: pullUrl,
           author_association: authorAssociation(row.authorLogin, context),

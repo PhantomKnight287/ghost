@@ -10559,6 +10559,147 @@
         ]
       }
     },
+    "/api/repositories/{username}/{repo}/revisions/{targetType}/{targetId}": {
+      "get": {
+        "operationId": "ContentEditsController_list",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targetType",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/HistoryTarget"
+            }
+          },
+          {
+            "name": "targetId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetContentRevisionsResponseDTO"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Every version of an issue, pull request, comment or review's text",
+        "tags": [
+          "Edit history"
+        ]
+      }
+    },
+    "/api/repositories/{username}/{repo}/revisions/{revisionId}": {
+      "delete": {
+        "operationId": "ContentEditsController_delete",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delete a past version's text",
+        "tags": [
+          "Edit history"
+        ]
+      }
+    },
     "/api/repositories/{username}/{slug}/issue-templates": {
       "get": {
         "description": "The Markdown templates in `.ghost/ISSUE_TEMPLATE` or else `.github/ISSUE_TEMPLATE` on the default branch, with the blank issue and contact link settings of the `config.yml` beside them.",
@@ -30676,6 +30817,24 @@
           "files"
         ]
       },
+      "LastEditDTO": {
+        "type": "object",
+        "properties": {
+          "editedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "editorUsername": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null once the editor has deleted their account."
+          }
+        },
+        "required": [
+          "editedAt",
+          "editorUsername"
+        ]
+      },
       "SquashMessageDTO": {
         "type": "object",
         "properties": {
@@ -30785,6 +30944,20 @@
               }
             ]
           },
+          "issueId": {
+            "type": "string",
+            "description": "The issue it is, which its edit history is kept under."
+          },
+          "lastEdit": {
+            "nullable": true,
+            "description": "The last edit of the description; null when it was never edited.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastEditDTO"
+              }
+            ]
+          },
           "mergeBase": {
             "type": "string",
             "nullable": true,
@@ -30866,6 +31039,8 @@
           "createdAt",
           "updatedAt",
           "stack",
+          "issueId",
+          "lastEdit",
           "mergeBase",
           "commitCount",
           "changedFiles",
@@ -31468,6 +31643,16 @@
               }
             ]
           },
+          "lastEdit": {
+            "nullable": true,
+            "description": "The last edit of the text; null when it was never edited.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastEditDTO"
+              }
+            ]
+          },
           "authorImage": {
             "type": "string",
             "nullable": true,
@@ -31485,6 +31670,7 @@
           "body",
           "authorUsername",
           "viaApp",
+          "lastEdit",
           "authorImage",
           "createdAt",
           "updatedAt"
@@ -31509,6 +31695,16 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/ViaAppDTO"
+              }
+            ]
+          },
+          "lastEdit": {
+            "nullable": true,
+            "description": "The last edit of the text; null when it was never edited.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastEditDTO"
               }
             ]
           },
@@ -31583,6 +31779,7 @@
           "body",
           "authorUsername",
           "viaApp",
+          "lastEdit",
           "authorImage",
           "createdAt",
           "updatedAt",
@@ -31637,6 +31834,16 @@
               }
             ]
           },
+          "lastEdit": {
+            "nullable": true,
+            "description": "The last edit of the text; null when it was never edited.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastEditDTO"
+              }
+            ]
+          },
           "authorImage": {
             "type": "string",
             "nullable": true,
@@ -31674,6 +31881,7 @@
           "body",
           "authorUsername",
           "viaApp",
+          "lastEdit",
           "authorImage",
           "commitSha",
           "dismissedByUsername",
@@ -32157,6 +32365,16 @@
               }
             ]
           },
+          "lastEdit": {
+            "nullable": true,
+            "description": "The last edit of the text; null when it was never edited.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastEditDTO"
+              }
+            ]
+          },
           "closedByUsername": {
             "type": "string",
             "nullable": true
@@ -32204,6 +32422,7 @@
           "isPullRequest",
           "authorUsername",
           "viaApp",
+          "lastEdit",
           "closedByUsername",
           "labels",
           "assignees",
@@ -32302,6 +32521,16 @@
               }
             ]
           },
+          "lastEdit": {
+            "nullable": true,
+            "description": "The last edit of the text; null when it was never edited.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastEditDTO"
+              }
+            ]
+          },
           "closedByUsername": {
             "type": "string",
             "nullable": true
@@ -32349,6 +32578,7 @@
           "isPullRequest",
           "authorUsername",
           "viaApp",
+          "lastEdit",
           "closedByUsername",
           "labels",
           "assignees",
@@ -32396,6 +32626,16 @@
               }
             ]
           },
+          "lastEdit": {
+            "nullable": true,
+            "description": "The last edit of the text; null when it was never edited.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastEditDTO"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string"
           },
@@ -32408,6 +32648,7 @@
           "body",
           "authorUsername",
           "viaApp",
+          "lastEdit",
           "createdAt",
           "updatedAt"
         ]
@@ -32479,6 +32720,16 @@
               }
             ]
           },
+          "lastEdit": {
+            "nullable": true,
+            "description": "The last edit of the text; null when it was never edited.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastEditDTO"
+              }
+            ]
+          },
           "authorImage": {
             "type": "string",
             "nullable": true,
@@ -32497,6 +32748,7 @@
           "body",
           "authorUsername",
           "viaApp",
+          "lastEdit",
           "authorImage",
           "createdAt",
           "updatedAt"
@@ -32995,6 +33247,76 @@
         },
         "required": [
           "issues"
+        ]
+      },
+      "HistoryTarget": {
+        "type": "string",
+        "enum": [
+          "issue",
+          "issue_comment",
+          "review",
+          "review_comment"
+        ]
+      },
+      "ContentRevisionDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true,
+            "description": "What deletes this version; null for the current text, which cannot be deleted."
+          },
+          "body": {
+            "type": "string",
+            "nullable": true,
+            "description": "The whole text as this version left it; null once deleted."
+          },
+          "editorUsername": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who wrote this version."
+          },
+          "editedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "deletedByUsername": {
+            "type": "string",
+            "nullable": true
+          },
+          "viewerCanDelete": {
+            "type": "boolean",
+            "description": "True for whoever wrote this version and for admins."
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "editorUsername",
+          "editedAt",
+          "deletedAt",
+          "deletedByUsername",
+          "viewerCanDelete"
+        ]
+      },
+      "GetContentRevisionsResponseDTO": {
+        "type": "object",
+        "properties": {
+          "revisions": {
+            "description": "Newest first, ending with the original; empty for a body never edited.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentRevisionDTO"
+            }
+          }
+        },
+        "required": [
+          "revisions"
         ]
       },
       "MarkdownIssueTemplateDTO": {
@@ -36410,6 +36732,22 @@
             "type": "string",
             "format": "date-time"
           },
+          "last_edited_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the body was last edited; null when it never was."
+          },
+          "editor": {
+            "nullable": true,
+            "description": "Who last edited the body.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GithubSimpleUserDTO"
+              }
+            ]
+          },
           "author_association": {
             "type": "string",
             "enum": [
@@ -36439,6 +36777,8 @@
           "user",
           "created_at",
           "updated_at",
+          "last_edited_at",
+          "editor",
           "author_association",
           "performed_via_github_app"
         ]
@@ -36763,6 +37103,22 @@
             "type": "string",
             "format": "date-time"
           },
+          "last_edited_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the body was last edited; null when it never was."
+          },
+          "editor": {
+            "nullable": true,
+            "description": "Who last edited the body.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GithubSimpleUserDTO"
+              }
+            ]
+          },
           "author_association": {
             "type": "string",
             "enum": [
@@ -36821,6 +37177,8 @@
           "closed_by",
           "created_at",
           "updated_at",
+          "last_edited_at",
+          "editor",
           "author_association",
           "performed_via_github_app"
         ]
@@ -37027,6 +37385,22 @@
             "type": "string",
             "format": "date-time"
           },
+          "last_edited_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the body was last edited; null when it never was."
+          },
+          "editor": {
+            "nullable": true,
+            "description": "Who last edited the body.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GithubSimpleUserDTO"
+              }
+            ]
+          },
           "html_url": {
             "type": "string"
           },
@@ -37093,6 +37467,8 @@
           "body",
           "created_at",
           "updated_at",
+          "last_edited_at",
+          "editor",
           "html_url",
           "pull_request_url",
           "author_association",
@@ -37222,6 +37598,22 @@
             "nullable": true,
             "description": "Null while the review is pending."
           },
+          "last_edited_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the body was last edited; null when it never was."
+          },
+          "editor": {
+            "nullable": true,
+            "description": "Who last edited the body.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GithubSimpleUserDTO"
+              }
+            ]
+          },
           "commit_id": {
             "type": "string",
             "description": "The head the review read."
@@ -37238,6 +37630,8 @@
           "author_association",
           "_links",
           "submitted_at",
+          "last_edited_at",
+          "editor",
           "commit_id"
         ]
       },
@@ -37641,6 +38035,22 @@
             "type": "string",
             "format": "date-time"
           },
+          "last_edited_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the body was last edited; null when it never was."
+          },
+          "editor": {
+            "nullable": true,
+            "description": "Who last edited the body.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GithubSimpleUserDTO"
+              }
+            ]
+          },
           "closed_at": {
             "type": "string",
             "format": "date-time",
@@ -37808,6 +38218,8 @@
           "active_lock_reason",
           "created_at",
           "updated_at",
+          "last_edited_at",
+          "editor",
           "closed_at",
           "merged_at",
           "merge_commit_sha",

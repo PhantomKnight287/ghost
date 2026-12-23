@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { UserLink } from "@/components/users/user-link";
 import { CommentBox } from "@/components/issues/comments";
+import { EditHistory } from "@/components/issues/edit-history";
 import { EditableField } from "@/components/issues/editable-field";
 import { Timeline } from "@/components/issues/timeline";
 import {
@@ -69,10 +70,19 @@ export default async function IssuePage({
           value={issue.data.body ?? ""}
           canEdit={canEdit}
           header={
-            <UserLink
-              username={issue.data.authorUsername}
-              via={issue.data.viaApp}
-            />
+            <>
+              <UserLink
+                username={issue.data.authorUsername}
+                via={issue.data.viaApp}
+              />
+              <EditHistory
+                username={username}
+                repo={repo}
+                targetType="issue"
+                targetId={issue.data.id}
+                lastEdit={issue.data.lastEdit}
+              />
+            </>
           }
         />
 

@@ -16,7 +16,7 @@ export class UserContentEditResolver {
     @Parent() edit: UserContentEditNode,
     @Context() { loaders }: GraphqlContext,
   ) {
-    return this.edits.actor(edit.editorGhostId, loaders);
+    return this.edits.editEditor(edit, loaders);
   }
 
   @ResolveField(() => Actor, { nullable: true })

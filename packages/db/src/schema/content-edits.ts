@@ -21,7 +21,7 @@ export const contentEditTarget = pgEnum("content_edit_target", [
   "repository",
 ]);
 
-/** One edit: `changes` holds the previous value of each field it changed. `targetId` has no foreign key since it can name any of seven tables, so deleting a target leaves its edits until its repository goes. A deleted edit keeps its row and loses its `changes`. */
+/** One edit: `changes` holds the previous value of each field it changed. `targetId` has no foreign key since it can name any of seven tables, so whatever deletes a target forgets its edits in the same transaction. A deleted edit keeps its fields in `changes` with null values. */
 export const contentEdit = pgTable(
   "content_edit",
   {
@@ -34,12 +34,12 @@ export const contentEdit = pgTable(
     targetType: contentEditTarget().notNull(),
     targetId: text().notNull(),
     editorId: text().references(() => user.id, { onDelete: "set null" }),
-    changes: jsonb().$type<Record<string, unknown>>(),
+    changes: jsonb().$type<Record<string, unknown>>().notNull(),
     editedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp({ withTimezone: true }),
     deletedById: text().references(() => user.id, { onDelete: "set null" }),
   },
   (t) => [
-    index("content_edit_target_idx").on(t.targetType, t.targetId, t.editedAt),
+    index("content_edit_target_idx").on(t.targetId, t.editedAt),
   ],
 );

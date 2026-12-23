@@ -30,6 +30,8 @@ import {
   IssueCommentEditsResolver,
   IssueEditsResolver,
   PullRequestEditsResolver,
+  ReviewCommentEditsResolver,
+  ReviewEditsResolver,
 } from './graphql/resolvers/content-edit/content-edited.resolver.js';
 import { UserContentEditResolver } from './graphql/resolvers/content-edit/user-content-edit.resolver.js';
 import { IssueCommentResolver } from './graphql/resolvers/issue-comment/issue-comment.resolver.js';
@@ -139,6 +141,8 @@ import { GithubRulesetsModule } from './rest/rulesets/rulesets.module.js';
     IssueEditsResolver,
     PullRequestEditsResolver,
     IssueCommentEditsResolver,
+    ReviewEditsResolver,
+    ReviewCommentEditsResolver,
     UserContentEditResolver,
     SearchResolver,
     IssueMutationsResolver,

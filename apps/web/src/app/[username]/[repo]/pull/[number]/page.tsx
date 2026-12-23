@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { UserLink } from "@/components/users/user-link";
 import { DiffsProvider } from "@/components/diffs/diffs-provider";
 import { CommentBox } from "@/components/issues/comments";
+import { EditHistory } from "@/components/issues/edit-history";
 import { EditableField } from "@/components/issues/editable-field";
 import { Timeline } from "@/components/issues/timeline";
 import {
@@ -121,6 +122,13 @@ export default async function PullRequestPage({
                 avatar="sm"
               />
               commented
+              <EditHistory
+                username={username}
+                repo={repo}
+                targetType="issue"
+                targetId={pull.data.issueId}
+                lastEdit={pull.data.lastEdit}
+              />
             </>
           }
         />

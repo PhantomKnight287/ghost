@@ -1,15 +1,17 @@
 import { schema } from '@ghost/db';
+import { sql } from 'drizzle-orm';
 
 import type { Executor } from '../db/executor.js';
+import type { ContentEditTarget } from './body-edits.js';
 
 export type EditChanges = Record<string, { from: unknown }>;
 
-/** Stores what an edit replaced and returns it as the `changes` an edit event carries, or null when no field differs. Fields left undefined in `after` were not part of the edit. */
+/** Stores what an edit replaced and returns it as the `changes` an edit event carries, or null when no field differs. Fields left undefined in `after` were not part of the edit. `before` must be read under a lock, or two edits at once would record the same previous value. */
 export async function recordEdit(
   tx: Executor,
   edit: {
     repositoryId: string;
-    targetType: (typeof schema.contentEditTarget.enumValues)[number];
+    targetType: ContentEditTarget;
     targetId: string;
     editorId: string | null;
     before: Record<string, unknown>;
@@ -27,6 +29,8 @@ export async function recordEdit(
     targetType: edit.targetType,
     targetId: edit.targetId,
     editorId: edit.editorId,
+    // now() is when the transaction began, which for an edit that waited on another's lock is before the edit it follows
+    editedAt: sql`clock_timestamp()`,
     changes: Object.fromEntries(
       fields.map((field) => [field, edit.before[field]]),
     ),

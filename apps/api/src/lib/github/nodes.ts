@@ -200,7 +200,6 @@ function issueOrPullRequestFields(
     createdAt: new Date(issue.createdAt),
     updatedAt: new Date(issue.updatedAt),
     locked: false,
-    includesCreatedEdit: issue.updatedAt !== issue.createdAt,
     viewerCanUpdate: issue.viewerCanEdit,
     url: `${repository.url}/${path}/${issue.number}`,
     resourcePath: `${repository.resourcePath}/${path}/${issue.number}`,
@@ -294,7 +293,6 @@ export function toIssueCommentNode(
     body: comment.body,
     createdAt: new Date(comment.createdAt),
     updatedAt: new Date(comment.updatedAt),
-    includesCreatedEdit: comment.updatedAt !== comment.createdAt,
     isMinimized: false,
     minimizedReason: null,
     // ponytail: OWNER or NONE only; MEMBER and COLLABORATOR need a role lookup per author.
@@ -346,7 +344,6 @@ export function toPullRequestReviewNode(
         : CommentAuthorAssociation.NONE,
     createdAt: review.createdAt,
     submittedAt: review.submittedAt,
-    includesCreatedEdit: false,
     url: `${pull.url}${anchor}`,
     resourcePath: `${pull.resourcePath}${anchor}`,
   });

@@ -9,6 +9,11 @@ export const CHANGELOG: {
   body: string;
 }[] = [
   {
+    date: "2026-12-23",
+    title: "Edit history",
+    body: 'Descriptions, comments, reviews and line comments say when they were edited. Click "edited" to see every version, who wrote it and what it changed. Whoever wrote a version, or an admin, can delete its text, such as a pasted secret. Webhooks for edits now carry `changes` with the previous value of each field, and editing a review or a line comment sends an event too.',
+  },
+  {
     date: "2026-12-05",
     title: "App marketplace",
     body: `Owners can list a Ghost App on a public marketplace at \`/apps\`, with a logo, descriptions, screenshots, categories and policy links. Anyone can search it by name and filter it by category. Listing takes effect at once, with no review, and unlisting keeps the draft. A listed app's page shows its description, screenshots, links, permissions and events. Bots now show as their slug with a bot badge and link to the app's page. See [Listing an app on the marketplace](${DOCS_URL}/apps/listing).`,

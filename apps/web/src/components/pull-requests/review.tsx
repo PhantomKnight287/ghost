@@ -121,6 +121,7 @@ export function ReviewItem({
               commentId={review.id}
               authorUsername={review.authorUsername}
               body={review.body ?? ""}
+              lastEdit={review.lastEdit}
               viewer={viewer}
               canModerate={canModerate}
               header={
@@ -270,6 +271,7 @@ export function ReviewThread({
                 commentId={comment.id}
                 authorUsername={comment.authorUsername}
                 body={comment.body}
+                lastEdit={comment.lastEdit}
                 header={
                   <>
                     <UserLink

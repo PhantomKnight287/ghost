@@ -1,5 +1,5 @@
 {
-  "id": "22ba4291-09da-4aa8-88d8-b957ccae0e30",
+  "id": "da74d3d1-c2ff-46f1-98c5-c270b595d95d",
   "prevId": "734cb46c-ae96-4529-b9da-aab21fa5b305",
   "version": "7",
   "dialect": "postgresql",
@@ -4204,7 +4204,7 @@
           "name": "changes",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "edited_at": {
           "name": "edited_at",
@@ -4230,12 +4230,6 @@
         "content_edit_target_idx": {
           "name": "content_edit_target_idx",
           "columns": [
-            {
-              "expression": "target_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
             {
               "expression": "target_id",
               "isExpression": false,

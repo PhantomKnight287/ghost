@@ -57,6 +57,7 @@ rejected, and the consequences — including the bad ones.
 - [0044 — Deleting a branch closes the open pull requests that compare it](0044-deleting-a-branch-closes-its-pull-requests.md)
 - [0045 — Stacks are rows, and a stack merges as one push](0045-stacks-are-rows-and-merge-as-one-push.md)
 - [0046 — GitHub's timeline translates Ghost's own](0046-the-github-timeline-translates-ghosts-own.md)
+- [0047 — Edits are one table holding what each edit replaced](0047-edits-are-one-table-with-the-previous-values.md)
 
 ## Open
 

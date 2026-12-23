@@ -1,6 +1,7 @@
 import { type Database, schema } from '@ghost/db';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
+import { lastBodyEditOf } from '../edits/body-edits.js';
 import { isoTimestamp } from '../db/sql.js';
 import { visibleReview } from '../pull-requests/reviews.js';
 import type { UserRow } from './nodes.js';
@@ -208,6 +209,7 @@ export function reviewsOf(
       dismissed: sql<boolean>`${schema.pullRequestReview.dismissalMessage} is not null`,
       createdAt: schema.pullRequestReview.createdAt,
       submittedAt: schema.pullRequestReview.submittedAt,
+      lastEdit: lastBodyEditOf('review', schema.pullRequestReview.id),
     })
     .from(schema.pullRequestReview)
     .innerJoin(

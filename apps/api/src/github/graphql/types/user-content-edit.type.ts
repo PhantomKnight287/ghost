@@ -7,6 +7,8 @@ import { Node } from './node.interface.js';
 export class UserContentEditNode {
   kind = 'UserContentEdit';
   editorGhostId: string | null;
+  /** Set on the text as first written, which its author wrote rather than edited. */
+  originalAuthorLogin: string | null;
   deletedByGhostId: string | null;
 
   @Field(() => ID)
@@ -24,7 +26,7 @@ export class UserContentEditNode {
   @Field(() => GraphQLISODateTime, { nullable: true })
   deletedAt: Date | null;
 
-  /** What the edit replaced, which is all Ghost keeps; GitHub's is a patch. Null once the edit is deleted. */
+  /** The whole text this edit left, as GitHub answers despite the name. Null once the edit is deleted. */
   @Field(() => String, { nullable: true })
   diff: string | null;
 }

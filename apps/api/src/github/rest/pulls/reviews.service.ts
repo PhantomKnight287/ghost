@@ -261,7 +261,10 @@ export class GithubReviewsService {
       await reviewsOf(this.db, [pullRequest.id], viewer?.userId)
     ).filter(which);
     const context = await this.github.context(repository, {
-      logins: rows.map((row) => row.authorLogin),
+      logins: rows.flatMap((row) => [
+        row.authorLogin,
+        ...(row.lastEdit?.editorUsername ? [row.lastEdit.editorUsername] : []),
+      ]),
       labels: [],
     });
     return rows.map((row) => toReviewRest(row, number, context));

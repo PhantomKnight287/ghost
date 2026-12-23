@@ -297,9 +297,26 @@ describe.skipIf(!hasBackends)('webhook events', () => {
     }
     ok(
       await api()
+        .patch(at(`/releases/${release.body.id}`))
+        .set('cookie', owner.cookie)
+        .send({ name: 'First', body: 'Notes' }),
+    );
+    const edits = () =>
+      db
+        .select({ changes: schema.contentEdit.changes })
+        .from(schema.contentEdit)
+        .where(eq(schema.contentEdit.targetId, release.body.id))
+        .orderBy(schema.contentEdit.editedAt);
+    expect(await edits()).toEqual([
+      { changes: { isDraft: true } },
+      { changes: { name: release.body.name, body: null } },
+    ]);
+    ok(
+      await api()
         .delete(at(`/releases/${release.body.id}`))
         .set('cookie', owner.cookie),
     );
+    expect(await edits()).toEqual([]);
     ok(
       await api()
         .post(at('/releases'))
@@ -309,6 +326,7 @@ describe.skipIf(!hasBackends)('webhook events', () => {
 
     await expectPublished(since, [
       ['release.created', owner],
+      ['release.edited', owner],
       ['release.edited', owner],
       ['release.published', owner],
       ['release.deleted', owner],

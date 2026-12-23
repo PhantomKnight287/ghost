@@ -167,7 +167,7 @@ Every `*.edited` event carries `changes`, which holds the previous value of each
 | `release.edited` | `name`, `body`, `isDraft`, `isPrerelease` |
 | `repository.edited` | `name`, `description`, `visibility`, `defaultBranch` |
 
-`changes` is stored with the event, so a retry sends what was true at the edit. Events published before Ghost kept edits have no `changes`. A comment on a pending review is announced when its review is submitted, not when it is edited.
+`changes` is stored with the event, so a retry sends what was true at the edit. Events published before Ghost kept edits have no `changes`. Deleting a revision does not reach back into events already stored or delivered. A comment on a pending review is announced when its review is submitted, not when it is edited.
 
 ## Retries
 

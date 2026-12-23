@@ -1,8 +1,9 @@
 import { type Database, schema } from '@ghost/db';
 import DataLoader from 'dataloader';
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import type { GithubRequest } from '../../github/auth/github-request.js';
+import { editsBody, newestEditFirst } from '../edits/body-edits.js';
 import { rulesetColumns } from '../rulesets/ruleset-columns.js';
 import type { Ruleset } from '../rulesets/rulesets.types.js';
 import { reviewsOf, usersByEmailOf } from './node-lookup.js';
@@ -82,44 +83,15 @@ export function createLoaders(db: Database) {
         return ids.map((id) => rows.filter((row) => row.repositoryId === id));
       },
     ),
-    /** Edits of an issue, comment or review per `<target type>:<target id>`, newest first. */
-    contentEditsByTarget: new DataLoader<string, ContentEditRow[]>(
-      async (keys) => {
-        const targets = keys.map((key) => {
-          const [targetType, ...id] = key.split(':');
-          return {
-            targetType: targetType as ContentEditRow['targetType'],
-            targetId: id.join(':'),
-          };
-        });
+    /** Edits of the body of whatever has this id, newest first; ids are unique across every kind of target. */
+    bodyEditsByTargetId: new DataLoader<string, ContentEditRow[]>(
+      async (ids) => {
         const rows = await db
           .select()
           .from(schema.contentEdit)
-          .where(
-            or(
-              ...[...new Set(targets.map((target) => target.targetType))].map(
-                (targetType) =>
-                  and(
-                    eq(schema.contentEdit.targetType, targetType),
-                    inArray(
-                      schema.contentEdit.targetId,
-                      targets
-                        .filter((target) => target.targetType === targetType)
-                        .map((target) => target.targetId),
-                    ),
-                  ),
-              ),
-            ),
-          )
-          .orderBy(
-            desc(schema.contentEdit.editedAt),
-            desc(schema.contentEdit.id),
-          );
-        return targets.map(({ targetType, targetId }) =>
-          rows.filter(
-            (row) => row.targetType === targetType && row.targetId === targetId,
-          ),
-        );
+          .where(and(inArray(schema.contentEdit.targetId, [...ids]), editsBody))
+          .orderBy(...newestEditFirst);
+        return ids.map((id) => rows.filter((row) => row.targetId === id));
       },
     ),
     /** Submitted reviews per pull_request id, oldest first; pending ones are their author's alone. */
@@ -141,7 +113,7 @@ export async function loadFound<Key, Row>(
   return rows.filter((row): row is Row => row !== null);
 }
 
-export type ContentEditRow = typeof schema.contentEdit.$inferSelect;
+type ContentEditRow = typeof schema.contentEdit.$inferSelect;
 
 export type ReviewRow = Awaited<ReturnType<typeof reviewsOf>>[number];
 

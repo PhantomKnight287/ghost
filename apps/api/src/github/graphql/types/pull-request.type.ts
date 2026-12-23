@@ -210,9 +210,6 @@ export class PullRequestReviewNode {
   @Field(() => GraphQLISODateTime, { nullable: true })
   submittedAt: Date | null;
 
-  @Field()
-  includesCreatedEdit: boolean;
-
   @Field(() => URI)
   url: string;
 
@@ -259,6 +256,7 @@ export const PullRequestConnection = Connection(
 @ObjectType('PullRequestReviewComment', { implements: () => [Node] })
 export class PullRequestReviewCommentNode {
   kind = 'PullRequestReviewComment';
+  ghostId: string;
   authorLogin: string;
 
   @Field(() => ID)

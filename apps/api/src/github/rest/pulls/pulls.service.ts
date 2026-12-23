@@ -496,6 +496,9 @@ export class GithubPullsService {
           issue.authorUsername,
           ...issue.assignees,
           ...(issue.closedByUsername ? [issue.closedByUsername] : []),
+          ...(issue.lastEdit?.editorUsername
+            ? [issue.lastEdit.editorUsername]
+            : []),
         ]),
         ...[...heads.values()].flatMap((head) =>
           head ? [head.owner.login] : [],

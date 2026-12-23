@@ -521,7 +521,15 @@ describe.skipIf(!hasBackends)('GitHub review comments', () => {
     }).expect(404);
   });
 
-  it("edits a review's summary as its author only, and records what it replaced", async () => {
+  it("edits a review's summary as its author only, and shows it and a line comment as edited", async () => {
+    const top = (
+      await send('post', `${repo}/pulls/1/comments`, {
+        body: 'A line',
+        commit_id: head,
+        path: 'a.txt',
+        line: 2,
+      }).expect(201)
+    ).body;
     const review = (
       await send('post', `${repo}/pulls/1/reviews`, {
         event: 'COMMENT',
@@ -541,6 +549,63 @@ describe.skipIf(!hasBackends)('GitHub review comments', () => {
       { body: 'Not mine' },
       owner.key,
     ).expect(403);
+    await send('patch', `${repo}/pulls/comments/${top.id}`, {
+      body: 'A better thread',
+    }).expect(200);
+    expect(
+      (await get(`${repo}/pulls/1/reviews/${review.id}`).expect(200)).body,
+    ).toMatchObject({
+      last_edited_at: expect.any(String),
+      editor: { login: `${username}r` },
+    });
+    expect(
+      (await get(`${repo}/pulls/comments/${top.id}`).expect(200)).body,
+    ).toMatchObject({
+      last_edited_at: expect.any(String),
+      editor: { login: `${username}r` },
+    });
+
+    const EDITS =
+      'lastEditedAt includesCreatedEdit editor { login } userContentEdits(first: 5) { nodes { diff } }';
+    const { repository } = await graphql(
+      `{ repository(owner: "${username}", name: "tools") { pullRequest(number: 1) { reviews(last: 50) { nodes { body ${EDITS} } } reviewThreads(first: 50) { nodes { comments(first: 1) { nodes { body ${EDITS} } } } } } } }`,
+    );
+    const history = (...texts: string[]) => ({
+      body: texts[0],
+      lastEditedAt: expect.any(String),
+      includesCreatedEdit: true,
+      editor: { login: `${username}r` },
+      userContentEdits: { nodes: texts.map((diff) => ({ diff })) },
+    });
+    expect(repository.pullRequest.reviews.nodes).toContainEqual(
+      history('Second thoughts', 'First thoughts'),
+    );
+    expect(
+      repository.pullRequest.reviewThreads.nodes.map(
+        (thread: { comments: { nodes: unknown[] } }) =>
+          thread.comments.nodes[0],
+      ),
+    ).toContainEqual(history('A better thread', 'A line'));
+
+    // Ghost's own timeline carries the marker the page shows.
+    const { body: conversation } = await v3()
+      .get(`/api/repositories/${username}/tools/issues/1/timeline`)
+      .expect(200);
+    const marker = {
+      editedAt: expect.any(String),
+      editorUsername: `${username}r`,
+    };
+    const reviewsShown = conversation.timeline.filter(
+      (item: { kind: string }) => item.kind === 'review',
+    );
+    expect(reviewsShown).toContainEqual(
+      expect.objectContaining({ body: 'Second thoughts', lastEdit: marker }),
+    );
+    expect(
+      reviewsShown.flatMap((item: { comments: unknown[] }) => item.comments),
+    ).toContainEqual(
+      expect.objectContaining({ body: 'A better thread', lastEdit: marker }),
+    );
     await send('put', `${repo}/pulls/1/reviews/999999`, {
       body: 'Nowhere',
     }).expect(404);

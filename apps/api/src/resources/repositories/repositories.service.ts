@@ -1144,6 +1144,16 @@ export class RepositoriesService {
         ? undefined
         : await this.freeSlug(namespaceOf(repository), name, repository.id);
     const updated = await this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({
+          name: schema.repository.name,
+          description: schema.repository.description,
+          visibility: schema.repository.visibility,
+          defaultBranch: schema.repository.defaultBranch,
+        })
+        .from(schema.repository)
+        .where(eq(schema.repository.id, repository.id))
+        .for('no key update');
       const [row] = await tx
         .update(schema.repository)
         .set({ name, description, visibility, defaultBranch, slug: newSlug })
@@ -1162,12 +1172,7 @@ export class RepositoriesService {
         targetType: 'repository',
         targetId: repository.id,
         editorId: requesterId,
-        before: {
-          name: repository.name,
-          description: repository.description,
-          visibility: repository.visibility,
-          defaultBranch: repository.defaultBranch,
-        },
+        before: before!,
         after: {
           name: row.name,
           description: row.description,

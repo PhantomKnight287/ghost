@@ -2374,6 +2374,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repositories/{username}/{repo}/revisions/{targetType}/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every version of an issue, pull request, comment or review's text */
+        get: operations["ContentEditsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repositories/{username}/{repo}/revisions/{revisionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a past version's text */
+        delete: operations["ContentEditsController_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repositories/{username}/{slug}/issue-templates": {
         parameters: {
             query?: never;
@@ -6945,6 +6979,12 @@ export interface components {
             to: string;
             files: components["schemas"]["PullRequestFileDTO"][];
         };
+        LastEditDTO: {
+            /** Format: date-time */
+            editedAt: string;
+            /** @description Null once the editor has deleted their account. */
+            editorUsername: string | null;
+        };
         SquashMessageDTO: {
             /** @example Add a feature (#12) */
             title: string;
@@ -6982,6 +7022,10 @@ export interface components {
             updatedAt: string;
             /** @description The stack this request is in, or null. */
             stack: components["schemas"]["PullRequestStackDTO"] | null;
+            /** @description The issue it is, which its edit history is kept under. */
+            issueId: string;
+            /** @description The last edit of the description; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             /** @description Commit the two branches diverged from. */
             mergeBase: string | null;
             /** @description Commits the head branch adds on top of the base. */
@@ -7197,6 +7241,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             /** @description Avatar URL. */
             authorImage: string | null;
             createdAt: string;
@@ -7208,6 +7254,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             /** @description Avatar URL. */
             authorImage: string | null;
             createdAt: string;
@@ -7240,6 +7288,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             /** @description Avatar URL. */
             authorImage: string | null;
             /** @description Head commit when the review was submitted, or started if it is pending. */
@@ -7407,6 +7457,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             closedByUsername: string | null;
             labels: components["schemas"]["LabelDTO"][];
             /**
@@ -7446,6 +7498,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             closedByUsername: string | null;
             labels: components["schemas"]["LabelDTO"][];
             /**
@@ -7474,6 +7528,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             createdAt: string;
             updatedAt: string;
         };
@@ -7497,6 +7553,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             /** @description Avatar URL. */
             authorImage: string | null;
             createdAt: string;
@@ -7645,6 +7703,27 @@ export interface components {
         };
         SuggestedIssuesResponseDTO: {
             issues: components["schemas"]["SuggestedIssueDTO"][];
+        };
+        /** @enum {string} */
+        HistoryTarget: "issue" | "issue_comment" | "review" | "review_comment";
+        ContentRevisionDTO: {
+            /** @description What deletes this version; null for the current text, which cannot be deleted. */
+            id: string | null;
+            /** @description The whole text as this version left it; null once deleted. */
+            body: string | null;
+            /** @description Who wrote this version. */
+            editorUsername: string | null;
+            /** Format: date-time */
+            editedAt: string;
+            /** Format: date-time */
+            deletedAt: string | null;
+            deletedByUsername: string | null;
+            /** @description True for whoever wrote this version and for admins. */
+            viewerCanDelete: boolean;
+        };
+        GetContentRevisionsResponseDTO: {
+            /** @description Newest first, ending with the original; empty for a body never edited. */
+            revisions: components["schemas"]["ContentRevisionDTO"][];
         };
         MarkdownIssueTemplateDTO: {
             /** @enum {string} */
@@ -8786,6 +8865,13 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             /**
+             * Format: date-time
+             * @description When the body was last edited; null when it never was.
+             */
+            last_edited_at: string | null;
+            /** @description Who last edited the body. */
+            editor: components["schemas"]["GithubSimpleUserDTO"] | null;
+            /**
              * @description `OWNER` for the repository owner, `NONE` for everyone else: Ghost does not tell members and collaborators apart here.
              * @enum {string}
              */
@@ -8904,6 +8990,13 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             /**
+             * Format: date-time
+             * @description When the body was last edited; null when it never was.
+             */
+            last_edited_at: string | null;
+            /** @description Who last edited the body. */
+            editor: components["schemas"]["GithubSimpleUserDTO"] | null;
+            /**
              * @description `OWNER` for the repository owner, `NONE` for everyone else: Ghost does not tell members and collaborators apart here.
              * @enum {string}
              */
@@ -8981,6 +9074,13 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * Format: date-time
+             * @description When the body was last edited; null when it never was.
+             */
+            last_edited_at: string | null;
+            /** @description Who last edited the body. */
+            editor: components["schemas"]["GithubSimpleUserDTO"] | null;
             html_url: string;
             pull_request_url: string;
             /**
@@ -9047,6 +9147,13 @@ export interface components {
              * @description Null while the review is pending.
              */
             submitted_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the body was last edited; null when it never was.
+             */
+            last_edited_at: string | null;
+            /** @description Who last edited the body. */
+            editor: components["schemas"]["GithubSimpleUserDTO"] | null;
             /** @description The head the review read. */
             commit_id: string;
         };
@@ -9177,6 +9284,13 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * Format: date-time
+             * @description When the body was last edited; null when it never was.
+             */
+            last_edited_at: string | null;
+            /** @description Who last edited the body. */
+            editor: components["schemas"]["GithubSimpleUserDTO"] | null;
             /** Format: date-time */
             closed_at: string | null;
             /** Format: date-time */
@@ -16235,6 +16349,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuggestedIssuesResponseDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    ContentEditsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                targetType: components["schemas"]["HistoryTarget"];
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetContentRevisionsResponseDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    ContentEditsController_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
                 };
             };
             404: {

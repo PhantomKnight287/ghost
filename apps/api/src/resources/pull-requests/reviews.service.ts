@@ -14,6 +14,7 @@ import {
 import { DATABASE } from '../../database/database.module.js';
 import { isTextBlob, readBlob } from '../../lib/git/blob/read-blob.js';
 import { fileHunks, type Hunk, mergeBase } from '../../lib/git/diff/diff.js';
+import { forgetEdits, lastBodyEditOf } from '../../lib/edits/body-edits.js';
 import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { packRange } from '../../lib/git/merge/merge.js';
@@ -69,6 +70,10 @@ const replyColumns = {
   id: schema.pullRequestReviewComment.id,
   body: schema.pullRequestReviewComment.body,
   viaApp: viaAppOf(schema.pullRequestReviewComment.viaAppId),
+  lastEdit: lastBodyEditOf(
+    'review_comment',
+    schema.pullRequestReviewComment.id,
+  ),
   createdAt: isoTimestamp(schema.pullRequestReviewComment.createdAt),
   updatedAt: isoTimestamp(schema.pullRequestReviewComment.updatedAt),
 };
@@ -327,6 +332,12 @@ export class ReviewsService {
 
     const body = params.body?.trim() || null;
     await this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({ body: schema.pullRequestReview.body })
+        .from(schema.pullRequestReview)
+        .where(eq(schema.pullRequestReview.id, review.id))
+        .for('no key update');
+      if (!before) throw new ReviewNotFoundError();
       await tx
         .update(schema.pullRequestReview)
         .set({ body })
@@ -336,7 +347,7 @@ export class ReviewsService {
         targetType: 'review',
         targetId: review.id,
         editorId: params.requesterId,
-        before: { body: review.body },
+        before,
         after: { body },
       });
       if (changes) {
@@ -495,13 +506,12 @@ export class ReviewsService {
     }
 
     const updated = await this.db.transaction(async (tx) => {
-      const [row] = await tx
-        .update(schema.pullRequestReviewComment)
-        .set({ body: params.body })
+      const [before] = await tx
+        .select({ body: schema.pullRequestReviewComment.body })
+        .from(schema.pullRequestReviewComment)
         .where(eq(schema.pullRequestReviewComment.id, comment.id))
-        .returning(replyColumns);
-      if (!row) throw new ReviewCommentNotFoundError();
-
+        .for('no key update');
+      if (!before) throw new ReviewCommentNotFoundError();
       // GitHub announces a pending comment when its review is submitted, not when it is edited.
       const changes = comment.pending
         ? null
@@ -510,9 +520,16 @@ export class ReviewsService {
             targetType: 'review_comment',
             targetId: comment.id,
             editorId: params.requesterId,
-            before: { body: comment.body },
+            before,
             after: { body: params.body },
           });
+      const [row] = await tx
+        .update(schema.pullRequestReviewComment)
+        .set({ body: params.body })
+        .where(eq(schema.pullRequestReviewComment.id, comment.id))
+        .returning(replyColumns);
+      if (!row) throw new ReviewCommentNotFoundError();
+
       if (changes) {
         await publishEvent(tx, {
           type: 'pull_request.review_comment_edited',
@@ -570,30 +587,44 @@ export class ReviewsService {
       for (const { id } of [comment, ...replies]) {
         await this.references.forget(tx, 'comment', id);
       }
+      await forgetEdits(
+        tx,
+        'review_comment',
+        [comment, ...replies].map(({ id }) => id),
+      );
 
       await tx
         .delete(schema.pullRequestReviewComment)
         .where(eq(schema.pullRequestReviewComment.id, comment.id));
-      await tx.delete(schema.pullRequestReview).where(
-        and(
-          inArray(
-            schema.pullRequestReview.id,
-            [comment, ...replies].map((deleted) => deleted.reviewId),
-          ),
-          eq(schema.pullRequestReview.state, 'commented'),
-          isNull(schema.pullRequestReview.body),
-          notExists(
-            tx
-              .select({ id: schema.pullRequestReviewComment.id })
-              .from(schema.pullRequestReviewComment)
-              .where(
-                eq(
-                  schema.pullRequestReviewComment.reviewId,
-                  schema.pullRequestReview.id,
+      const emptied = await tx
+        .delete(schema.pullRequestReview)
+        .where(
+          and(
+            inArray(
+              schema.pullRequestReview.id,
+              [comment, ...replies].map((deleted) => deleted.reviewId),
+            ),
+            eq(schema.pullRequestReview.state, 'commented'),
+            isNull(schema.pullRequestReview.body),
+            notExists(
+              tx
+                .select({ id: schema.pullRequestReviewComment.id })
+                .from(schema.pullRequestReviewComment)
+                .where(
+                  eq(
+                    schema.pullRequestReviewComment.reviewId,
+                    schema.pullRequestReview.id,
+                  ),
                 ),
-              ),
+            ),
           ),
-        ),
+        )
+        .returning({ id: schema.pullRequestReview.id });
+      // a review whose summary was cleared still has the edits that cleared it
+      await forgetEdits(
+        tx,
+        'review',
+        emptied.map(({ id }) => id),
       );
       await touchIssue(tx, loaded.pullRequest.issueId);
     });

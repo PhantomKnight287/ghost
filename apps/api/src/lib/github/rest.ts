@@ -46,6 +46,7 @@ import type {
   ReleaseDTO,
 } from '../../resources/releases/dto/release.dto.js';
 import type { CommitVerification } from '../../services/gpg/commit-verification.service.js';
+import type { LastEdit } from '../edits/body-edits.js';
 import type { ViaApp } from '../apps/via-app.js';
 import type { Commit } from '../git/commits/list-commits.js';
 import { GithubValidationError } from './github.errors.js';
@@ -217,6 +218,8 @@ export function toIssueRest(
     closed_by: user(issue.closedByUsername),
     created_at: issue.createdAt,
     updated_at: issue.updatedAt,
+    last_edited_at: issue.lastEdit?.editedAt ?? null,
+    editor: user(issue.lastEdit?.editorUsername ?? null),
     author_association: authorAssociation(issue.authorUsername, context),
     performed_via_github_app: toViaAppRest(issue.viaApp, context),
     ...(issue.isPullRequest && {
@@ -240,6 +243,7 @@ export type RestCommentSource = {
   updatedAt: string;
   authorUsername: string;
   viaApp: ViaApp | null;
+  lastEdit: LastEdit | null;
   issueNumber: number;
   isPullRequest: boolean;
 };
@@ -262,6 +266,8 @@ export function toCommentRest(
     user: context.users.get(comment.authorUsername) ?? null,
     created_at: comment.createdAt,
     updated_at: comment.updatedAt,
+    last_edited_at: comment.lastEdit?.editedAt ?? null,
+    editor: context.users.get(comment.lastEdit?.editorUsername ?? '') ?? null,
     author_association: authorAssociation(comment.authorUsername, context),
     performed_via_github_app: toViaAppRest(comment.viaApp, context),
   };
@@ -434,6 +440,8 @@ export function toPullRest(
     active_lock_reason: null,
     created_at: issue.createdAt,
     updated_at: issue.updatedAt,
+    last_edited_at: issue.lastEdit?.editedAt ?? null,
+    editor: user(issue.lastEdit?.editorUsername ?? null),
     closed_at: issue.closedAt,
     merged_at: pull.mergedAt?.toISOString() ?? null,
     merge_commit_sha: pull.mergeCommitSha,
@@ -501,6 +509,7 @@ export type RestReviewSource = {
   commitSha: string;
   dismissed: boolean;
   submittedAt: Date | null;
+  lastEdit: LastEdit | null;
 };
 
 // Mapper: reviews come from reviewsOf in Ghost's shape; GitHub's embeds the author and links the pull request.
@@ -525,6 +534,8 @@ export function toReviewRest(
     author_association: authorAssociation(review.authorLogin, context),
     _links: { html: { href: htmlUrl }, pull_request: { href: pullUrl } },
     submitted_at: review.submittedAt?.toISOString() ?? null,
+    last_edited_at: review.lastEdit?.editedAt ?? null,
+    editor: context.users.get(review.lastEdit?.editorUsername ?? '') ?? null,
     commit_id: review.commitSha,
   };
 }

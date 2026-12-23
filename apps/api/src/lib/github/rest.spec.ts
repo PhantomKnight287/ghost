@@ -42,6 +42,7 @@ const issue = {
   isPullRequest: false,
   authorUsername: 'ada',
   viaApp: null,
+  lastEdit: null,
   closedByUsername: null,
   labels: [
     {
@@ -174,6 +175,7 @@ describe('toCommentRest', () => {
         updatedAt: '2026-01-01T00:00:00.000Z',
         authorUsername: 'ada',
         viaApp: null,
+        lastEdit: null,
         issueNumber: 4,
         isPullRequest: true,
       },

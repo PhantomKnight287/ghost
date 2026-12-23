@@ -1,72 +1,70 @@
-import type { schema } from '@ghost/db';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { bodyVersions } from '../../../../lib/edits/body-edits.js';
 import type { Loaders } from '../../../../lib/github/loaders.js';
-import { toActorNode } from '../../../../lib/github/nodes.js';
 import { encodeNodeId } from '../../../../lib/github/node-id.js';
+import { toActorNode } from '../../../../lib/github/nodes.js';
 import { githubOrigins } from '../../../../lib/github/origins.js';
 import { sliceConnection } from '../../connection.js';
 import { UserContentEditNode } from '../../types/user-content-edit.type.js';
 
-type Target = {
-  type: (typeof schema.contentEditTarget.enumValues)[number];
-  id: string;
+/** What a node whose body can be edited has in common. */
+export type Edited = {
+  ghostId: string;
+  authorLogin: string;
+  body: string;
+  createdAt: Date;
 };
 
-type Page = {
-  first?: number | null;
-  last?: number | null;
-  after?: string | null;
-  before?: string | null;
-};
-
-/** `lastEditedAt`, `editor` and `userContentEdits` of an issue, pull request or comment, read from the edits recorded for it. */
+/** The edit fields GitHub's `Comment` types share, read from the edits recorded for the node's body. */
 @Injectable()
 export class ContentEditNodesService {
   constructor(private readonly config: ConfigService) {}
 
-  async lastEditedAt(target: Target, loaders: Loaders) {
-    const [latest] = await loaders.contentEditsByTarget.load(
-      `${target.type}:${target.id}`,
-    );
-    return latest?.editedAt ?? null;
+  async lastEdit({ ghostId }: Edited, loaders: Loaders) {
+    const [latest] = await loaders.bodyEditsByTargetId.load(ghostId);
+    return latest ?? null;
   }
 
-  async editor(target: Target, loaders: Loaders) {
-    const [latest] = await loaders.contentEditsByTarget.load(
-      `${target.type}:${target.id}`,
-    );
+  async editor(node: Edited, loaders: Loaders) {
+    const latest = await this.lastEdit(node, loaders);
     return this.actor(latest?.editorId ?? null, loaders);
   }
 
-  async edits(target: Target, loaders: Loaders, page: Page) {
-    const rows = await loaders.contentEditsByTarget.load(
-      `${target.type}:${target.id}`,
+  /** As GitHub lists them: newest first, each edit's `diff` the whole text it left, ending with the text as first written. */
+  async edits(
+    node: Edited,
+    loaders: Loaders,
+    page: Parameters<typeof sliceConnection>[1],
+  ) {
+    const versions = bodyVersions(
+      await loaders.bodyEditsByTargetId.load(node.ghostId),
+      { body: node.body, authorId: null, createdAt: node.createdAt },
     );
     return sliceConnection(
-      rows.map((row) =>
+      versions.map((version) =>
         Object.assign(new UserContentEditNode(), {
-          id: encodeNodeId('UserContentEdit', row.id),
-          editorGhostId: row.editorId,
-          deletedByGhostId: row.deletedById,
-          createdAt: row.editedAt,
-          editedAt: row.editedAt,
-          updatedAt: row.deletedAt ?? row.editedAt,
-          deletedAt: row.deletedAt,
-          // The body when the edit changed it, otherwise the title or name.
-          diff: row.deletedAt
-            ? null
-            : String(
-                row.changes?.body ??
-                  row.changes?.title ??
-                  row.changes?.name ??
-                  '',
-              ),
+          id: encodeNodeId('UserContentEdit', version.editId ?? node.ghostId),
+          editorGhostId: version.editorId,
+          originalAuthorLogin: version.editId ? null : node.authorLogin,
+          deletedByGhostId: version.deletedById,
+          createdAt: version.editedAt,
+          editedAt: version.editedAt,
+          updatedAt: version.deletedAt ?? version.editedAt,
+          deletedAt: version.deletedAt,
+          diff: version.body,
         }),
       ),
       page,
     );
+  }
+
+  async editEditor(edit: UserContentEditNode, loaders: Loaders) {
+    if (edit.originalAuthorLogin === null)
+      return this.actor(edit.editorGhostId, loaders);
+    const row = await loaders.usersByLogin.load(edit.originalAuthorLogin);
+    return row ? toActorNode(row, githubOrigins(this.config)) : null;
   }
 
   async actor(userId: string | null, loaders: Loaders) {

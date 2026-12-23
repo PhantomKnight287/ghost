@@ -62,6 +62,7 @@ export function Timeline({
           commentId={item.id}
           authorUsername={item.authorUsername}
           body={item.body}
+          lastEdit={item.lastEdit}
           viewer={viewer}
           canModerate={canModerate}
           header={

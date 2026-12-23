@@ -24,9 +24,6 @@ export class IssueCommentNode {
   updatedAt: Date;
 
   @Field()
-  includesCreatedEdit: boolean;
-
-  @Field()
   isMinimized: boolean;
 
   @Field(() => String, { nullable: true })

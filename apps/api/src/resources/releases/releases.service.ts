@@ -8,6 +8,7 @@ import { and, asc, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import { keyset } from '../../lib/db/keyset.js';
 import { isoTimestamp } from '../../lib/db/sql.js';
+import { forgetEdits } from '../../lib/edits/body-edits.js';
 import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { packRange } from '../../lib/git/merge/merge.js';
@@ -382,6 +383,7 @@ export class ReleasesService {
     // storage first: the rows go with the release, and an object nothing points at could never be found again
     await this.assets.removeAll(repository, release.id);
     await this.db.transaction(async (tx) => {
+      await forgetEdits(tx, 'release', [release.id]);
       await tx.delete(schema.release).where(eq(schema.release.id, release.id));
       await publishEvent(tx, {
         type: 'release.deleted',
