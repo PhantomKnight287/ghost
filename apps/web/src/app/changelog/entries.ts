@@ -9,6 +9,11 @@ export const CHANGELOG: {
   body: string;
 }[] = [
   {
+    date: "2026-12-20",
+    title: "Stacked pull requests",
+    body: `Split a large change into a chain of small pull requests, each based on the one below it. Create a stack in the browser or with GitHub's \`gh stack\` extension. Every pull request shows its whole stack and its place in it, and lists carry the position too. Merging one also merges every open pull request below it, all or nothing, in a single push, and Ghost points the next one at the base branch. GraphQL and pull request webhooks carry the stack, and \`pull_request.stacked\` fires when one joins. See [Stacked pull requests](${DOCS_URL}/github-cli#stacked-pull-requests).`,
+  },
+  {
     date: "2026-12-05",
     title: "App marketplace",
     body: `Owners can list a Ghost App on a public marketplace at \`/apps\`, with a logo, descriptions, screenshots, categories and policy links. Anyone can search it by name and filter it by category. Listing takes effect at once, with no review, and unlisting keeps the draft. A listed app's page shows its description, screenshots, links, permissions and events. Bots now show as their slug with a bot badge and link to the app's page. See [Listing an app on the marketplace](${DOCS_URL}/apps/listing).`,

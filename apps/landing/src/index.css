@@ -149,6 +149,19 @@ footer nav a:hover {
   box-shadow: 0 1px 2px oklch(0 0 0 / 0.04);
 }
 
+.announcement {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid color-mix(in oklch, var(--primary) 30%, transparent);
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.85rem;
+}
+
+.announcement:hover {
+  border-color: var(--primary);
+}
+
 .hero h1 {
   max-width: 15ch;
   font-size: clamp(2.25rem, 6vw, 3.5rem);
@@ -229,6 +242,7 @@ footer nav a:hover {
 }
 
 .block {
+  scroll-margin-top: 1rem;
   padding: 6rem 1.5rem 0;
 }
 
@@ -293,6 +307,10 @@ footer nav a:hover {
 
 .pr-row {
   grid-template-columns: 1fr 3.5rem 4.25rem 4rem;
+}
+
+.stack-row {
+  grid-template-columns: 1fr 4rem 4rem;
 }
 
 .check-row {
@@ -419,7 +437,7 @@ footer nav a:hover {
   color: var(--muted);
 }
 
-.sync-note {
+.note {
   max-width: 32rem;
   margin: 1.5rem auto;
   color: var(--muted);

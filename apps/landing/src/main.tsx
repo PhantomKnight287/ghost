@@ -51,6 +51,12 @@ const PULL_REQUESTS = [
   },
 ];
 
+const STACK = [
+  { title: "Search page", number: 142, position: 3 },
+  { title: "Search API", number: 141, position: 2 },
+  { title: "Search index", number: 140, position: 1 },
+];
+
 const CHECKS = [
   { name: "build", time: "1m 12s", passed: true },
   { name: "test / api", time: "4m 03s", passed: true },
@@ -140,6 +146,7 @@ const EVERYTHING = [
   "Issues, labels and assignees",
   "Milestones",
   "#123 cross references",
+  "Stacked pull requests",
   "Review requests",
   "CODEOWNERS",
   "Branch rulesets",
@@ -261,6 +268,9 @@ function App() {
 
       <main>
         <section className="hero">
+          <a className="announcement" href="#stacks">
+            <strong>New</strong> Stacked pull requests are here ›
+          </a>
           <h1>
             Git hosting that runs <span className="chip">on our cloud</span> or{" "}
             <span className="chip accent">on your server</span>.
@@ -347,6 +357,48 @@ function App() {
           </div>
         </section>
 
+        <section className="block" id="stacks">
+          <SectionHead
+            tag="New: Stacked pull requests"
+            title="Big changes, small reviews."
+            body="Chain small pull requests, each based on the one below it, and keep working while the first ones are in review."
+          />
+          <div className="panel">
+            <div className="panel-row panel-header stack-row">
+              <span>Stack on main</span>
+              <span>Position</span>
+              <span>State</span>
+            </div>
+            {STACK.map((pr) => (
+              <div key={pr.number} className="panel-row stack-row">
+                <span className="truncate">
+                  <span className="muted">#{pr.number}</span> {pr.title}
+                </span>
+                <span className="muted">
+                  {pr.position} of {STACK.length}
+                </span>
+                <span className="state open">Open</span>
+              </div>
+            ))}
+            <div className="panel-foot">
+              Merging #141 also merges #140, in one push. #142 then moves onto
+              main.
+            </div>
+          </div>
+          <p className="note">
+            Build a stack in the browser or with GitHub’s gh stack extension. If
+            one pull request can’t merge, none of them do.
+          </p>
+          <div className="actions">
+            <a
+              className="button"
+              href={`${DOCS_URL}/github-cli#stacked-pull-requests`}
+            >
+              Read about stacks
+            </a>
+          </div>
+        </section>
+
         <section className="block">
           <SectionHead
             tag="Automate"
@@ -397,7 +449,7 @@ function App() {
               </li>
             ))}
           </ul>
-          <p className="sync-note">
+          <p className="note">
             Sync never force-pushes or deletes a branch on its own. It only
             copies a deletion someone made on the other side, and only if
             nothing would be lost.

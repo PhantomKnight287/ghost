@@ -1,4 +1,4 @@
-import { Ghost, Info } from "lucide-react";
+import { ArrowRight, Ghost, Info, Layers } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -115,6 +115,17 @@ export default async function LandingPage({ searchParams }: PageProps<"/">) {
         <main className="flex min-w-0 flex-1 flex-col gap-16 pt-8 pb-24 md:pt-14">
           <div className="flex flex-wrap items-start gap-10">
             <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-5">
+              <a
+                href="#stacks"
+                className="flex items-center gap-2 self-start rounded-full border border-primary/40 bg-primary/10 px-3.5 py-1.5 text-sm font-medium transition-colors hover:border-primary"
+              >
+                <Layers aria-hidden className="size-4 shrink-0 text-primary" />
+                New: stacked pull requests are here
+                <ArrowRight
+                  aria-hidden
+                  className="size-4 shrink-0 text-primary"
+                />
+              </a>
               <div className="flex items-center gap-3">
                 <h1 className="min-w-0 flex-1 text-[44px] leading-none font-semibold tracking-[-0.045em] md:text-[64px]">
                   {kawaii ? (
@@ -358,6 +369,46 @@ remote:`,
                   "Check it out locally",
                   "Every pull request shows the commands to fetch it",
                   "pull-requests/checking-out-locally",
+                ],
+              ]}
+            />
+          </ReadmeSection>
+
+          <ReadmeSection id="stacks">
+            <ReadmeText>
+              Split a big change into a chain of small pull requests, each based
+              on the one below it, and keep working while the first ones are in
+              review. Build a stack in the browser, or with GitHub’s own{" "}
+              <a
+                href={`${DOCS_URL}/github-cli#stacked-pull-requests`}
+                className="text-primary hover:underline"
+              >
+                gh stack
+              </a>{" "}
+              extension.
+            </ReadmeText>
+            <ReadmeCode>
+              <Prompt>gh stack init search-index</Prompt>
+              {"\n"}
+              <Prompt>gh stack add search-api</Prompt>
+              {"\n"}
+              <Prompt>gh stack add search-page</Prompt>
+              {"\n"}
+              <Prompt>gh stack submit</Prompt>
+            </ReadmeCode>
+            <ReadmeGrid
+              items={[
+                [
+                  "See the whole stack",
+                  "Every pull request shows the chain it belongs to and its place in it",
+                ],
+                [
+                  "Merge from any point",
+                  "Everything open below it merges too, in one push. If one can’t merge, none do",
+                ],
+                [
+                  "The rest moves up",
+                  "After a merge, Ghost points the next pull request at the base branch for you",
                 ],
               ]}
             />
