@@ -77,14 +77,6 @@ const DELIVERIES = [
   { event: "release", target: "ci.internal/hooks/ghost", code: 200, ms: 63 },
 ];
 
-const SYNC_EVENTS = [
-  { on: "Ghost", what: "Maya opens a pull request" },
-  { on: "GitHub", what: "Actions passes the build" },
-  { on: "GitHub", what: "Sam leaves a review" },
-  { on: "Ghost", what: "Maya replies and pushes a fix" },
-  { on: "GitHub", what: "Sam merges it" },
-];
-
 const STEPS = [
   {
     title: "Add a remote",
@@ -432,27 +424,31 @@ function App() {
           <SectionHead
             tag="Ghost Sync"
             title="Keep GitHub in step."
-            body="Pair a Ghost repository with a GitHub one. Code, pull requests, reviews, issues, comments and labels move in both directions."
+            body="Pair a Ghost repository with a GitHub one. Work on either side, and the other keeps up."
           />
-          <figure className="panel sync">
-            <div className="sync-hosts">
-              <strong>GitHub</strong>
-              <span>Ghost Sync</span>
-              <strong>Ghost</strong>
+          <div className="panel sync">
+            <div>
+              <strong>Nobody has to move</strong>
+              <span>
+                Half the team on GitHub, half on Ghost, all in the same pull
+                requests and issues.
+              </span>
             </div>
-            <ol>
-              {SYNC_EVENTS.map((event) => (
-                <li key={event.what} className={`on-${event.on.toLowerCase()}`}>
-                  {event.what}
-                  <i role="img" aria-label={`on ${event.on}`} />
-                </li>
-              ))}
-            </ol>
-            <figcaption>
-              Work on whichever side you like. Both end up with the same pull
-              request, and issues and branches cross the same way.
-            </figcaption>
-          </figure>
+            <div>
+              <strong>Keep your CI and bots</strong>
+              <span>
+                They run on GitHub as they do today, and their results show up
+                on Ghost too.
+              </span>
+            </div>
+            <div>
+              <strong>GitHub is down? Carry on</strong>
+              <span>
+                Push, review and merge on Ghost. GitHub catches up when it’s
+                back.
+              </span>
+            </div>
+          </div>
           <p className="note">
             Sync never force-pushes or deletes a branch on its own. It only
             copies a deletion someone made on the other side, and only if

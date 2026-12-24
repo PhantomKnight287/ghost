@@ -19,7 +19,6 @@ import {
   ReadmeSession,
   ReadmeText,
 } from "./readme";
-import { SyncDiagram } from "./sync-diagram";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -248,14 +247,25 @@ remote:`,
 
           <ReadmeSection id="github">
             <ReadmeText>
-              If your team lives on GitHub, you don’t have to move anyone. Ghost
-              Sync pairs a Ghost repository with a GitHub one and keeps them in
-              step in both directions: code, pull requests, reviews, issues,
-              comments and labels. Actions and review bots keep running on
-              GitHub, and whatever they post shows up on the Ghost pull request
-              as well.
+              Ghost Sync pairs a Ghost repository with a GitHub one and keeps
+              the two in step. Work on either side, and the other keeps up.
             </ReadmeText>
-            <SyncDiagram />
+            <ReadmeGrid
+              items={[
+                [
+                  "Nobody has to move",
+                  "Half the team on GitHub, half on Ghost, all in the same pull requests and issues",
+                ],
+                [
+                  "Keep your CI and bots",
+                  "They run on GitHub as they do today, and their results show up on Ghost too",
+                ],
+                [
+                  "GitHub is down? Carry on",
+                  "Push, review and merge on Ghost. GitHub catches up when it’s back",
+                ],
+              ]}
+            />
             <div className="flex gap-3 rounded-xl border bg-card px-5 py-4 text-[15px] leading-relaxed">
               <Info
                 aria-hidden
@@ -390,9 +400,13 @@ remote:`,
             <ReadmeCode>
               <Prompt>gh stack init search-index</Prompt>
               {"\n"}
+              <Prompt>
+                git commit -am &quot;Index what people search&quot;
+              </Prompt>
+              {"\n"}
               <Prompt>gh stack add search-api</Prompt>
               {"\n"}
-              <Prompt>gh stack add search-page</Prompt>
+              <Prompt>git commit -am &quot;Serve search results&quot;</Prompt>
               {"\n"}
               <Prompt>gh stack submit</Prompt>
             </ReadmeCode>

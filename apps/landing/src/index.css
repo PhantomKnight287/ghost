@@ -397,93 +397,30 @@ footer nav a:hover {
 }
 
 .sync {
-  margin: 0;
-  font-size: 0.95rem;
-}
-
-.sync-hosts {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  max-width: 38rem;
-  margin: 0 auto;
-  padding: 1.25rem 1.25rem 0.75rem;
-}
-
-.sync-hosts strong {
-  font-weight: 600;
-}
-
-.sync-hosts span {
-  color: var(--primary);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.sync ol {
   display: grid;
-  gap: 1.25rem;
-  max-width: 35.5rem;
-  margin: 0 auto;
-  padding: 0.5rem 0 1.5rem;
-  border-inline: 2px solid var(--border);
-  list-style: none;
+  grid-template-columns: repeat(3, 1fr);
 }
 
-.sync li {
-  padding-inline: 1rem;
-}
-
-.sync .on-ghost {
-  text-align: right;
-}
-
-/* A line from a dot on the host where it happened to an arrowhead at the other. */
-.sync i {
-  position: relative;
-  display: block;
-  height: 1px;
-  margin: 0.7rem -1rem 0;
-  background: var(--primary);
-}
-
-.sync .on-ghost i {
-  transform: rotate(180deg);
-}
-
-.sync i::before,
-.sync i::after {
-  content: "";
-  position: absolute;
-}
-
-.sync i::before {
-  top: -3.5px;
-  left: -5px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--primary);
-}
-
-.sync i::after {
-  top: -3px;
-  right: 1px;
-  width: 7px;
-  height: 7px;
-  border: solid var(--primary);
-  border-width: 1.5px 1.5px 0 0;
-  transform: rotate(45deg);
-}
-
-.sync figcaption {
-  padding: 0.75rem 1rem;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.85rem;
+.sync div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1.25rem;
+  font-size: 0.9rem;
   line-height: 1.5;
-  text-align: center;
-  text-wrap: pretty;
+}
+
+.sync div + div {
+  border-left: 1px solid var(--border);
+}
+
+.sync strong {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.sync span {
+  color: var(--muted);
 }
 
 .note {
@@ -663,6 +600,7 @@ footer nav {
 
   .strip,
   .panels,
+  .sync,
   .steps {
     grid-template-columns: 1fr;
   }
@@ -672,6 +610,11 @@ footer nav {
     border-top: 1px solid var(--rail);
   }
 
+  .sync div + div {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+
   .steps ol {
     border-right: 0;
     border-bottom: 1px solid var(--dark-border);
@@ -679,10 +622,6 @@ footer nav {
 
   .block {
     padding-inline: 1rem;
-  }
-
-  .sync ol {
-    margin-inline: 1.25rem;
   }
 
   .pr-row {
