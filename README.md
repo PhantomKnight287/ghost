@@ -155,3 +155,7 @@ bun run --filter @ghost/docs dev
 log, why materialization is forward-only replay, and why a pull request spans
 two logs and lends objects instead of copying them. Each file lists what was
 rejected and what it costs.
+
+## License
+
+[MIT](LICENSE)

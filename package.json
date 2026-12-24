@@ -2,6 +2,7 @@
   "name": "ghost",
   "private": true,
   "version": "0.2.1",
+  "license": "MIT",
   "packageManager": "bun@1.4.5",
   "workspaces": [
     "apps/*",
