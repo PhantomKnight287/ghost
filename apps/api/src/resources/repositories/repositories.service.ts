@@ -1806,6 +1806,9 @@ export class RepositoriesService {
     if (!blob) throw new BlobNotFoundError(filePath);
 
     const filename = filePath.split('/').pop() ?? filePath;
+    const commit = await resolveCommit(directory, ref);
+    // only a full sha names one commit for good; a push can move a branch or tag
+    const immutable = commit === requestedRef?.trim();
     // A file stored with LFS is served as the object, not its pointer, when the repository holds it.
     const pointer =
       blob.size <= LFS_POINTER_MAX_BYTES &&
@@ -1818,11 +1821,14 @@ export class RepositoriesService {
     const object = pointer && (await this.lfs.find(repository.id, pointer.oid));
     if (pointer && object) {
       return {
-        oid: blob.oid,
+        // not the pointer's oid: that one is served before the object arrives
+        oid: pointer.oid,
         size: object.size,
         ...mediaTypeFor(filename),
         filename,
-        stream: (await this.lfs.download(repository.id, pointer.oid)).stream,
+        immutable,
+        open: async () =>
+          (await this.lfs.download(repository.id, pointer.oid)).stream,
       };
     }
 
@@ -1831,7 +1837,9 @@ export class RepositoriesService {
       size: blob.size,
       ...mediaTypeFor(filename),
       filename,
-      stream: streamBlob({ gitDir: directory, oid: blob.oid }),
+      // an LFS pointer gives way to its object once that is uploaded
+      immutable: immutable && !pointer,
+      open: async () => streamBlob({ gitDir: directory, oid: blob.oid }),
     };
   }
 

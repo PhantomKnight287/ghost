@@ -125,6 +125,25 @@ describe.skipIf(!hasBackends)('source archives', () => {
       .expect(304);
   });
 
+  it('serves a raw file fresh after a push, with 304 while it is unchanged', async () => {
+    const raw = (ref: string) =>
+      http()
+        .get(`/api/repositories/${username}/tools/raw`)
+        .query({ path: 'a.txt', ref })
+        .responseType('blob');
+    const branch = await raw('main').expect(200);
+    expect(branch.headers['cache-control']).toBe('private, no-cache');
+    await raw('main').set('if-none-match', branch.headers.etag).expect(304);
+    const stale = await raw('main').set('if-none-match', '"old"').expect(200);
+    expect((stale.body as Buffer).toString()).toBe('one\n');
+
+    const sha = execFileSync('git', ['rev-parse', 'main'], { cwd: work })
+      .toString()
+      .trim();
+    const pinned = await raw(sha).expect(200);
+    expect(pinned.headers['cache-control']).toContain('immutable');
+  });
+
   it('refuses an unknown ref or format, and a repository with no commits', async () => {
     await archive('tools', { format: 'zip', ref: 'missing' }).expect(404);
     await archive('tools', { format: 'rar' }).expect(400);

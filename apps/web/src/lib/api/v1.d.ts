@@ -265,7 +265,7 @@ export interface paths {
         };
         /**
          * Download a file
-         * @description The raw bytes of a file. Images, audio, video and PDFs are served inline for the browser to render; everything else downloads.
+         * @description The raw bytes of a file. Images, audio, video and PDFs are served inline for the browser to render; everything else downloads. The ETag is the content, so a conditional request for an unchanged file is answered with 304.
          */
         get: operations["RepositoriesController_getRawBlob"];
         put?: never;
