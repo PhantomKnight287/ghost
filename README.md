@@ -18,15 +18,17 @@ GitHub. Object storage holds the truth, local disk is a cache.
 
 ## Screens
 
+Ghost's own repository, on the hosted instance.
+
 Repository listing. Directories first, last commit per row, branch switcher.
 
 ![Repository](screenshots/repository.png)
 
-File view with syntax highlighting and a raw download.
+File view with a file tree, syntax highlighting, blame and history.
 
 ![File view](screenshots/file.png)
 
-Commit history for any branch.
+Commit history for any branch, with checks and signatures.
 
 ![Commits](screenshots/commits.png)
 
@@ -34,12 +36,13 @@ Pull request list, filtered by state. Open count sits on the tab.
 
 ![Pull request list](screenshots/pull-requests.png)
 
-Pull request overview: markdown description, comments, live merge state. Author
-or anyone with write access can edit the title and description in place.
+Pull request overview: markdown description, reviewers, comments and timeline.
+This one was synced to GitHub.
 
 ![Pull request](screenshots/pull-request.png)
 
-Split diff, computed from the merge base rather than the branch tips.
+Split diff with a file tree, computed from the merge base rather than the branch
+tips.
 
 ![Files changed](screenshots/files-changed.png)
 
