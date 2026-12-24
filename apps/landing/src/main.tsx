@@ -77,35 +77,12 @@ const DELIVERIES = [
   { event: "release", target: "ci.internal/hooks/ghost", code: 200, ms: 63 },
 ];
 
-const SYNCED = [
-  {
-    kind: "Code",
-    from: "both",
-    direction: "kept the same on both",
-    github: { title: "main", detail: "4f2c1e9" },
-    ghost: { title: "main", detail: "4f2c1e9" },
-  },
-  {
-    kind: "Pull requests",
-    from: "ghost",
-    direction: "copied from Ghost to GitHub",
-    github: { title: "Fix deploy", detail: "#128" },
-    ghost: { title: "Fix deploy", detail: "#94" },
-  },
-  {
-    kind: "Checks",
-    from: "github",
-    direction: "copied from GitHub to Ghost",
-    github: { title: "build", detail: "passed" },
-    ghost: { title: "build", detail: "passed" },
-  },
-  {
-    kind: "Reviews",
-    from: "github",
-    direction: "copied from GitHub to Ghost",
-    github: { title: "Approved", detail: "on #128" },
-    ghost: { title: "Approved", detail: "on #94" },
-  },
+const SYNC_EVENTS = [
+  { on: "Ghost", what: "Maya opens a pull request" },
+  { on: "GitHub", what: "Actions passes the build" },
+  { on: "GitHub", what: "Sam leaves a review" },
+  { on: "Ghost", what: "Maya replies and pushes a fix" },
+  { on: "GitHub", what: "Sam merges it" },
 ];
 
 const STEPS = [
@@ -458,40 +435,22 @@ function App() {
             body="Pair a Ghost repository with a GitHub one. Code, pull requests, reviews, issues, comments and labels move in both directions."
           />
           <figure className="panel sync">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">
-                    GitHub<span>you/app</span>
-                  </th>
-                  <th scope="col">Ghost Sync</th>
-                  <th scope="col">
-                    Ghost<span>you/app</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {SYNCED.map((item) => (
-                  <tr key={item.kind} className={`from-${item.from}`}>
-                    <td>
-                      {item.github.title}
-                      <span>{item.github.detail}</span>
-                    </td>
-                    <td>
-                      {item.kind}
-                      <i role="img" aria-label={item.direction} />
-                    </td>
-                    <td>
-                      {item.ghost.title}
-                      <span>{item.ghost.detail}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="sync-hosts">
+              <strong>GitHub</strong>
+              <span>Ghost Sync</span>
+              <strong>Ghost</strong>
+            </div>
+            <ol>
+              {SYNC_EVENTS.map((event) => (
+                <li key={event.what} className={`on-${event.on.toLowerCase()}`}>
+                  {event.what}
+                  <i role="img" aria-label={`on ${event.on}`} />
+                </li>
+              ))}
+            </ol>
             <figcaption>
-              Webhooks carry each change across, and a regular pass picks up
-              anything they missed.
+              Work on whichever side you like. Both end up with the same pull
+              request, and issues and branches cross the same way.
             </figcaption>
           </figure>
           <p className="note">
