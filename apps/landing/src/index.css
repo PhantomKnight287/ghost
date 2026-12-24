@@ -292,7 +292,7 @@ footer nav a:hover {
 }
 
 .pr-row {
-  grid-template-columns: 1fr 3.5rem 3.5rem 4rem;
+  grid-template-columns: 1fr 3.5rem 4.25rem 4rem;
 }
 
 .check-row {
