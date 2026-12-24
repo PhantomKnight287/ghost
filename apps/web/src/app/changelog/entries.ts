@@ -56,12 +56,12 @@ export const CHANGELOG: {
   {
     date: "2026-11-29",
     title: "Blame and file history",
-    body: "Every file has a Blame view that shows who last changed each line and how long ago, and can step back to before a change, following renames. History lists the commits that touched the file. Blame is also in the REST API and in GraphQL as `Commit.blame`.",
+    body: "Text files have a Blame view that shows who last changed each line and how long ago, and can step back to before a change, following renames. History lists the commits that touched the file. Blame is also in the REST API and in GraphQL as `Commit.blame`.",
   },
   {
     date: "2026-11-29",
     title: "Ghost Sync: conversations, statuses and authors",
-    body: "Resolving or reopening a review conversation carries over in both directions, and so do commit statuses such as deploy checks. A copied pull request is opened as its author when they have linked both accounts. Issues and pull requests that already exist on both sides are paired instead of duplicated, and a new sync can skip history and copy only what comes next.",
+    body: "Resolving or reopening a review conversation carries over in both directions, and so do commit statuses such as deploy checks. A copied pull request is opened as its author when they have linked both accounts and may open it there, and by the app otherwise. Issues and pull requests that already exist on both sides are paired instead of duplicated, and a new sync can skip history and copy only what comes next.",
   },
   {
     date: "2026-11-25",
@@ -76,7 +76,7 @@ export const CHANGELOG: {
   {
     date: "2026-11-22",
     title: "Ghost Sync",
-    body: "Pair a Ghost repository with a GitHub one and keep them in step both ways: branches, tags, issues, pull requests, comments, reviews, labels and check runs, credited to their authors. A branch changed on both sides is flagged, never overwritten. Sign in with Ghost, link GitHub, and preview the first sync before it runs.",
+    body: "Pair a Ghost repository with a GitHub one and keep them in step both ways: branches, tags, issues, pull requests, comments and reviews, credited to their authors, plus labels and check runs. A branch whose two sides have diverged is flagged, never overwritten. Sign in with Ghost, link GitHub, and preview the first sync before it runs.",
   },
   {
     date: "2026-11-11",
