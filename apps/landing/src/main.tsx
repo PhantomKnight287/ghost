@@ -9,8 +9,7 @@ const DOCS_URL =
   import.meta.env.NEXT_PUBLIC_DOCS_URL ?? "http://localhost:3003";
 const LEARN_URL =
   import.meta.env.NEXT_PUBLIC_LEARN_URL ?? "http://localhost:3005";
-const REPOSITORY_URL =
-  import.meta.env.NEXT_PUBLIC_REPOSITORY_URL ?? `${WEB_APP_URL}/ghost/ghost`;
+const REPOSITORY_URL = `${WEB_APP_URL}/Ghost/ghost`;
 
 const REMOTE_COMMAND = `git remote add ghost ${API_URL}/you/project.git`;
 
@@ -70,6 +69,21 @@ const DELIVERIES = [
   { event: "issues", target: "discord.com/api/webhooks/…", code: 204, ms: 97 },
   { event: "check_run", target: "deploy.internal/ghost", code: 503, ms: 2004 },
   { event: "release", target: "ci.internal/hooks/ghost", code: 200, ms: 63 },
+];
+
+const SYNC_SIDES = [
+  {
+    name: "github.com/you/app",
+    body: "Actions, review bots, everyone who hasn’t switched.",
+  },
+  {
+    name: "Ghost Sync",
+    body: "Webhooks on both sides, plus a regular pass for anything missed.",
+  },
+  {
+    name: "ghost/you/app",
+    body: "Where you keep working when GitHub is down.",
+  },
 ];
 
 const STEPS = [
@@ -137,6 +151,7 @@ const EVERYTHING = [
   "Checks API",
   "GitHub CLI support",
   "Import from GitHub",
+  "Two-way GitHub sync",
   "Forks and stars",
   "Notifications",
   "Light, dark and custom themes",
@@ -262,6 +277,9 @@ function App() {
             <a className="button" href={`${DOCS_URL}/self-hosting`}>
               Self-host it
             </a>
+            <a className="button" href={REPOSITORY_URL}>
+              View the source
+            </a>
           </div>
         </section>
 
@@ -363,6 +381,41 @@ function App() {
             <span className="pill">Teams</span>
             <span className="pill">Any URL</span>
           </p>
+        </section>
+
+        <section className="block" id="sync">
+          <SectionHead
+            tag="Ghost Sync"
+            title="Keep GitHub in step."
+            body="Pair a Ghost repository with a GitHub one. Code, pull requests, reviews, issues, comments and labels move in both directions."
+          />
+          <ul className="sync">
+            {SYNC_SIDES.map((side) => (
+              <li key={side.name}>
+                <strong>{side.name}</strong>
+                <span>{side.body}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="sync-note">
+            Sync never force-pushes or deletes a branch on its own. It only
+            copies a deletion someone made on the other side, and only if
+            nothing would be lost.
+          </p>
+          <div className="actions">
+            <a
+              className="button"
+              href={`${DOCS_URL}/self-hosting/configuration#ghost-sync`}
+            >
+              Set up Ghost Sync
+            </a>
+            <a
+              className="button"
+              href={`${REPOSITORY_URL}/tree/main/apps/sync`}
+            >
+              View Ghost Sync’s source
+            </a>
+          </div>
         </section>
       </main>
 

@@ -130,6 +130,7 @@ footer nav a:hover {
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem;
 }
@@ -291,7 +292,7 @@ footer nav a:hover {
 }
 
 .pr-row {
-  grid-template-columns: 1fr 3.5rem 3.5rem 4rem;
+  grid-template-columns: 1fr 3.5rem 4.25rem 4rem;
 }
 
 .check-row {
@@ -375,6 +376,56 @@ footer nav a:hover {
   margin: 1.25rem 0 0;
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+.sync {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sync li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--card);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.sync li:nth-child(2) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.sync li + li::before {
+  content: "⇄" / "";
+  position: absolute;
+  top: 50%;
+  left: -1rem;
+  color: var(--primary);
+  font-size: 1.1rem;
+  transform: translate(-50%, -50%);
+}
+
+.sync span {
+  color: var(--muted);
+}
+
+.sync-note {
+  max-width: 32rem;
+  margin: 1.5rem auto;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  text-align: center;
 }
 
 .dark {
@@ -545,8 +596,15 @@ footer nav {
 
   .strip,
   .panels,
+  .sync,
   .steps {
     grid-template-columns: 1fr;
+  }
+
+  .sync li + li::before {
+    top: -1rem;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(90deg);
   }
 
   .strip div + div {
