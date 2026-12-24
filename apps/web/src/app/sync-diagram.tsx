@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-/** GitHub ⇄ Ghost Sync ⇄ Ghost, side by side from `md` up and stacked below it. */
+/** GitHub ⇄ Ghost Sync ⇄ Ghost, side by side from `lg` up and stacked below it. */
 export function SyncDiagram() {
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-stretch">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch">
       <Side name="github.com/you/app">
         Actions, review bots, everyone who hasn’t switched
       </Side>
@@ -47,7 +47,7 @@ function Arrow() {
   return (
     <span
       aria-hidden
-      className="self-center text-xl text-primary max-md:rotate-90"
+      className="self-center text-xl text-primary max-lg:rotate-90"
     >
       ⇄
     </span>
