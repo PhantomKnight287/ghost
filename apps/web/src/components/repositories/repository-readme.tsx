@@ -93,7 +93,8 @@ function rawFileHref({
   revision: string;
   path: string;
 }) {
-  return `${API_URL}/api/repositories/${owner}/${slug}/raw?ref=${encodeURIComponent(revision)}&path=${encodeURIComponent(path)}`;
+  // `path` first: browsers still hold year-long copies of the old `ref`-first URLs
+  return `${API_URL}/api/repositories/${owner}/${slug}/raw?path=${encodeURIComponent(path)}&ref=${encodeURIComponent(revision)}`;
 }
 
 /** A Markdown file in a repository writes paths relative to itself, so a link out of it is either a file in this repository or nothing. Images go to the raw bytes; everything else goes to the page for that path. */
