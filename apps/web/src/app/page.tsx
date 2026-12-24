@@ -23,6 +23,10 @@ import {
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const SOURCE_URL = "https://github.com/PhantomKnight287/ghost";
+/** One pull request of ours on both hosts, shown as an example of Ghost Sync. */
+const SYNCED_ON_GITHUB = `${SOURCE_URL}/pull/332`;
+const SYNCED_ON_GHOST =
+  "https://web.ghost.procrastinator.fyi/ghost/ghost/pull/340";
 
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
@@ -266,6 +270,37 @@ remote:`,
                 ],
               ]}
             />
+            <ReadmeText>
+              We build Ghost this way. On one of our pull requests, CodeRabbit{" "}
+              <a
+                href={`${SYNCED_ON_GITHUB}#discussion_r4988227295`}
+                className="text-primary hover:underline"
+              >
+                left a comment on GitHub
+              </a>
+              . It{" "}
+              <a
+                href={`${SYNCED_ON_GHOST}#discussion_rprc_bumzynuuv1ope442cqhst9ev`}
+                className="text-primary hover:underline"
+              >
+                showed up on Ghost
+              </a>
+              , we{" "}
+              <a
+                href={`${SYNCED_ON_GHOST}#discussion_rprc_qfqoxhla5nbgrtek062ti1e4`}
+                className="text-primary hover:underline"
+              >
+                replied there
+              </a>
+              , and the reply{" "}
+              <a
+                href={`${SYNCED_ON_GITHUB}#discussion_r4988257662`}
+                className="text-primary hover:underline"
+              >
+                went back to GitHub
+              </a>
+              .
+            </ReadmeText>
             <div className="flex gap-3 rounded-xl border bg-card px-5 py-4 text-[15px] leading-relaxed">
               <Info
                 aria-hidden

@@ -10,6 +10,9 @@ const DOCS_URL =
 const LEARN_URL =
   import.meta.env.NEXT_PUBLIC_LEARN_URL ?? "http://localhost:3005";
 const REPOSITORY_URL = `${WEB_APP_URL}/Ghost/ghost`;
+/** One pull request of ours on both hosts, shown as an example of Ghost Sync. */
+const SYNCED_ON_GITHUB = "https://github.com/PhantomKnight287/ghost/pull/332";
+const SYNCED_ON_GHOST = `${REPOSITORY_URL}/pull/340`;
 
 const REMOTE_COMMAND = `git remote add ghost ${API_URL}/you/project.git`;
 
@@ -449,6 +452,29 @@ function App() {
               </span>
             </div>
           </div>
+          <p className="note">
+            We build Ghost this way. On one of our pull requests, CodeRabbit{" "}
+            <a href={`${SYNCED_ON_GITHUB}#discussion_r4988227295`}>
+              left a comment on GitHub
+            </a>
+            . It{" "}
+            <a
+              href={`${SYNCED_ON_GHOST}#discussion_rprc_bumzynuuv1ope442cqhst9ev`}
+            >
+              showed up on Ghost
+            </a>
+            , we{" "}
+            <a
+              href={`${SYNCED_ON_GHOST}#discussion_rprc_qfqoxhla5nbgrtek062ti1e4`}
+            >
+              replied there
+            </a>
+            , and the reply{" "}
+            <a href={`${SYNCED_ON_GITHUB}#discussion_r4988257662`}>
+              went back to GitHub
+            </a>
+            .
+          </p>
           <p className="note">
             Sync never force-pushes or deletes a branch on its own. It only
             copies a deletion someone made on the other side, and only if

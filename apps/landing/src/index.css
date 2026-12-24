@@ -432,6 +432,14 @@ footer nav a:hover {
   text-align: center;
 }
 
+.note a {
+  color: var(--primary);
+}
+
+.note a:hover {
+  text-decoration: underline;
+}
+
 .dark {
   background: var(--dark);
   color: oklch(0.95 0.005 290);
