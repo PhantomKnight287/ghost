@@ -77,18 +77,34 @@ const DELIVERIES = [
   { event: "release", target: "ci.internal/hooks/ghost", code: 200, ms: 63 },
 ];
 
-const SYNC_SIDES = [
+const SYNCED = [
   {
-    name: "github.com/you/app",
-    body: "Actions, review bots, everyone who hasn’t switched.",
+    kind: "Code",
+    from: "both",
+    direction: "kept the same on both",
+    github: { title: "main", detail: "4f2c1e9" },
+    ghost: { title: "main", detail: "4f2c1e9" },
   },
   {
-    name: "Ghost Sync",
-    body: "Webhooks on both sides, plus a regular pass for anything missed.",
+    kind: "Pull requests",
+    from: "ghost",
+    direction: "copied from Ghost to GitHub",
+    github: { title: "Fix deploy", detail: "#128" },
+    ghost: { title: "Fix deploy", detail: "#94" },
   },
   {
-    name: "ghost/you/app",
-    body: "Where you keep working when GitHub is down.",
+    kind: "Checks",
+    from: "github",
+    direction: "copied from GitHub to Ghost",
+    github: { title: "build", detail: "passed" },
+    ghost: { title: "build", detail: "passed" },
+  },
+  {
+    kind: "Reviews",
+    from: "github",
+    direction: "copied from GitHub to Ghost",
+    github: { title: "Approved", detail: "on #128" },
+    ghost: { title: "Approved", detail: "on #94" },
   },
 ];
 
@@ -441,14 +457,43 @@ function App() {
             title="Keep GitHub in step."
             body="Pair a Ghost repository with a GitHub one. Code, pull requests, reviews, issues, comments and labels move in both directions."
           />
-          <ul className="sync">
-            {SYNC_SIDES.map((side) => (
-              <li key={side.name}>
-                <strong>{side.name}</strong>
-                <span>{side.body}</span>
-              </li>
-            ))}
-          </ul>
+          <figure className="panel sync">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    GitHub<span>you/app</span>
+                  </th>
+                  <th scope="col">Ghost Sync</th>
+                  <th scope="col">
+                    Ghost<span>you/app</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {SYNCED.map((item) => (
+                  <tr key={item.kind} className={`from-${item.from}`}>
+                    <td>
+                      {item.github.title}
+                      <span>{item.github.detail}</span>
+                    </td>
+                    <td>
+                      {item.kind}
+                      <i role="img" aria-label={item.direction} />
+                    </td>
+                    <td>
+                      {item.ghost.title}
+                      <span>{item.ghost.detail}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <figcaption>
+              Webhooks carry each change across, and a regular pass picks up
+              anything they missed.
+            </figcaption>
+          </figure>
           <p className="note">
             Sync never force-pushes or deletes a branch on its own. It only
             copies a deletion someone made on the other side, and only if

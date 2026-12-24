@@ -397,44 +397,110 @@ footer nav a:hover {
 }
 
 .sync {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2rem;
   margin: 0;
-  padding: 0;
-  list-style: none;
+  font-size: 0.95rem;
 }
 
-.sync li {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.6rem;
-  background: var(--card);
-  font-size: 0.9rem;
-  line-height: 1.5;
+.sync table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
 }
 
-.sync li:nth-child(2) {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+.sync th,
+.sync td {
+  padding: 0.75rem 0;
+  font-weight: 500;
+  text-align: left;
 }
 
-.sync li + li::before {
-  content: "⇄" / "";
-  position: absolute;
-  top: 50%;
-  left: -1rem;
+.sync th {
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.sync th:first-child,
+.sync td:first-child {
+  padding-left: 0.75rem;
+  text-align: right;
+}
+
+.sync th:last-child,
+.sync td:last-child {
+  padding-right: 0.75rem;
+}
+
+.sync th:nth-child(2),
+.sync td:nth-child(2) {
+  width: max(6.5rem, 40%);
+  padding-inline: 0.5rem;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.sync th:nth-child(2) {
   color: var(--primary);
-  font-size: 1.1rem;
-  transform: translate(-50%, -50%);
+}
+
+.sync td:nth-child(2),
+.sync .from-github td:last-child,
+.sync .from-ghost td:first-child {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .sync span {
+  display: block;
   color: var(--muted);
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+/* A line from a dot where the item was made to an arrowhead at its copy. */
+.sync i {
+  position: relative;
+  display: block;
+  height: 1px;
+  margin: 0.5rem 0 0.45rem;
+  background: var(--primary);
+}
+
+.sync i::before,
+.sync i::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--primary);
+  border-width: 1.5px 1.5px 0 0;
+}
+
+.sync i::before {
+  left: 0;
+  transform: rotate(-135deg);
+}
+
+.sync i::after {
+  right: 0;
+  transform: rotate(45deg);
+}
+
+.sync .from-github i::before,
+.sync .from-ghost i::after {
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.sync figcaption {
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
 }
 
 .note {
@@ -614,15 +680,8 @@ footer nav {
 
   .strip,
   .panels,
-  .sync,
   .steps {
     grid-template-columns: 1fr;
-  }
-
-  .sync li + li::before {
-    top: -1rem;
-    left: 50%;
-    transform: translate(-50%, -50%) rotate(90deg);
   }
 
   .strip div + div {
