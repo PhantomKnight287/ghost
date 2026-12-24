@@ -1,4 +1,4 @@
-import { Ghost, Info } from "lucide-react";
+import { ArrowRight, Ghost, Info, Layers } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -19,11 +19,14 @@ import {
   ReadmeSession,
   ReadmeText,
 } from "./readme";
-import { SyncDiagram } from "./sync-diagram";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const SOURCE_URL = "https://github.com/PhantomKnight287/ghost";
+/** One pull request of ours on both hosts, shown as an example of Ghost Sync. */
+const SYNCED_ON_GITHUB = `${SOURCE_URL}/pull/332`;
+const SYNCED_ON_GHOST =
+  "https://web.ghost.procrastinator.fyi/ghost/ghost/pull/340";
 
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
@@ -115,6 +118,17 @@ export default async function LandingPage({ searchParams }: PageProps<"/">) {
         <main className="flex min-w-0 flex-1 flex-col gap-16 pt-8 pb-24 md:pt-14">
           <div className="flex flex-wrap items-start gap-10">
             <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-5">
+              <a
+                href="#stacks"
+                className="flex items-center gap-2 self-start rounded-full border border-primary/40 bg-primary/10 px-3.5 py-1.5 text-sm font-medium transition-colors hover:border-primary"
+              >
+                <Layers aria-hidden className="size-4 shrink-0 text-primary" />
+                New: stacked pull requests are here
+                <ArrowRight
+                  aria-hidden
+                  className="size-4 shrink-0 text-primary"
+                />
+              </a>
               <div className="flex items-center gap-3">
                 <h1 className="min-w-0 flex-1 text-[44px] leading-none font-semibold tracking-[-0.045em] md:text-[64px]">
                   {kawaii ? (
@@ -237,14 +251,56 @@ remote:`,
 
           <ReadmeSection id="github">
             <ReadmeText>
-              If your team lives on GitHub, you don’t have to move anyone. Ghost
-              Sync pairs a Ghost repository with a GitHub one and keeps them in
-              step in both directions: code, pull requests, reviews, issues,
-              comments and labels. Actions and review bots keep running on
-              GitHub, and whatever they post shows up on the Ghost pull request
-              as well.
+              Ghost Sync pairs a Ghost repository with a GitHub one and keeps
+              the two in step. Work on either side, and the other keeps up.
             </ReadmeText>
-            <SyncDiagram />
+            <ReadmeGrid
+              items={[
+                [
+                  "Nobody has to move",
+                  "Half the team on GitHub, half on Ghost, all in the same pull requests and issues",
+                ],
+                [
+                  "Keep your CI and bots",
+                  "They run on GitHub as they do today, and their results show up on Ghost too",
+                ],
+                [
+                  "GitHub is down? Carry on",
+                  "Push, review and merge on Ghost. GitHub catches up when it’s back",
+                ],
+              ]}
+            />
+            <ReadmeText>
+              We build Ghost this way. On one of our pull requests, CodeRabbit{" "}
+              <a
+                href={`${SYNCED_ON_GITHUB}#discussion_r4988227295`}
+                className="text-primary hover:underline"
+              >
+                left a comment on GitHub
+              </a>
+              . It{" "}
+              <a
+                href={`${SYNCED_ON_GHOST}#discussion_rprc_bumzynuuv1ope442cqhst9ev`}
+                className="text-primary hover:underline"
+              >
+                showed up on Ghost
+              </a>
+              , we{" "}
+              <a
+                href={`${SYNCED_ON_GHOST}#discussion_rprc_qfqoxhla5nbgrtek062ti1e4`}
+                className="text-primary hover:underline"
+              >
+                replied there
+              </a>
+              , and the reply{" "}
+              <a
+                href={`${SYNCED_ON_GITHUB}#discussion_r4988257662`}
+                className="text-primary hover:underline"
+              >
+                went back to GitHub
+              </a>
+              .
+            </ReadmeText>
             <div className="flex gap-3 rounded-xl border bg-card px-5 py-4 text-[15px] leading-relaxed">
               <Info
                 aria-hidden
@@ -358,6 +414,50 @@ remote:`,
                   "Check it out locally",
                   "Every pull request shows the commands to fetch it",
                   "pull-requests/checking-out-locally",
+                ],
+              ]}
+            />
+          </ReadmeSection>
+
+          <ReadmeSection id="stacks">
+            <ReadmeText>
+              Split a big change into a chain of small pull requests, each based
+              on the one below it, and keep working while the first ones are in
+              review. Build a stack in the browser, or with GitHub’s own{" "}
+              <a
+                href={`${DOCS_URL}/github-cli#stacked-pull-requests`}
+                className="text-primary hover:underline"
+              >
+                gh stack
+              </a>{" "}
+              extension.
+            </ReadmeText>
+            <ReadmeCode>
+              <Prompt>gh stack init search-index</Prompt>
+              {"\n"}
+              <Prompt>
+                git commit -am &quot;Index what people search&quot;
+              </Prompt>
+              {"\n"}
+              <Prompt>gh stack add search-api</Prompt>
+              {"\n"}
+              <Prompt>git commit -am &quot;Serve search results&quot;</Prompt>
+              {"\n"}
+              <Prompt>gh stack submit</Prompt>
+            </ReadmeCode>
+            <ReadmeGrid
+              items={[
+                [
+                  "See the whole stack",
+                  "Every pull request shows the chain it belongs to and its place in it",
+                ],
+                [
+                  "Merge from any point",
+                  "Everything open below it merges too, in one push. If one can’t merge, none do",
+                ],
+                [
+                  "The rest moves up",
+                  "After a merge, Ghost points the next pull request at the base branch for you",
                 ],
               ]}
             />

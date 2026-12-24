@@ -10,6 +10,9 @@ const DOCS_URL =
 const LEARN_URL =
   import.meta.env.NEXT_PUBLIC_LEARN_URL ?? "http://localhost:3005";
 const REPOSITORY_URL = `${WEB_APP_URL}/Ghost/ghost`;
+/** One pull request of ours on both hosts, shown as an example of Ghost Sync. */
+const SYNCED_ON_GITHUB = "https://github.com/PhantomKnight287/ghost/pull/332";
+const SYNCED_ON_GHOST = `${REPOSITORY_URL}/pull/340`;
 
 const REMOTE_COMMAND = `git remote add ghost ${API_URL}/you/project.git`;
 
@@ -51,6 +54,12 @@ const PULL_REQUESTS = [
   },
 ];
 
+const STACK = [
+  { title: "Search page", number: 142, position: 3 },
+  { title: "Search API", number: 141, position: 2 },
+  { title: "Search index", number: 140, position: 1 },
+];
+
 const CHECKS = [
   { name: "build", time: "1m 12s", passed: true },
   { name: "test / api", time: "4m 03s", passed: true },
@@ -69,21 +78,6 @@ const DELIVERIES = [
   { event: "issues", target: "discord.com/api/webhooks/…", code: 204, ms: 97 },
   { event: "check_run", target: "deploy.internal/ghost", code: 503, ms: 2004 },
   { event: "release", target: "ci.internal/hooks/ghost", code: 200, ms: 63 },
-];
-
-const SYNC_SIDES = [
-  {
-    name: "github.com/you/app",
-    body: "Actions, review bots, everyone who hasn’t switched.",
-  },
-  {
-    name: "Ghost Sync",
-    body: "Webhooks on both sides, plus a regular pass for anything missed.",
-  },
-  {
-    name: "ghost/you/app",
-    body: "Where you keep working when GitHub is down.",
-  },
 ];
 
 const STEPS = [
@@ -140,6 +134,7 @@ const EVERYTHING = [
   "Issues, labels and assignees",
   "Milestones",
   "#123 cross references",
+  "Stacked pull requests",
   "Review requests",
   "CODEOWNERS",
   "Branch rulesets",
@@ -261,6 +256,9 @@ function App() {
 
       <main>
         <section className="hero">
+          <a className="announcement" href="#stacks">
+            <strong>New</strong> Stacked pull requests are here ›
+          </a>
           <h1>
             Git hosting that runs <span className="chip">on our cloud</span> or{" "}
             <span className="chip accent">on your server</span>.
@@ -347,6 +345,48 @@ function App() {
           </div>
         </section>
 
+        <section className="block" id="stacks">
+          <SectionHead
+            tag="New: Stacked pull requests"
+            title="Big changes, small reviews."
+            body="Chain small pull requests, each based on the one below it, and keep working while the first ones are in review."
+          />
+          <div className="panel">
+            <div className="panel-row panel-header stack-row">
+              <span>Stack on main</span>
+              <span>Position</span>
+              <span>State</span>
+            </div>
+            {STACK.map((pr) => (
+              <div key={pr.number} className="panel-row stack-row">
+                <span className="truncate">
+                  <span className="muted">#{pr.number}</span> {pr.title}
+                </span>
+                <span className="muted">
+                  {pr.position} of {STACK.length}
+                </span>
+                <span className="state open">Open</span>
+              </div>
+            ))}
+            <div className="panel-foot">
+              Merging #141 also merges #140, in one push. #142 then moves onto
+              main.
+            </div>
+          </div>
+          <p className="note">
+            Build a stack in the browser or with GitHub’s gh stack extension. If
+            one pull request can’t merge, none of them do.
+          </p>
+          <div className="actions">
+            <a
+              className="button"
+              href={`${DOCS_URL}/github-cli#stacked-pull-requests`}
+            >
+              Read about stacks
+            </a>
+          </div>
+        </section>
+
         <section className="block">
           <SectionHead
             tag="Automate"
@@ -387,17 +427,55 @@ function App() {
           <SectionHead
             tag="Ghost Sync"
             title="Keep GitHub in step."
-            body="Pair a Ghost repository with a GitHub one. Code, pull requests, reviews, issues, comments and labels move in both directions."
+            body="Pair a Ghost repository with a GitHub one. Work on either side, and the other keeps up."
           />
-          <ul className="sync">
-            {SYNC_SIDES.map((side) => (
-              <li key={side.name}>
-                <strong>{side.name}</strong>
-                <span>{side.body}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="sync-note">
+          <div className="panel sync">
+            <div>
+              <strong>Nobody has to move</strong>
+              <span>
+                Half the team on GitHub, half on Ghost, all in the same pull
+                requests and issues.
+              </span>
+            </div>
+            <div>
+              <strong>Keep your CI and bots</strong>
+              <span>
+                They run on GitHub as they do today, and their results show up
+                on Ghost too.
+              </span>
+            </div>
+            <div>
+              <strong>GitHub is down? Carry on</strong>
+              <span>
+                Push, review and merge on Ghost. GitHub catches up when it’s
+                back.
+              </span>
+            </div>
+          </div>
+          <p className="note">
+            We build Ghost this way. On one of our pull requests, CodeRabbit{" "}
+            <a href={`${SYNCED_ON_GITHUB}#discussion_r4988227295`}>
+              left a comment on GitHub
+            </a>
+            . It{" "}
+            <a
+              href={`${SYNCED_ON_GHOST}#discussion_rprc_bumzynuuv1ope442cqhst9ev`}
+            >
+              showed up on Ghost
+            </a>
+            , we{" "}
+            <a
+              href={`${SYNCED_ON_GHOST}#discussion_rprc_qfqoxhla5nbgrtek062ti1e4`}
+            >
+              replied there
+            </a>
+            , and the reply{" "}
+            <a href={`${SYNCED_ON_GITHUB}#discussion_r4988257662`}>
+              went back to GitHub
+            </a>
+            .
+          </p>
+          <p className="note">
             Sync never force-pushes or deletes a branch on its own. It only
             copies a deletion someone made on the other side, and only if
             nothing would be lost.

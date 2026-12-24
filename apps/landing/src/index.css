@@ -149,6 +149,19 @@ footer nav a:hover {
   box-shadow: 0 1px 2px oklch(0 0 0 / 0.04);
 }
 
+.announcement {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid color-mix(in oklch, var(--primary) 30%, transparent);
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.85rem;
+}
+
+.announcement:hover {
+  border-color: var(--primary);
+}
+
 .hero h1 {
   max-width: 15ch;
   font-size: clamp(2.25rem, 6vw, 3.5rem);
@@ -229,6 +242,7 @@ footer nav a:hover {
 }
 
 .block {
+  scroll-margin-top: 1rem;
   padding: 6rem 1.5rem 0;
 }
 
@@ -293,6 +307,10 @@ footer nav a:hover {
 
 .pr-row {
   grid-template-columns: 1fr 3.5rem 4.25rem 4rem;
+}
+
+.stack-row {
+  grid-template-columns: 1fr 4rem 4rem;
 }
 
 .check-row {
@@ -381,51 +399,45 @@ footer nav a:hover {
 .sync {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 2rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.sync li {
-  position: relative;
+.sync div {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.6rem;
-  background: var(--card);
+  gap: 0.4rem;
+  padding: 1.25rem;
   font-size: 0.9rem;
   line-height: 1.5;
 }
 
-.sync li:nth-child(2) {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+.sync div + div {
+  border-left: 1px solid var(--border);
 }
 
-.sync li + li::before {
-  content: "⇄" / "";
-  position: absolute;
-  top: 50%;
-  left: -1rem;
-  color: var(--primary);
-  font-size: 1.1rem;
-  transform: translate(-50%, -50%);
+.sync strong {
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 
 .sync span {
   color: var(--muted);
 }
 
-.sync-note {
+.note {
   max-width: 32rem;
   margin: 1.5rem auto;
   color: var(--muted);
   font-size: 0.9rem;
   line-height: 1.55;
   text-align: center;
+}
+
+.note a {
+  color: var(--primary);
+}
+
+.note a:hover {
+  text-decoration: underline;
 }
 
 .dark {
@@ -601,15 +613,14 @@ footer nav {
     grid-template-columns: 1fr;
   }
 
-  .sync li + li::before {
-    top: -1rem;
-    left: 50%;
-    transform: translate(-50%, -50%) rotate(90deg);
-  }
-
   .strip div + div {
     border-left: 0;
     border-top: 1px solid var(--rail);
+  }
+
+  .sync div + div {
+    border-left: 0;
+    border-top: 1px solid var(--border);
   }
 
   .steps ol {
