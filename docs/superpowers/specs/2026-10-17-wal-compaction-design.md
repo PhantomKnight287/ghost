@@ -1,6 +1,6 @@
 # WAL compaction: checkpoints, then trimming
 
-**Status:** deferred. A performance fix, parked behind a persistent cache volume. Ghost [#23](https://web.ghost.procrastinator.fyi/ghost/ghost/issues/23); settles "Checkpoints and compaction" in [0011](../../0011-deferred.md) when built.
+**Status:** step A in progress ([plan](../plans/2026-12-25-wal-checkpoints.md)); steps B and C deferred. A performance fix, parked until 2026-12-25 behind a persistent cache volume. Ghost [#23](https://web.ghost.procrastinator.fyi/ghost/ghost/issues/23); settles "Checkpoints and compaction" in [0011](../../0011-deferred.md) when built.
 
 ## Why
 
@@ -70,7 +70,7 @@ Three steps, each shipped and run on real traffic before the next. Only the last
 
 ### Step A: checkpoints
 
-A **checkpoint** is one pack holding every object of layers 1 to N, with its `.idx`, at `repos/<repoId>/checkpoints/<N>.pack` and `.idx`. The index names the newest one. A node whose cache is behind it downloads the pack and `.idx` straight into `objects/pack`, without `index-pack`, then replays only the layers after N.
+A **checkpoint** is one pack holding every object of layers 1 to N, with its `.idx`, at `repos/<repoId>/checkpoints/<N>-<sha256>.pack` and `.idx`, where the hash is the pack's. Two runs over the same layers can pack different bytes, so the hash in the name keeps one from overwriting what the index names. The index names the newest one. A node whose cache is behind it downloads the pack and `.idx` straight into `objects/pack`, without `index-pack`, then replays only the layers after N.
 
 **The index keeps every layer.** Compaction adds a checkpoint and removes nothing; `compactedThroughSeq` stays 0. Five readers depend on the full layer list and keep working unchanged:
 
@@ -87,10 +87,10 @@ The layers cost the index 56 bytes each (16-byte ulid, 32-byte pack hash, 8-byte
 **Every writer carries the checkpoint forward.** The push commit point, the tombstone, fork `copyLog` and repair each build the next index field by field, so each must copy the checkpoint, except:
 
 - the tombstone drops it, since a deleted repository has nothing to read;
-- a fork keeps it, and copies the checkpoint's objects before the fork's index, as it copies layers;
+- a fork keeps it, and copies the checkpoint's objects before the fork's index, as it copies layers. If they are missing it drops the checkpoint rather than failing the fork;
 - repair drops it whenever it replaces a layer's bytes, because the checkpoint was built from the old bytes.
 
-Purge deletes everything under `repos/<repoId>/`, not just `entries/`.
+Purge deletes everything under `repos/<repoId>/` except the index, which is the tombstone and is never removed ([0020](../../0020-deletion-is-a-tombstone-then-a-purge.md)). A compactor that finds the tombstone at its compare-and-swap deletes what it uploaded, since the purge may already have run.
 
 **A checkpoint is an optimisation, never the truth.** If it is missing, or the downloaded pack's SHA-256 differs from the index, replay logs a warning and replays every layer, as today.
 
@@ -102,10 +102,10 @@ For each repository with at least `COMPACT_MIN_LAYERS` layers past its checkpoin
 2. Replay layers 1 to N into an empty scratch repository, never the cache: the cache holds objects the log never received ([0034](../../0034-a-push-is-verified-before-the-log-commits-it.md)).
 3. `git repack -a -d --keep-unreachable`, so the checkpoint holds a superset of the layers' objects and no later layer can miss a base.
 4. Verify that every object in the layers is in the pack and that every ref at seq N walks. Otherwise leave the index alone and report.
-5. Upload `<N>.pack`, then `<N>.idx`.
-6. Compare-and-swap the index with the checkpoint set and nothing else changed. If a push wins, re-read and try again: N names layers that already existed, so the checkpoint stays valid.
+5. Upload the pack, then its `.idx`.
+6. Compare-and-swap the index with the checkpoint set and nothing else changed. If a push wins, re-read and try again, provided layers 1 to N are unchanged. A repair can rewrite them, and then the checkpoint holds the old bytes: delete it and leave the repository for the next run.
 
-A crash leaves at most an unreferenced checkpoint object, which the next run overwrites under the same name. Checkpoint bytes are not billed in step A; they are derived from layers the owner already pays for.
+A crash leaves at most an unreferenced checkpoint object, which step C sweeps with superseded ones. Checkpoint bytes are not billed in step A; they are derived from layers the owner already pays for.
 
 `--revert <repository>` swaps the index back to version 1 without the checkpoint.
 
