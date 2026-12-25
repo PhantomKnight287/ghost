@@ -31,7 +31,7 @@ gpg> save
 ```
 
 Then re-upload the key to Ghost so it holds the new dates: remove the old entry
-under **Settings → Security → GPG keys**, export again with
+under **Settings → SSH and GPG keys**, export again with
 `gpg --armor --export`, and add it back.
 
 ## Revoking a key
@@ -61,7 +61,7 @@ not re-check the key's status afterwards: a key that is revoked later stays on
 the account until it is removed.
 
 So revoking is not by itself enough here. **Remove the key from your account**
-under **Settings → Security → GPG keys**. That is what makes its commits stop
+under **Settings → SSH and GPG keys**. That is what makes its commits stop
 reading as verified on this instance — immediately, with no effect on the
 commits themselves.
 
