@@ -1,7 +1,7 @@
 /**
  * Builds a checkpoint for each repository that has gathered COMPACT_MIN_LAYERS layers since its last one, so an empty cache opens it without replaying them (0048). Safe beside a running API, and removes no history.
- * --dry-run builds and checks each checkpoint but stores nothing. --revert takes a repository's checkpoint away again, which code from before 0048 needs before it can read the repository.
- * node dist/scripts/compact-repositories.js [--dry-run] [<owner>/<slug>], or --revert <owner>/<slug>, after `nest build`
+ * --dry-run builds and checks each checkpoint but stores nothing. --revert takes the checkpoints away again, which code from before 0048 needs before it can read those repositories, forks of them included.
+ * node dist/scripts/compact-repositories.js [--dry-run | --revert] [<owner>/<slug>], after `nest build`
  */
 import { parseArgs } from 'node:util';
 
@@ -43,9 +43,9 @@ const { values, positionals } = parseArgs({
 });
 const dryRun = values['dry-run'];
 const only = positionals[0]?.toLowerCase();
-if (positionals.length > 1 || (values.revert && (!only || dryRun))) {
+if (positionals.length > 1 || (values.revert && dryRun)) {
   console.error(
-    'Usage: compact-repositories [--dry-run] [<owner>/<slug>] | --revert <owner>/<slug>',
+    'Usage: compact-repositories [--dry-run | --revert] [<owner>/<slug>]',
   );
   process.exit(2);
 }
@@ -90,11 +90,9 @@ for (const { id, slug, owner } of repositories) {
   const name = `${owner}/${slug} (${id})`;
   try {
     if (values.revert) {
-      const reverted = await compaction.revert(id);
-      if (reverted) changed++;
-      console.log(
-        `${name} ${reverted ? 'has no checkpoint any more' : 'had no checkpoint'}`,
-      );
+      if (!(await compaction.revert(id))) continue;
+      changed++;
+      console.log(`${name} has no checkpoint any more`);
       continue;
     }
     const report = await compaction.compact(id, { minLayers, dryRun });

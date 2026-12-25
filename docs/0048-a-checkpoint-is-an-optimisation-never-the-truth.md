@@ -24,5 +24,6 @@ The hash is in the name because two runs over the same layers can pack different
 
 ## Consequences
 
-- Code from before this change refuses a version 2 index with `unsupported index version 2`, and so cannot open a compacted repository. Remove the checkpoints from the indexes before rolling back past it.
+- Code from before this change refuses a version 2 index with `unsupported index version 2`, and so cannot open a compacted repository, or a fork of one. Run `compact-repositories.js --revert` before rolling back past it.
+- A compactor that dies between uploading a checkpoint and naming it leaves the objects behind. If the repository was deleted in that moment, its purge has already run and nothing removes them; sweeping such orphans comes with trimming.
 - Checkpoints are not billed. They are derived from layers the owner already pays for.

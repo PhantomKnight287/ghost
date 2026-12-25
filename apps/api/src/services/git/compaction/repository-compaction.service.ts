@@ -20,6 +20,7 @@ import {
 } from '../../../lib/git/wal/wal.errors.js';
 import {
   applyTransitions,
+  type WalCheckpoint,
   type WalIndex,
   type WalLayer,
 } from '../../../lib/git/wal/wal.types.js';
@@ -77,31 +78,35 @@ export class RepositoryCompactionService {
       const hash = createHash('sha256');
       await pipeline(createReadStream(packPath), hash);
       const checkpoint = { seq, packSha: hash.digest() };
-      await this.store.putCheckpoint(repositoryId, checkpoint, {
-        pack: fileBody(packPath, checkpointBytes),
-        idx: fileBody(idxPath, (await stat(idxPath)).size),
-      });
-
-      let alreadyNamed = false;
-      const swapped = await this.swap(repositoryId, (current) => {
-        alreadyNamed =
-          current.checkpoint?.packSha.equals(checkpoint.packSha) ?? false;
-        const applies =
-          (current.checkpoint?.seq ?? 0) < seq &&
-          // A repair can replace a layer in place, and then this pack holds the old bytes.
-          layers.every(
-            ({ ulid, size }, i) =>
-              current.layers[i]?.ulid === ulid &&
-              current.layers[i].size === size,
-          );
-        return applies ? { ...current, checkpoint } : null;
-      });
-      if (swapped) return report;
-      // Two runs that packed the same bytes share one object, which the other's index now names.
-      if (!alreadyNamed)
-        await this.store.deleteCheckpoint(repositoryId, checkpoint);
-      return null;
+      let named = false;
+      try {
+        await this.store.putCheckpoint(repositoryId, checkpoint, {
+          pack: fileBody(packPath, checkpointBytes),
+          idx: fileBody(idxPath, (await stat(idxPath)).size),
+        });
+        named = await this.swap(repositoryId, (current) => {
+          const applies =
+            (current.checkpoint?.seq ?? 0) < seq &&
+            // A repair can replace a layer in place, and then this pack holds the old bytes.
+            layers.every(
+              ({ ulid, size }, i) =>
+                current.layers[i]?.ulid === ulid &&
+                current.layers[i].size === size,
+            );
+          return applies ? { ...current, checkpoint } : null;
+        });
+        return named ? report : null;
+      } finally {
+        if (!named) await this.discard(repositoryId, checkpoint);
+      }
     });
+  }
+
+  /** Removes a checkpoint that did not make it into the index: the repository may have been deleted, and nothing would purge it again. One the index names after all stays, as when another run packed the very same bytes. */
+  private async discard(repositoryId: string, checkpoint: WalCheckpoint) {
+    const index = (await this.readIndex(repositoryId))?.index;
+    if (index?.checkpoint?.packSha.equals(checkpoint.packSha)) return;
+    await this.store.deleteCheckpoint(repositoryId, checkpoint);
   }
 
   /** Puts the index back to version 1, which code from before checkpoints can read. False when it named none. */

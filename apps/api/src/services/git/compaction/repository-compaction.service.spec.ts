@@ -271,6 +271,27 @@ describe('RepositoryCompactionService', () => {
       expect(await isStored()).toBe(false);
     });
 
+    it('leaves nothing behind when the upload fails halfway through', async () => {
+      await pushMany(3);
+      const { isStored } = afterUpload(() => {
+        throw new Error('object storage is unavailable');
+      });
+
+      await expect(compact()).rejects.toThrow('object storage is unavailable');
+      expect((await indexNow()).checkpoint).toBeNull();
+      expect(await isStored()).toBe(false);
+    });
+
+    it('leaves nothing behind when pushes keep winning the index', async () => {
+      await pushMany(3);
+      const { isStored } = afterUpload(() => {
+        vi.spyOn(store, 'casIndex').mockResolvedValue(false);
+      });
+
+      await expect(compact()).rejects.toThrow('Too many concurrent pushes');
+      expect(await isStored()).toBe(false);
+    }, 15_000);
+
     it('discards the checkpoint when another run got further', async () => {
       await pushMany(3);
       const further = { seq: 3, packSha: Buffer.alloc(32, 0x22) };

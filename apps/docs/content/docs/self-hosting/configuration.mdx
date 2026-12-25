@@ -127,7 +127,7 @@ Run it every day from the host's cron:
 
 Add `--dry-run` to see what it would do, or `<owner>/<repository>` to compact one repository.
 
-A version of Ghost from before compaction cannot open a compacted repository. Before going back to one, run the script with `--revert <owner>/<repository>` for each repository it compacted.
+A version of Ghost from before compaction cannot open a compacted repository, or a fork of one. Before going back to such a version, remove the cron line and run the script with `--revert`, which undoes every repository.
 
 ## Secrets
 

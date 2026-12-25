@@ -29,13 +29,13 @@ The purge covers this process's cache only. That is one reason the API runs as o
 
 ## Compacting long logs
 
-<Source path="apps/api/src/scripts/compact-repositories.ts" /> (`node dist/scripts/compact-repositories.js [--dry-run] [<owner>/<slug>]`) uses <Source path="apps/api/src/services/git/compaction/repository-compaction.service.ts" /> to build [checkpoints](/storage/the-log#checkpoints-a-faster-way-in):
+<Source path="apps/api/src/scripts/compact-repositories.ts" /> (`node dist/scripts/compact-repositories.js [--dry-run | --revert] [<owner>/<slug>]`) uses <Source path="apps/api/src/services/git/compaction/repository-compaction.service.ts" /> to build [checkpoints](/storage/the-log#checkpoints-a-faster-way-in):
 
 1. Take the layers more than an hour old, once 20 have gathered since the last checkpoint. Younger ones may belong to a push still retrying.
 2. Replay them into an **empty scratch repository** and repack it into one pack, unreachable objects included. Refuse if any object went missing.
 3. Upload the pack and its `.idx`, then name them in the index by compare-and-swap. A push that lands first only means another try; a repair that replaced a covered layer means the checkpoint is thrown away.
 
-`--revert <owner>/<slug>` takes the checkpoint out again.
+`--revert` takes checkpoints out again: every one, forks' included, or a single repository's.
 
 ## Not built yet
 
