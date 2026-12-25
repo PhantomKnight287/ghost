@@ -9,7 +9,7 @@ import {
   reconcileSync,
   startReconcileTimer,
 } from "./reconcile.ts";
-import { RestError } from "./rest.ts";
+import { RateLimitedError, RestError } from "./rest.ts";
 import type { SyncAction } from "./sync/action.ts";
 
 const owner = async () => true;
@@ -437,6 +437,68 @@ describe("reconcile failures", () => {
       disconnectReason: expect.stringContaining("Ghost"),
     });
     expect(writes(ctx.github)).toEqual([]);
+  });
+
+  test("a rate limit stops the run, and the next one resumes at the item it stopped on", async () => {
+    let limited = true;
+    const ctx = firstSync({
+      [firstList("acme/app")]: [
+        issue(13, "bob", { state: "closed" }),
+        issue(12, "bob"),
+      ],
+      "GET /repos/acme/app/issues/12": () => {
+        if (limited) throw new RateLimitedError(403, 60_000);
+        return issue(12, "bob");
+      },
+    });
+    const error = await reconcileSync(ctx, owner).catch((e) => e);
+    expect(error).toBeInstanceOf(RateLimitedError);
+    const { resume } = error.resume;
+    expect(resume).toMatchObject({ side: "ghost", number: 12 });
+    expect(await ctx.store.getSync(ctx.sync.id)).toMatchObject({
+      status: "backfilling",
+      disconnectReason: null,
+      lastReconciledAt: null,
+    });
+
+    limited = false;
+    const before = ctx.ghost.calls.length;
+    await reconcileSync(ctx, owner, resume);
+    expect(ctx.ghost.calls.slice(before).map((c) => c.path)).not.toContain(
+      "/repos/acme/app/issues/13",
+    );
+    expect(ctx.store.links.map((l) => l.ghostId).sort()).toEqual(["12", "13"]);
+    expect(await ctx.store.getSync(ctx.sync.id)).toMatchObject({
+      status: "active",
+      lastReconciledAt: new Date(resume.startedAt),
+    });
+  });
+
+  test("a rate limit on a git fetch puts the run off instead of failing the sync", async () => {
+    const git = fakeGit();
+    git.fetchBoth = async () => {
+      throw new RateLimitedError(429, 42_000);
+    };
+    const ctx = testContext({ git });
+    await expect(reconcileSync(ctx, owner)).rejects.toMatchObject({
+      waitMs: 42_000,
+      resume: { kind: "reconcile" },
+    });
+    expect((await ctx.store.getSync(ctx.sync.id))?.status).toBe("active");
+    expect(ctx.store.activity).toEqual([]);
+  });
+
+  test("a rate limit on the owner check is not lost access", async () => {
+    const { ghost, github } = testContext({
+      ghost: {
+        "GET /repos/acme/app": () => {
+          throw new RateLimitedError(403, 60_000);
+        },
+      },
+    });
+    await expect(
+      ownerIsAdmin({ ghost, github }, syncRow()),
+    ).rejects.toBeInstanceOf(RateLimitedError);
   });
 
   test("an unexpected failure marks the sync errored and keeps its last good run", async () => {

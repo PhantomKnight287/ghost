@@ -9,6 +9,7 @@ import { PullRequestReopenError } from '../../lib/issues/issues.errors.js';
 import { IssuesService } from '../../resources/issues/issues.service.js';
 import { RepositoryAccessService } from '../git/repository-access/repository-access.service.js';
 import { UsersService } from '../users/users.service.js';
+import type { MergedPullReferencesService } from './merged-pull-references.service.js';
 import { IssueReferencesService } from './issue-references.service.js';
 import type { PullRequestRangesService } from '../pull-requests/pull-request-ranges.service.js';
 import type { PullRefsService } from '../git/pull-refs/pull-refs.service.js';
@@ -61,6 +62,7 @@ describe.skipIf(!CONNECTION)('issue references', () => {
       references,
       noRanges,
       noPullRefs,
+      { close: async () => {} } as unknown as MergedPullReferencesService,
     );
   });
 
@@ -379,6 +381,7 @@ describe.skipIf(!CONNECTION)('issue references', () => {
       references,
       ranges,
       noPullRefs,
+      { close: async () => {} } as unknown as MergedPullReferencesService,
     );
 
     await closing.closeIssue({

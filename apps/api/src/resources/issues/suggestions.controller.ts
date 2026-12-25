@@ -27,7 +27,7 @@ export class SuggestionsController {
   @ApiOperation({
     summary: 'Suggest people to mention or assign',
     description:
-      'Up to eight users whose username starts with `q`, people involved in the repository first.',
+      'Up to eight users whose username, or a word of whose display name, starts with `q`, people involved in the repository first.',
   })
   @ApiOkResponse({ type: SuggestedUsersResponseDTO })
   @ApiNotFoundResponse({ type: ErrorResponseDTO })

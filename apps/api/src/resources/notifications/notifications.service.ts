@@ -194,6 +194,7 @@ export class NotificationsService {
         reason: schema.notification.reason,
         eventType: schema.notification.eventType,
         actorUsername: actor.username,
+        actorName: actor.name,
         unread: schema.notification.unread,
         updatedAt: isoTimestamp(schema.notification.updatedAt),
         repository: {

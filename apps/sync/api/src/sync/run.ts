@@ -1,4 +1,4 @@
-import type { SyncAction } from "./action.ts";
+import type { ReconcileResume, SyncAction } from "./action.ts";
 import { finishSyncCheck, startSyncCheck, syncCheckRun } from "./checks.ts";
 import { deleteComment, syncComment } from "./comments.ts";
 import { repoPath, type SyncContext } from "./context.ts";
@@ -63,7 +63,7 @@ export async function syncCommitChecks(ctx: SyncContext, sha: string) {
 export async function runAction(
   ctx: SyncContext,
   action: SyncAction,
-  reconcile: (ctx: SyncContext) => Promise<void>,
+  reconcile: (ctx: SyncContext, resume: ReconcileResume) => Promise<void>,
 ) {
   switch (action.kind) {
     case "refs":
@@ -123,7 +123,7 @@ export async function runAction(
       await syncCommitChecks(ctx, action.sha);
       return;
     case "reconcile":
-      await reconcile(ctx);
+      await reconcile(ctx, action.resume);
       return;
   }
 }

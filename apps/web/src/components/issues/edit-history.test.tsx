@@ -24,7 +24,11 @@ const render = (lastEdit: Parameters<typeof EditHistory>[0]["lastEdit"]) =>
 describe("EditHistory", () => {
   test("marks edited text", () => {
     expect(
-      render({ editedAt: "2026-01-01T00:00:00.000Z", editorUsername: "ada" }),
+      render({
+        editedAt: "2026-01-01T00:00:00.000Z",
+        editorUsername: "ada",
+        editorName: null,
+      }),
     ).toContain("edited");
   });
 

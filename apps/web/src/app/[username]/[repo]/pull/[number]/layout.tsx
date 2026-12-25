@@ -108,6 +108,7 @@ export default async function PullRequestLayout({
           <p className="min-w-0 leading-6 max-sm:order-last max-sm:basis-full sm:flex-1">
             <UserLink
               username={pull.data.authorUsername}
+              name={pull.data.authorName}
               image={pull.data.authorImage}
               avatar="xs"
               className="align-middle"

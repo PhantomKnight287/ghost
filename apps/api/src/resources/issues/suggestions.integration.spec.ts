@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { createDatabase, type Database, type Pool, schema } from '@ghost/db';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -120,6 +120,22 @@ describe.skipIf(!CONNECTION)('suggestions', () => {
       { username: 'suggest-stranger', name: 'stranger', image: null },
     ]);
     expect((await suggestions.users({ ...target, q: '%' })).users).toEqual([]);
+  });
+
+  it('matches the start of any word of a display name', async () => {
+    await db
+      .update(schema.user)
+      .set({ name: 'Zelda Quartermaine' })
+      .where(eq(schema.user.id, USERS.stranger));
+    for (const q of ['zel', 'QUARTER'])
+      expect(
+        (await suggestions.users({ ...target, q })).users.map(
+          (user) => user.username,
+        ),
+      ).toEqual(['suggest-stranger']);
+    expect((await suggestions.users({ ...target, q: 'maine' })).users).toEqual(
+      [],
+    );
   });
 
   it('suggests issues and pull requests by number prefix or title, newest first', async () => {

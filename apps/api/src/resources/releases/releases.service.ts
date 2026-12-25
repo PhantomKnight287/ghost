@@ -26,6 +26,7 @@ import {
   InvalidTagNameError,
   ReleaseAlreadyExistsError,
   ReleaseNotFoundError,
+  TagHasReleaseError,
   TagNotFoundError,
   TagTargetNotFoundError,
 } from '../../lib/releases/releases.errors.js';
@@ -395,6 +396,28 @@ export class ReleasesService {
     });
   }
 
+  /** `deleteTag` for the web app, which refuses a tag a release is on, where GitHub's API leaves the release behind on no commit. */
+  async deleteUnreleasedTag(
+    target: RepositoryRef & { tagName: string; requesterId: string },
+  ) {
+    const repository = await this.access.authorize({
+      ...target,
+      operation: 'write',
+    });
+    const [release] = await this.db
+      .select({ id: schema.release.id })
+      .from(schema.release)
+      .where(
+        and(
+          eq(schema.release.repositoryId, repository.id),
+          eq(schema.release.tagName, target.tagName),
+        ),
+      )
+      .limit(1);
+    if (release) throw new TagHasReleaseError(target.tagName);
+    await this.deleteTag(target);
+  }
+
   /** A ref-only entry in the log, pinned to the tag's current target so a push that moved it in between wins. Releases on the tag stay, pointing at nothing. */
   async deleteTag({
     tagName,
@@ -555,6 +578,7 @@ export class ReleasesService {
         isPrerelease: schema.release.isPrerelease,
         isLatest: sql<boolean>`coalesce(${schema.release.id} = ${latestReleaseId(repository.id)}, false)`,
         authorUsername: schema.user.username,
+        authorName: schema.user.name,
         sourceCommitSha: schema.release.sourceCommitSha,
         zipballSize: schema.release.zipballSize,
         tarballSize: schema.release.tarballSize,

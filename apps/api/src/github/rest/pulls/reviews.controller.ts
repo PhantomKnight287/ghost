@@ -5,7 +5,6 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseIntPipe,
   Post,
   Put,
   Query,
@@ -30,8 +29,7 @@ import { GithubReviewsService } from './reviews.service.js';
 import { TransformToLowercasePipe } from '../../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
 import { ApiGithubErrors } from '../dto/error.dto.js';
 import { RequireAppPermission } from '../../../lib/apps/app-permission.js';
-
-const ID = new ParseIntPipe({ errorHttpStatusCode: 404 });
+import { NUMBER, NUMERIC_ID } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 @RequireAppPermission('pull_requests')
 @Controller('v3/repos/:owner/:repo/pulls/:number/reviews')
@@ -51,7 +49,7 @@ export class GithubReviewsController {
   list(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
+    @Param('number', NUMBER) number: number,
     @Query() query: GithubPageQueryDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -64,8 +62,8 @@ export class GithubReviewsController {
   get(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
-    @Param('review_id', ID) reviewId: number,
+    @Param('number', NUMBER) number: number,
+    @Param('review_id', NUMERIC_ID) reviewId: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.reviews.get({ owner, repo, viewer }, number, reviewId);
@@ -80,7 +78,7 @@ export class GithubReviewsController {
   create(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
+    @Param('number', NUMBER) number: number,
     @Body() body: GithubCreateReviewDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -94,8 +92,8 @@ export class GithubReviewsController {
   submit(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
-    @Param('review_id', ID) reviewId: number,
+    @Param('number', NUMBER) number: number,
+    @Param('review_id', NUMERIC_ID) reviewId: number,
     @Body() body: GithubSubmitReviewDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -113,8 +111,8 @@ export class GithubReviewsController {
   update(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
-    @Param('review_id', ID) reviewId: number,
+    @Param('number', NUMBER) number: number,
+    @Param('review_id', NUMERIC_ID) reviewId: number,
     @Body() body: GithubUpdateReviewDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -127,8 +125,8 @@ export class GithubReviewsController {
   delete(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
-    @Param('review_id', ID) reviewId: number,
+    @Param('number', NUMBER) number: number,
+    @Param('review_id', NUMERIC_ID) reviewId: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.reviews.deletePending(

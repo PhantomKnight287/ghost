@@ -1,8 +1,9 @@
 import type { Queue } from "./queue.ts";
-import { type Rest, RestError } from "./rest.ts";
+import { RateLimitedError, type Rest, RestError } from "./rest.ts";
 import { SIDE_NAME, type Side } from "./side.ts";
 import type { Store, SyncRow } from "./store.ts";
 import { syncStatuses } from "./sync/statuses.ts";
+import type { ReconcileResume } from "./sync/action.ts";
 import { type Comment, syncComment } from "./sync/comments.ts";
 import { repoPath, type SyncContext } from "./sync/context.ts";
 import { ghostKeyOfNodeId, syncIssue } from "./sync/issues.ts";
@@ -114,11 +115,12 @@ async function reconcileItem(ctx: SyncContext, side: Side, item: Listed) {
 }
 
 /**
- * Brings a whole sync into agreement: refs, then every issue and pull request changed on either side since the last run (all of them on the first). Interrupted runs restart from the top; links make every step idempotent.
+ * Brings a whole sync into agreement: refs, then every issue and pull request changed on either side since the last run (all of them on the first). A run a rate limit stops continues from the item it stopped at, so one too big for a single quota still finishes; any other interrupted run restarts from the top, and links make every step idempotent.
  */
 export async function reconcileSync(
   ctx: SyncContext,
   ownerCanAdmin: () => Promise<boolean>,
+  resume?: ReconcileResume,
 ) {
   const { store, sync } = ctx;
   if (!(await ownerCanAdmin())) {
@@ -128,7 +130,8 @@ export async function reconcileSync(
     });
     return;
   }
-  const startedAt = new Date();
+  let reached = resume;
+  const startedAt = resume ? new Date(resume.startedAt) : new Date();
   const first = !sync.lastReconciledAt;
   if (first && sync.status !== "backfilling")
     await store.updateSync(sync.id, { status: "backfilling" });
@@ -177,13 +180,23 @@ export async function reconcileSync(
       const head = refs[side].get(`refs/heads/${default_branch}`);
       if (head) await syncStatuses(run, side, head);
     }
-    for (const side of SIDES) {
+    for (const side of resume
+      ? SIDES.slice(SIDES.indexOf(resume.side))
+      : SIDES) {
       for await (const item of run.rest[side].paginate<Listed>(
         `${repoPath(run, side)}/issues?state=all${since}`,
       )) {
+        // Lists run newest first, so everything above where the last run stopped is done; an item opened since arrives by webhook.
+        if (resume?.side === side && item.number > resume.number) continue;
+        reached = {
+          side,
+          number: item.number,
+          startedAt: startedAt.toISOString(),
+        };
         try {
           await reconcileItem(run, side, item);
         } catch (error) {
+          if (error instanceof RateLimitedError) throw error;
           // A refused token is the installation's problem, not this item's.
           if (error instanceof RestError && error.status === 401) throw error;
           const message =
@@ -199,6 +212,10 @@ export async function reconcileSync(
       }
     }
   } catch (error) {
+    if (error instanceof RateLimitedError) {
+      error.resume = { kind: "reconcile", resume: reached };
+      throw error;
+    }
     const message = error instanceof Error ? error.message : String(error);
     if (
       error instanceof RestError &&

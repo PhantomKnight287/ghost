@@ -1,5 +1,7 @@
 "use client";
 
+import { botAppSlug } from "@ghost/permissions";
+
 import { UserName } from "@/components/users/user-link";
 import { ProfileAvatar } from "@/components/users/profile-avatar";
 import { Users } from "lucide-react";
@@ -245,7 +247,7 @@ export function PersonRow({
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle>
-          <UserName username={collaborator.username} />
+          <UserName username={collaborator.username} name={collaborator.name} />
           {collaborator.status !== "accepted" && (
             <Badge variant="outline" className="capitalize">
               {collaborator.role}
@@ -259,7 +261,7 @@ export function PersonRow({
         </ItemTitle>
         <ItemDescription className="truncate">
           {collaborator.status === "accepted" || !collaborator.expiresAt ? (
-            collaborator.name
+            (botAppSlug(collaborator.username) ?? collaborator.username)
           ) : (
             <>
               Invited <FromNowHoverCard date={collaborator.invitedAt} /> ·{" "}

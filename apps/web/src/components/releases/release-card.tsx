@@ -70,7 +70,7 @@ export function ReleaseCard({
               <span>tag deleted</span>
             )}
             <span>
-              {release.authorUsername ?? "Someone"}{" "}
+              {release.authorName ?? release.authorUsername ?? "Someone"}{" "}
               {release.isDraft ? "drafted this" : "released this"}{" "}
               <FromNowHoverCard date={date} />
             </span>

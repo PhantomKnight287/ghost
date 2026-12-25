@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   Param,
-  ParseIntPipe,
   ParseUUIDPipe,
   Put,
   Res,
@@ -31,8 +30,8 @@ import {
   GithubMergeAsyncResultDTO,
 } from './dto/merge-async.dto.js';
 import { GithubPullsService } from './pulls.service.js';
+import { NUMBER } from '../../../pipes/parse-id/parse-id.pipe.js';
 
-const NUMBER = new ParseIntPipe({ errorHttpStatusCode: 404 });
 const UUID = new ParseUUIDPipe({ errorHttpStatusCode: 404 });
 
 // Merging moves the base branch, which GitHub reserves for contents:write.

@@ -1,4 +1,4 @@
-import { type Rest, RestError } from "../rest.ts";
+import { RateLimitedError, type Rest, RestError } from "../rest.ts";
 import { readMarker } from "../format.ts";
 import { other, SIDE_NAME, type Side } from "../side.ts";
 import type { Link, LinkKind } from "../store.ts";
@@ -12,7 +12,8 @@ export const isNotFound = (error: unknown) =>
 
 /** A 5xx or a dropped connection: the host may have created the item before failing to answer. */
 const mayHaveLanded = (error: unknown) =>
-  !(error instanceof RestError) || error.status >= 500;
+  !(error instanceof RateLimitedError) &&
+  (!(error instanceof RestError) || error.status >= 500);
 
 /**
  * POSTs a new item once, through `rest` when given (a person's client) or else the app's. When the answer is lost after the host may have created it, `findCreated` looks for our copy before giving up, so a retry or the next reconcile does not create it twice.

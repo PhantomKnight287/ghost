@@ -109,6 +109,15 @@ export class PullRequestDTO {
   @IsString()
   authorUsername: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  authorName: string | null;
+
   @ApiProperty({ type: String, nullable: true, description: 'Avatar URL.' })
   @IsString()
   @IsOptional()

@@ -61,6 +61,18 @@ export const deleteRelease = actionClient
     redirect(`/${username}/${repo}/releases`);
   });
 
+export const deleteTag = actionClient
+  .inputSchema(repository.extend({ tag: z.string() }))
+  .action(async ({ parsedInput: { username, repo, tag } }) => {
+    await callApi((client) =>
+      client.DELETE("/api/repositories/{username}/{repo}/tags/{tag}", {
+        params: { path: { username, repo, tag } },
+      }),
+    );
+
+    revalidatePath(`/${username}/${repo}`, "layout");
+  });
+
 export const deleteReleaseAsset = actionClient
   .inputSchema(repository.extend({ assetId: z.string() }))
   .action(async ({ parsedInput: { username, repo, assetId } }) => {

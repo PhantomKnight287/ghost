@@ -13,6 +13,7 @@ import {
   acceptedCollaboration,
   type Actor,
   canAccess,
+  installationRoleOf,
   organizationMembership,
   ownerNameOf,
   repositoryFullNameOf,
@@ -155,6 +156,7 @@ export class IssueReferencesService {
             string | null
           >`case when ${schema.issueReference.sourceType} = 'commit' then ${schema.issueReference.sourceId} end`,
           actorUsername: sql<string>`coalesce(${actor.username}, '')`,
+          actorName: actor.name,
           createdAt: isoTimestamp(schema.issueReference.createdAt),
           repository: {
             ownerId: sourceRepository.ownerId,
@@ -250,6 +252,7 @@ export class IssueReferencesService {
           memberRole: schema.member.role,
           teamRole: teamRoleOf(schema.repository.id, writer),
           basePermission: basePermissionOf(schema.repository.organizationId),
+          installationRole: installationRoleOf(schema.repository, writer),
         },
       })
       .from(schema.issueReference)

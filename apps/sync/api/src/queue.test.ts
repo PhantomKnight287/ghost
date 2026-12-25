@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { fakeStore } from "./lib/fake-store.ts";
 import { createQueue } from "./queue.ts";
+import { RateLimitedError } from "./rest.ts";
 import type { SyncAction } from "./sync/action.ts";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 1));
@@ -16,6 +17,7 @@ function setup(
   const store = fakeStore();
   const ran: { syncId: string; name: string }[] = [];
   const errors: [string | null, unknown][] = [];
+  const postponed: string[] = [];
   const queue = createQueue({
     store,
     ...opts,
@@ -24,8 +26,9 @@ function setup(
       await jobs[nameOf(action)]?.();
     },
     onError: (syncId, error) => errors.push([syncId, error]),
+    onPostponed: (syncId) => postponed.push(syncId),
   });
-  return { store, queue, ran, errors };
+  return { store, queue, ran, errors, postponed };
 }
 
 test("jobs on one sync run in order and never overlap", async () => {
@@ -109,6 +112,44 @@ test("a throwing job is reported and dropped, and the next job still runs", asyn
   expect(store.jobs).toEqual([]);
 });
 
+test("a rate limited job waits for the limit, ahead of its sync's later jobs, and other syncs carry on", async () => {
+  let limited = true;
+  const { queue, ran, errors, postponed, store } = setup({
+    a: async () => {
+      if (limited) throw new RateLimitedError(429, 40);
+    },
+  });
+  await queue.push("s1", named("a"));
+  await queue.push("s1", named("b"));
+  await queue.push("s2", named("c"));
+  await queue.idle();
+  expect(ran.map((r) => r.name).sort()).toEqual(["a", "c"]);
+  expect(postponed).toEqual(["s1"]);
+  expect(errors).toEqual([]);
+  expect(store.jobs.map((j) => j.action)).toEqual([named("a"), named("b")]);
+
+  limited = false;
+  await Bun.sleep(50);
+  await queue.idle();
+  expect(ran.slice(2).map((r) => r.name)).toEqual(["a", "b"]);
+  expect(store.jobs).toEqual([]);
+});
+
+test("a rate limited job that says where to resume runs as that", async () => {
+  const { queue, ran } = setup({
+    whole: async () => {
+      const error = new RateLimitedError(403, 0);
+      error.resume = named("rest");
+      throw error;
+    },
+  });
+  await queue.push("s1", named("whole"));
+  await queue.idle();
+  await Bun.sleep(5);
+  await queue.idle();
+  expect(ran.map((r) => r.name)).toEqual(["whole", "rest"]);
+});
+
 test("idle resolves at once with nothing queued", async () => {
   await setup().queue.idle();
 });
@@ -156,6 +197,7 @@ test("a job running longer than its lease is not run again by another worker", a
     run: async (syncId, action) =>
       void ran.push({ syncId, name: nameOf(action) }),
     onError: () => {},
+    onPostponed: () => {},
   });
   await queue.push("s1", named("slow"));
   await Promise.all([

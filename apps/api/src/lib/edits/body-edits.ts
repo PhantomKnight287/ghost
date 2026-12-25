@@ -17,7 +17,11 @@ export type ContentEditTarget =
   (typeof schema.contentEditTarget.enumValues)[number];
 
 /** Who last edited a body and when, which is what "edited" shows; null for a body never edited. */
-export type LastEdit = { editedAt: string; editorUsername: string | null };
+export type LastEdit = {
+  editedAt: string;
+  editorUsername: string | null;
+  editorName: string | null;
+};
 
 const lastEdit = alias(schema.contentEdit, 'last_edit');
 const lastEditor = alias(schema.user, 'last_editor');
@@ -36,7 +40,7 @@ export function lastBodyEditOf(
   targetType: ContentEditTarget,
   id: AnyPgColumn,
 ): SQL<LastEdit | null> {
-  const query = sql`(select json_build_object('editedAt', ${isoTimestamp(lastEdit.editedAt)}, 'editorUsername', ${lastEditor.username}) from ${schema.contentEdit} ${lastEdit} left join ${schema.user} ${lastEditor} on ${lastEditor.id} = ${lastEdit.editorId} where ${lastEdit.targetType} = ${targetType} and ${lastEdit.targetId} = ${id} and ${lastEdit.changes} ? 'body' order by ${lastEdit.editedAt} desc, ${lastEdit.id} desc limit 1)`;
+  const query = sql`(select json_build_object('editedAt', ${isoTimestamp(lastEdit.editedAt)}, 'editorUsername', ${lastEditor.username}, 'editorName', ${lastEditor.name}) from ${schema.contentEdit} ${lastEdit} left join ${schema.user} ${lastEditor} on ${lastEditor.id} = ${lastEdit.editorId} where ${lastEdit.targetType} = ${targetType} and ${lastEdit.targetId} = ${id} and ${lastEdit.changes} ? 'body' order by ${lastEdit.editedAt} desc, ${lastEdit.id} desc limit 1)`;
   return sql<LastEdit | null>`${query}`;
 }
 

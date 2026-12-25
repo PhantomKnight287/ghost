@@ -1,8 +1,9 @@
 import type { Side } from "./side.ts";
+import type { SyncAction } from "./sync/action.ts";
 
 const MAX_ATTEMPTS = 5;
 const BASE_DELAY_MS = 1000;
-/** A wait longer than this fails the request instead: the job is dropped and the next reconcile retries, rather than one job holding its sync's queue. */
+/** A longer wait fails the request instead of holding a worker: a rate limit puts its job back until the limit resets, anything else drops it for the next reconcile. */
 const MAX_WAIT_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -18,6 +19,19 @@ export class RestError extends Error {
       | null
       | undefined;
     super(detail?.message ? `${status} ${detail.message}` : String(status));
+  }
+}
+
+/** A host refused on a rate limit that outlasts the retries here. Not a RestError: GitHub answers some with the 403 that otherwise means access was lost. */
+export class RateLimitedError extends Error {
+  /** What to run once the limit resets, when picking up where the job stopped differs from running it again. */
+  resume?: SyncAction;
+  constructor(
+    readonly status: number,
+    /** How long until the host is worth asking again. */
+    readonly waitMs: number,
+  ) {
+    super(`${status} rate limited for ${Math.ceil(waitMs / 1000)}s`);
   }
 }
 
@@ -45,9 +59,10 @@ function hostWait(response: Response, now: number) {
   const retryAfter = response.headers.get("retry-after");
   if (retryAfter !== null) {
     const seconds = Number(retryAfter);
-    return Number.isFinite(seconds)
+    const wait = Number.isFinite(seconds)
       ? seconds * 1000
-      : Math.max(0, Date.parse(retryAfter) - now);
+      : Date.parse(retryAfter) - now;
+    return Number.isNaN(wait) ? null : Math.max(0, wait);
   }
   // GitHub's primary rate limit: the quota is spent until `x-ratelimit-reset` (epoch seconds).
   if (response.headers.get("x-ratelimit-remaining") === "0")
@@ -116,11 +131,12 @@ export function createRest({
 
       const rateLimited = isRateLimited(response, data);
       // A 5xx on a POST may still have created the item; sending it again could create it twice.
-      if (!(rateLimited || (response.status >= 500 && replayable)) || last)
-        throw new RestError(response.status, data ?? null);
+      const retryable = rateLimited || (response.status >= 500 && replayable);
       const wait = hostWait(response, now()) ?? backoff;
-      if (wait > MAX_WAIT_MS)
-        throw new RestError(response.status, data ?? null);
+      if (!retryable || last || wait > MAX_WAIT_MS)
+        throw rateLimited
+          ? new RateLimitedError(response.status, Math.max(wait, MAX_WAIT_MS))
+          : new RestError(response.status, data ?? null);
       await sleep(wait);
     }
   };

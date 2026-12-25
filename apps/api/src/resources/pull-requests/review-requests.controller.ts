@@ -59,7 +59,7 @@ export class ReviewRequestsController {
   @ApiOperation({
     summary: 'Users and teams a review can be requested from',
     description:
-      'Up to twenty users with a role of their own on the repository, other than the author, whose username starts with `q`, and the teams the repository is shared with whose slug contains it; `q` written `org/team` matches teams by the part after the slash. Needs the triage role, as requesting does.',
+      'Up to twenty users with a role of their own on the repository, other than the author, whose username, or a word of whose display name, starts with `q`, and the teams the repository is shared with whose slug contains it; `q` written `org/team` matches teams by the part after the slash. Needs the triage role, as requesting does.',
   })
   @ApiOkResponse({ type: RequestableReviewersDTO })
   @ApiForbiddenResponse({ type: ErrorResponseDTO })

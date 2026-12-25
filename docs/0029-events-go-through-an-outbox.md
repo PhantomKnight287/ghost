@@ -28,7 +28,7 @@ Webhooks need the same events with the same guarantees. They become a second cal
 
 - Delivery is at least once. A consumer must tolerate running twice: notification rows are upserts, but an email can repeat if a batch fails after sending.
 - A batch holds its row locks while consumers run, emails included.
-- Editing an issue or comment to add a mention does not notify yet.
+- An edit notifies only the people and teams it newly mentions, compared with the text it replaced. Nobody else following the thread hears of it.
 - There is no per-user email preference yet; unsubscribing from a thread or ignoring a repository is the control.
 - Only verified addresses get email, so an instance with email verification off sends none; the inbox still fills.
 - Processed events are kept; nothing prunes the table yet.

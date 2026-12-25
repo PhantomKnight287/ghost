@@ -35,6 +35,7 @@ import {
   ReleaseAssetNotFoundError,
   ReleaseAssetTooLargeError,
   ReleaseNotFoundError,
+  TagHasReleaseError,
   TagNotFoundError,
   TagTargetNotFoundError,
 } from '../../lib/releases/releases.errors.js';
@@ -499,6 +500,25 @@ describe.skipIf(!CONNECTION)('releases', () => {
     ).resolves.toMatchObject({ commitSha: null });
     await expect(
       releases.deleteTag({ ...owner, tagName: 'v1' }),
+    ).rejects.toBeInstanceOf(TagNotFoundError);
+  });
+
+  it('deletes a tag for the web app only once no release, draft or published, is on it', async () => {
+    const draft = await releases.createRelease({
+      ...owner,
+      body: { tagName: 'v1', isDraft: true },
+    });
+    await expect(
+      releases.deleteUnreleasedTag({ ...reader, tagName: 'v1' }),
+    ).rejects.toThrow('Insufficient permissions');
+    await expect(
+      releases.deleteUnreleasedTag({ ...owner, tagName: 'v1' }),
+    ).rejects.toBeInstanceOf(TagHasReleaseError);
+
+    await releases.deleteRelease({ ...owner, id: draft.id });
+    await releases.deleteUnreleasedTag({ ...owner, tagName: 'v1' });
+    await expect(
+      releases.deleteUnreleasedTag({ ...owner, tagName: 'v1' }),
     ).rejects.toBeInstanceOf(TagNotFoundError);
   });
 

@@ -37,7 +37,9 @@ export class NotCommentAuthorError extends DomainError {
   status: number = HttpStatus.FORBIDDEN;
 
   constructor() {
-    super('Only its author can edit a comment');
+    super(
+      'Only its author can edit a comment; others with write access can only tick its tasks',
+    );
   }
 }
 

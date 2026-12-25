@@ -112,6 +112,12 @@ export type Store = {
   claimJob(leaseMs: number): Promise<ClaimedJob | null>;
   extendJob(job: ClaimedJob, leaseMs: number): Promise<void>;
   finishJob(job: ClaimedJob): Promise<void>;
+  /** Lets go of a job until `delayMs` from now, to run as `action` then; the sync's later jobs keep waiting behind it. */
+  postponeJob(
+    job: ClaimedJob,
+    delayMs: number,
+    action: SyncAction,
+  ): Promise<void>;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -323,6 +329,12 @@ export function createStore(db: PostgresJsDatabase<typeof schema>): Store {
       await db
         .update(job)
         .set({ lockedUntil: leaseEnd(leaseMs) })
+        .where(and(eq(job.id, held.id), eq(job.claimToken, held.claimToken)));
+    },
+    async postponeJob(held, delayMs, action) {
+      await db
+        .update(job)
+        .set({ action, claimToken: null, lockedUntil: leaseEnd(delayMs) })
         .where(and(eq(job.id, held.id), eq(job.claimToken, held.claimToken)));
     },
     async finishJob(held) {

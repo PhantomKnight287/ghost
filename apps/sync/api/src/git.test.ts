@@ -7,6 +7,7 @@ import {
   pushRef,
   remoteEnv,
 } from "./git.ts";
+import { RateLimitedError } from "./rest.ts";
 import { hostRepo, run, scratchDir } from "./lib/git-fixture.ts";
 
 const remote = (host: { url: string }) => ({ url: host.url, token: null });
@@ -21,6 +22,62 @@ function pair() {
     remotes: { ghost: remote(ghost), github: remote(github) },
   };
 }
+
+describe("a host that rate limits git", () => {
+  /** Answers every git request with `status` and `body`, as Ghost's git endpoint does. */
+  const limiting = (status: number, body: string) => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: () =>
+        new Response(body, {
+          status,
+          headers: { "content-type": "text/plain", "retry-after": "42" },
+        }),
+    });
+    return {
+      server,
+      remote: { url: `http://127.0.0.1:${server.port}/a/b.git`, token: null },
+    };
+  };
+  const LIMITED = "API rate limit exceeded; try again in 42 seconds\n";
+
+  test.each([
+    [429, LIMITED, 42_000],
+    [429, "", 60_000],
+    [403, LIMITED, 42_000],
+  ])("a %i saying %j is waited out", async (status, body, waitMs) => {
+    const { server, remote: limited } = limiting(status, body);
+    const { ghost, dir, remotes } = pair();
+    const sha = ghost.commit("main", "a");
+    await fetchBoth(dir, remotes);
+    try {
+      for (const attempt of [
+        () => fetchBoth(dir, { ...remotes, github: limited }),
+        () => fetchPullHead(dir, limited, 1),
+        () => pushRef(dir, limited, "refs/heads/main", sha, null),
+      ]) {
+        const error = await attempt().catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(RateLimitedError);
+        expect(error).toMatchObject({ status, waitMs });
+      }
+    } finally {
+      await server.stop(true);
+    }
+  });
+
+  test("any other refusal is still an error", async () => {
+    const { server, remote: refused } = limiting(403, "No access\n");
+    try {
+      const error = await fetchPullHead(scratchDir(), refused, 1).catch(
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(RateLimitedError);
+    } finally {
+      await server.stop(true);
+    }
+  });
+});
 
 describe("fetchBoth", () => {
   test("maps each side's heads and tags, kept apart", async () => {

@@ -162,6 +162,9 @@ export class ReceivedOrganizationInvitationDTO {
   @ApiProperty({ type: String, nullable: true })
   invitedByUsername: string | null;
 
+  @ApiProperty({ type: String, nullable: true, description: 'Display name.' })
+  invitedByName: string | null;
+
   @ApiProperty()
   expiresAt: string;
 }

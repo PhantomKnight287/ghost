@@ -155,7 +155,10 @@ function RuleSuiteRow({
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
         <Icon className={`size-4 shrink-0 ${result.className}`} />
-        <UserLink username={suite.actor?.username ?? suite.actorName ?? ""} />
+        <UserLink
+          username={suite.actor?.username ?? suite.actorName ?? ""}
+          name={suite.actor?.name}
+        />
         <span className="text-muted-foreground">
           {suite.pullRequest ? (
             <>

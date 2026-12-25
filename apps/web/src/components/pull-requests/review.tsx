@@ -87,6 +87,7 @@ export function ReviewItem({
         <Icon className={`size-4 ${tone}`} />
         <UserLink
           username={review.authorUsername}
+          name={review.authorName}
           image={review.authorImage}
           avatar="sm"
           via={review.viaApp}
@@ -114,8 +115,11 @@ export function ReviewItem({
             <p className="text-xs text-muted-foreground">
               {review.dismissedByUsername ? (
                 <>
-                  <UserLink username={review.dismissedByUsername} /> dismissed
-                  this review: {review.dismissalMessage}
+                  <UserLink
+                    username={review.dismissedByUsername}
+                    name={review.dismissedByName}
+                  />{" "}
+                  dismissed this review: {review.dismissalMessage}
                 </>
               ) : (
                 "This review was dismissed as stale: new changes were pushed after it."
@@ -139,6 +143,7 @@ export function ReviewItem({
                 <>
                   <UserLink
                     username={review.authorUsername}
+                    name={review.authorName}
                     image={review.authorImage}
                     avatar="sm"
                     via={review.viaApp}
@@ -254,7 +259,10 @@ export function ReviewThread({
           <CircleCheck className="size-4 shrink-0 text-emerald-500" />
           <span className="min-w-0 flex-1">
             {thread.resolvedBy ? (
-              <UserLink username={thread.resolvedBy.username} />
+              <UserLink
+                username={thread.resolvedBy.username}
+                name={thread.resolvedBy.name}
+              />
             ) : (
               "Someone"
             )}{" "}
@@ -287,6 +295,7 @@ export function ReviewThread({
                   <>
                     <UserLink
                       username={comment.authorUsername}
+                      name={comment.authorName}
                       image={comment.authorImage}
                       avatar="sm"
                       via={comment.viaApp}

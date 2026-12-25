@@ -219,6 +219,7 @@ export class CollaboratorsService {
         },
         role: schema.repositoryCollaborator.role,
         invitedByUsername: inviter.username,
+        invitedByName: inviter.name,
         invitedAt: isoTimestamp(schema.repositoryCollaborator.createdAt),
         expiresAt: isoTimestamp(expiresAt),
       })

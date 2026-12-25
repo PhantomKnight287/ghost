@@ -57,25 +57,32 @@ export class ContentEditsService {
     const userIds = versions
       .flatMap((version) => [version.editorId, version.deletedById])
       .filter((id) => id !== null);
-    const usernames = new Map(
+    const users = new Map(
       userIds.length === 0
         ? []
         : (
             await this.db
-              .select({ id: schema.user.id, username: schema.user.username })
+              .select({
+                id: schema.user.id,
+                username: schema.user.username,
+                name: schema.user.name,
+              })
               .from(schema.user)
               .where(inArray(schema.user.id, userIds))
-          ).map((user) => [user.id, user.username]),
+          ).map((user) => [user.id, user]),
     );
     const isAdmin = atLeast(repository.viewerRole, 'admin');
     return {
       revisions: versions.map((version) => ({
         id: version.revisionId,
         body: version.body,
-        editorUsername: usernames.get(version.editorId ?? '') ?? null,
+        editorUsername: users.get(version.editorId ?? '')?.username ?? null,
+        editorName: users.get(version.editorId ?? '')?.name ?? null,
         editedAt: version.editedAt.toISOString(),
         deletedAt: version.deletedAt?.toISOString() ?? null,
-        deletedByUsername: usernames.get(version.deletedById ?? '') ?? null,
+        deletedByUsername:
+          users.get(version.deletedById ?? '')?.username ?? null,
+        deletedByName: users.get(version.deletedById ?? '')?.name ?? null,
         viewerCanDelete:
           version.revisionId !== null &&
           version.deletedAt === null &&

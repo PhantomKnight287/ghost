@@ -2,6 +2,7 @@ import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, ilike, isNotNull, sql } from 'drizzle-orm';
 
+import { accountStartsWith } from '../../lib/users/account-starts-with.js';
 import { DATABASE } from '../../database/database.module.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import { escapeLike } from '../../lib/db/sql.js';
@@ -23,7 +24,7 @@ export class SuggestionsService {
     private readonly access: RepositoryAccessService,
   ) {}
 
-  /** People whose username starts with `q`, those involved in the repository first. With nothing typed, only the involved: its owner, collaborators, organization members and everyone who opened or commented on an issue in it. */
+  /** People whose username, or a word of whose display name, starts with `q`, those involved in the repository first. With nothing typed, only the involved: its owner, collaborators, organization members and everyone who opened or commented on an issue in it. */
   async users({ q, ...target }: SuggestionRef) {
     const repository = await this.access.authorize(target);
     const involved = sql<boolean>`${schema.user.id} in (
@@ -45,9 +46,7 @@ export class SuggestionsService {
       .where(
         and(
           isNotNull(schema.user.username),
-          prefix
-            ? ilike(schema.user.username, `${escapeLike(prefix)}%`)
-            : involved,
+          prefix ? accountStartsWith(prefix) : involved,
         ),
       )
       .orderBy(desc(involved), asc(schema.user.username))

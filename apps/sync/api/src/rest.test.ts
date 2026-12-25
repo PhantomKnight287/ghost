@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createRest, RestError } from "./rest.ts";
+import { RateLimitedError, RestError, createRest } from "./rest.ts";
 
 type Reply =
   | {
@@ -297,8 +297,50 @@ test("a wait longer than a minute fails now instead of holding the sync's queue"
   ]);
   await expect(rest.request("GET", "/x")).rejects.toMatchObject({
     status: 429,
+    waitMs: 3_600_000,
   });
   expect(sleeps).toEqual([]);
+});
+
+test("a rate limit answered as 403 is told apart from lost access", async () => {
+  const { rest } = setup([
+    {
+      status: 403,
+      body: { message: "API rate limit exceeded" },
+      headers: {
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": String((NOW + 1_800_000) / 1000),
+      },
+    },
+  ]);
+  const error = await rest
+    .request("GET", "/x")
+    .catch((e: RateLimitedError) => e);
+  expect(error).toBeInstanceOf(RateLimitedError);
+  expect(error).not.toBeInstanceOf(RestError);
+  expect(error).toMatchObject({ waitMs: 1_800_000 });
+});
+
+test("a rate limit that outlasts every retry asks for at least a minute", async () => {
+  const { rest, requests } = setup(
+    Array.from({ length: 5 }, () => ({
+      status: 429,
+      headers: { "retry-after": "2" },
+    })),
+  );
+  await expect(rest.request("GET", "/x")).rejects.toMatchObject({
+    waitMs: 60_000,
+  });
+  expect(requests).toHaveLength(5);
+});
+
+test("a Retry-After that is no date falls back to the usual delay", async () => {
+  const { rest, sleeps } = setup([
+    { status: 429, headers: { "retry-after": "soon" } },
+    { status: 200, body: {} },
+  ]);
+  await rest.request("GET", "/x");
+  expect(sleeps).toEqual([1000]);
 });
 
 test("a graphql query is retried, a mutation is not", async () => {

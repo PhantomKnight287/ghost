@@ -73,6 +73,7 @@ export default async function IssuePage({
             <>
               <UserLink
                 username={issue.data.authorUsername}
+                name={issue.data.authorName}
                 via={issue.data.viaApp}
               />
               <EditHistory
@@ -120,7 +121,7 @@ export default async function IssuePage({
           username={username}
           repo={repo}
           number={Number(number)}
-          assignees={issue.data.assignees}
+          assignees={issue.data.assignedUsers}
           viewer={viewer}
           canEdit={canTriage}
         />

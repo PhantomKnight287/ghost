@@ -42,8 +42,13 @@ describe("reviewerRows", () => {
     const rows = reviewerRows({
       requested: [requested("grace", true), requested("linus")],
       verdicts: [
-        { username: "ada", image: null, state: "approved" },
-        { username: "grace", image: null, state: "changes_requested" },
+        { username: "ada", name: null, image: null, state: "approved" },
+        {
+          username: "grace",
+          name: null,
+          image: null,
+          state: "changes_requested",
+        },
       ],
       timeline: [
         comment,

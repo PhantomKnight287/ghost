@@ -478,6 +478,7 @@ export class PullRequestsService {
         username: sql<string>`coalesce(${schema.user.username}, '')`.as(
           'username',
         ),
+        name: schema.user.name,
         image: schema.user.image,
         state: schema.pullRequestReview.state,
         dismissalMessage: schema.pullRequestReview.dismissalMessage,
@@ -505,6 +506,7 @@ export class PullRequestsService {
     return this.db
       .select({
         username: latest.username,
+        name: latest.name,
         image: latest.image,
         state: latest.state,
       })
@@ -1507,6 +1509,7 @@ export class PullRequestsService {
         .select({
           id: schema.user.id,
           username: schema.user.username,
+          name: schema.user.name,
           image: schema.user.image,
         })
         .from(schema.user)
@@ -1543,6 +1546,7 @@ export class PullRequestsService {
         headSha: pullRequest.headSha,
         mergeCommitSha: pullRequest.mergeCommitSha,
         authorUsername: author?.username ?? '',
+        authorName: author?.name ?? null,
         authorImage: author?.image ?? null,
         createdAt: pullRequest.createdAt.toISOString(),
         updatedAt: pullRequest.updatedAt.toISOString(),

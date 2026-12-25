@@ -36,7 +36,12 @@ export async function GET(
     stats: [
       { icon: "tag", label: data.tagName },
       ...(data.authorUsername
-        ? [{ icon: "user" as const, label: data.authorUsername }]
+        ? [
+            {
+              icon: "user" as const,
+              label: data.authorName ?? data.authorUsername,
+            },
+          ]
         : []),
       ...(data.assets.length
         ? [

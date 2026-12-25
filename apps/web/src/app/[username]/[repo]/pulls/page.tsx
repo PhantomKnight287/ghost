@@ -145,6 +145,7 @@ export default async function PullRequestsPage({
                       <FromNowHoverCard date={pull.createdAt} /> by{" "}
                       <UserLink
                         username={pull.authorUsername}
+                        name={pull.authorName}
                         className="font-normal text-muted-foreground"
                       />
                     </p>

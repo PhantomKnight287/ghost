@@ -1,7 +1,6 @@
 import {
   Controller,
   Param,
-  ParseIntPipe,
   Post,
   Query,
   Req,
@@ -29,6 +28,7 @@ import {
 import { GithubReleasesService } from './releases.service.js';
 import { TransformToLowercasePipe } from '../../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
 import { RequireAppPermission } from '../../../lib/apps/app-permission.js';
+import { NUMERIC_ID } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 /** The `upload_url` every release carries, under `/api/uploads` as on GitHub Enterprise. No body parser runs here, so a file of any type streams through untouched. */
 @RequireAppPermission('contents')
@@ -51,7 +51,7 @@ export class GithubUploadsController {
   upload(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('release_id', new ParseIntPipe({ errorHttpStatusCode: 404 }))
+    @Param('release_id', NUMERIC_ID)
     releaseId: number,
     @Query() query: GithubUploadReleaseAssetQueryDTO,
     @Viewer() viewer: GithubViewer | null,

@@ -221,7 +221,7 @@ export function CommentItem({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const actionsButton = useRef<HTMLButtonElement>(null);
 
-  // Only the author edits a comment; a moderator may only take it down.
+  // Only the author edits a comment; a moderator may only tick its tasks or take it down.
   const canEdit = viewer === authorUsername;
   const canDelete = canEdit || canModerate;
 
@@ -410,7 +410,7 @@ export function CommentItem({
           <div className="text-sm">
             <Markdown
               repository={{ username, repo }}
-              onTaskToggle={canEdit ? task.toggle : undefined}
+              onTaskToggle={canEdit || canModerate ? task.toggle : undefined}
             >
               {task.body}
             </Markdown>

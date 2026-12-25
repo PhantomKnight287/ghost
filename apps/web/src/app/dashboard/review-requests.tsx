@@ -52,7 +52,7 @@ export function ReviewRequests() {
                   <p className="truncate text-xs text-muted-foreground">
                     {pull.base.username}/{pull.base.slug}#{pull.number} opened{" "}
                     <FromNowHoverCard date={pull.createdAt} /> by{" "}
-                    {pull.authorUsername}
+                    {pull.authorName ?? pull.authorUsername}
                   </p>
                 </div>
               </li>

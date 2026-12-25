@@ -97,8 +97,12 @@ export function OutsideCollaborators({
                       <Link
                         href={`/${collaborator.username}`}
                         className="hover:underline"
+                        title={`@${collaborator.username}`}
                       >
-                        <UserName username={collaborator.username} />
+                        <UserName
+                          username={collaborator.username}
+                          name={collaborator.name}
+                        />
                       </Link>
                     </ItemTitle>
                     <ItemDescription className="flex flex-wrap gap-1">

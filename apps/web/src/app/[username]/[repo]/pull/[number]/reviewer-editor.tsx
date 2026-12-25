@@ -215,6 +215,7 @@ export function ReviewerEditor({
               >
                 <UserLink
                   username={row.username}
+                  name={row.name}
                   image={row.image}
                   avatar="xs"
                 />

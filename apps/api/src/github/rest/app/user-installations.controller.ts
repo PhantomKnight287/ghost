@@ -1,12 +1,4 @@
-import {
-  Controller,
-  Get,
-  Param,
-  ParseIntPipe,
-  Query,
-  Req,
-  UseFilters,
-} from '@nestjs/common';
+import { Controller, Get, Param, Query, Req, UseFilters } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { SignInOptional } from '../../../auth/api-key-auth.guard.js';
@@ -21,6 +13,7 @@ import {
   GithubUserInstallationsDTO,
 } from './dto/installation.dto.js';
 import { GithubInstallationsService } from './installations.service.js';
+import { NUMERIC_ID } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 /** What a user-to-server token's user can reach through its app. Only `ghu_` tokens may ask, as on GitHub. */
 @AllowUserTokens()
@@ -49,7 +42,7 @@ export class GithubUserInstallationsController {
   repositories(
     @Req() req: GithubRequest,
     @Viewer() viewer: GithubViewer | null,
-    @Param('installation_id', ParseIntPipe) installationId: number,
+    @Param('installation_id', NUMERIC_ID) installationId: number,
     @Query() query: GithubPageQueryDTO,
   ) {
     return this.installations.repositoriesOfUserToken(

@@ -63,6 +63,7 @@ export function eventDescription(
     type: string;
     labelName: string | null;
     assigneeUsername: string | null;
+    assigneeName: string | null;
     oldTitle: string | null;
     newTitle: string | null;
     details?: { stackNumber?: number; from?: string; to?: string } | null;
@@ -105,9 +106,9 @@ export function eventDescription(
     case "unlabeled":
       return `removed the “${event.labelName ?? "unknown"}” label`;
     case "assigned":
-      return `assigned ${event.assigneeUsername ?? "someone"}`;
+      return `assigned ${event.assigneeName ?? event.assigneeUsername ?? "someone"}`;
     case "unassigned":
-      return `unassigned ${event.assigneeUsername ?? "someone"}`;
+      return `unassigned ${event.assigneeName ?? event.assigneeUsername ?? "someone"}`;
     default:
       return `updated this ${noun}`;
   }

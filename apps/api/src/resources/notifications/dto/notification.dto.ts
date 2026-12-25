@@ -76,6 +76,15 @@ export class NotificationDTO {
   @IsOptional()
   actorUsername: string | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  actorName: string | null;
+
   @ApiProperty()
   @IsBoolean()
   unread: boolean;

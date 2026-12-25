@@ -5,7 +5,6 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -37,8 +36,7 @@ import {
   PullRequestsOnPulls,
   RequireAppPermission,
 } from '../../../lib/apps/app-permission.js';
-
-const ID = new ParseIntPipe({ errorHttpStatusCode: 404 });
+import { NUMBER, NUMERIC_ID } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 /** Registered before IssuesController, so `issues/comments` is not read as issue number "comments". */
 @RequireAppPermission('issues')
@@ -72,7 +70,7 @@ export class CommentsController {
   get(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('comment_id', ID) id: number,
+    @Param('comment_id', NUMERIC_ID) id: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.comments.get({ owner, repo, viewer }, id);
@@ -84,7 +82,7 @@ export class CommentsController {
   update(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('comment_id', ID) id: number,
+    @Param('comment_id', NUMERIC_ID) id: number,
     @Body() body: GithubCommentDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -98,7 +96,7 @@ export class CommentsController {
   delete(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('comment_id', ID) id: number,
+    @Param('comment_id', NUMERIC_ID) id: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.comments.delete({ owner, repo, viewer }, id);
@@ -110,7 +108,7 @@ export class CommentsController {
   list(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
+    @Param('number', NUMBER) number: number,
     @Query() query: GithubListCommentsQueryDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -123,7 +121,7 @@ export class CommentsController {
   create(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
+    @Param('number', NUMBER) number: number,
     @Body() body: GithubCommentDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {

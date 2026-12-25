@@ -56,7 +56,11 @@ export class RuleSuitesService {
       await this.db
         .select({
           id: schema.ruleSuite.id,
-          actor: { id: schema.user.id, username: schema.user.username },
+          actor: {
+            id: schema.user.id,
+            username: schema.user.username,
+            name: schema.user.name,
+          },
           actorName: schema.ruleSuite.actorName,
           ref: schema.ruleSuite.ref,
           beforeSha: schema.ruleSuite.beforeSha,

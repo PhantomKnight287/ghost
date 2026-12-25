@@ -1,5 +1,5 @@
 import { type Database, schema } from '@ghost/db';
-import { parseReferences } from '@ghost/references';
+import { parseReferences, type Reference } from '@ghost/references';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
@@ -24,10 +24,14 @@ const notifyingEvents = [
   'issue.reopened',
   'issue.assigned',
   'issue.commented',
+  'issue.edited',
+  'issue.comment_edited',
   'pull_request.merged',
   'pull_request.reviewed',
   'pull_request.review_commented',
   'pull_request.review_requested',
+  'pull_request.review_edited',
+  'pull_request.review_comment_edited',
 ] as const satisfies readonly EventType[];
 
 type ThreadEvent = Extract<
@@ -56,6 +60,8 @@ type Thread = NonNullable<Awaited<ReturnType<NotifierService['loadThread']>>>;
 type Activity = {
   /** Text whose `@user` and `@org/team` mentions notify, and subscribe, whoever they name. */
   text: string | null;
+  /** Set for an edit, to the text it replaced: only the mentions it added notify, and nobody following the thread hears of it. */
+  replaced?: string | null;
   assigneeIds: string[];
   reviewRequestedIds: string[];
   /** Whether the actor joined the conversation, and so subscribes to it. */
@@ -228,6 +234,22 @@ export class NotifierService {
           },
         };
       }
+      case 'issue.edited':
+      case 'issue.comment_edited':
+      case 'pull_request.review_edited':
+      case 'pull_request.review_comment_edited': {
+        const { body } = event.payload.changes;
+        if (typeof body?.to !== 'string') return null;
+        return {
+          text: body.to,
+          replaced: typeof body.from === 'string' ? body.from : null,
+          assigneeIds: [],
+          reviewRequestedIds: [],
+          participates: false,
+          template: 'thread-comment',
+          context: { body: excerpt(body.to), file: null, edited: true },
+        };
+      }
       case 'issue.assigned': {
         const [assignee] = await this.db
           .select({ username: schema.user.username })
@@ -306,11 +328,7 @@ export class NotifierService {
     for (const userId of activity.reviewRequestedIds) {
       if (!direct.has(userId)) direct.set(userId, 'review_requested');
     }
-    const mentions = await this.mentionsIn(
-      activity.text,
-      thread,
-      event.actorId,
-    );
+    const mentions = await this.mentionsIn(activity, thread, event.actorId);
     for (const userId of mentions.users) {
       if (!direct.has(userId)) direct.set(userId, 'mentioned');
     }
@@ -339,7 +357,7 @@ export class NotifierService {
         .onConflictDoNothing();
     }
 
-    const [subscriptions, watches] = await Promise.all([
+    const [followers, watches] = await Promise.all([
       this.db
         .select({
           userId: schema.issueSubscription.userId,
@@ -356,8 +374,10 @@ export class NotifierService {
         .where(eq(schema.repositoryWatch.repositoryId, thread.repositoryId)),
     ]);
 
+    // an edit is news only to those it newly mentions
+    const isEdit = activity.replaced !== undefined;
     const subscribed = new Map(
-      subscriptions.map((row) => [row.userId, row.subscribed]),
+      (isEdit ? [] : followers).map((row) => [row.userId, row.subscribed]),
     );
     const ignoring = new Set(
       watches.filter((row) => row.level === 'ignore').map((row) => row.userId),
@@ -373,7 +393,7 @@ export class NotifierService {
     }
     for (const { userId, level } of watches) {
       // an explicit unsubscribe silences watching too
-      if (level === 'all' && !subscribed.has(userId))
+      if (level === 'all' && !isEdit && !subscribed.has(userId))
         indirect.set(userId, 'watching');
     }
 
@@ -394,11 +414,20 @@ export class NotifierService {
 
   /** `@org/team` counts only for the repository's own organization, and only from one of its members, so nobody can page a whole team from outside. */
   private async mentionsIn(
-    text: string | null,
+    { text, replaced }: Activity,
     thread: Thread,
     actorId: string | null,
   ) {
-    const references = text ? parseReferences(text) : [];
+    const nameOf = (reference: Reference) =>
+      reference.kind === 'mention'
+        ? reference.username
+        : reference.kind === 'team'
+          ? `${reference.organization}/${reference.team}`
+          : null;
+    const already = new Set(parseReferences(replaced ?? '').map(nameOf));
+    const references = parseReferences(text ?? '').filter(
+      (reference) => !already.has(nameOf(reference)),
+    );
     const usernames = references
       .flatMap((reference) =>
         reference.kind === 'mention' ? [reference.username] : [],

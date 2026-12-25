@@ -30,6 +30,7 @@ import { ImportsService } from '../../resources/imports/imports.service.js';
 import { IssuesService } from '../../resources/issues/issues.service.js';
 import type { RepositoriesService } from '../../resources/repositories/repositories.service.js';
 import { RepositoryAccessService } from '../git/repository-access/repository-access.service.js';
+import type { MergedPullReferencesService } from '../issues/merged-pull-references.service.js';
 import { IssueReferencesService } from '../issues/issue-references.service.js';
 import { UsersService } from '../users/users.service.js';
 import { ImportDispatcherService } from './import-dispatcher.service.js';
@@ -458,6 +459,7 @@ describe.skipIf(!CONNECTION)('GitHub imports', () => {
         new IssueReferencesService(db),
         noRanges,
         noPullRefs,
+        { close: async () => {} } as unknown as MergedPullReferencesService,
       );
 
       const opened = await issues.open(

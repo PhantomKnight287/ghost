@@ -350,7 +350,7 @@ describe.skipIf(!hasBackends)('pull request reviews and drafts', () => {
     }).expect(201);
     expect((await api().get(pull()).expect(200)).body.reviewers).toEqual([
       // signUp gives no avatar
-      { username: other, image: null, state: 'approved' },
+      { username: other, name: 'E2E', image: null, state: 'approved' },
     ]);
 
     await api()

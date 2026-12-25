@@ -12,11 +12,14 @@ interface ThreadCommentProps extends ThreadProps {
   body: string;
   /** The file a review comment is on; null for a comment on the conversation. */
   file: string | null;
+  /** The text was edited to mention the reader, rather than just written. */
+  edited?: boolean;
 }
 
 export default function ThreadComment({
   body,
   file,
+  edited = false,
   ...thread
 }: ThreadCommentProps) {
   return (
@@ -25,7 +28,8 @@ export default function ThreadComment({
       preview={`${thread.actor}: ${body.slice(0, 120)}`}
     >
       <Text style={text.paragraph}>
-        <span style={text.strong}>{thread.actor}</span> commented
+        <span style={text.strong}>{thread.actor}</span>{' '}
+        {edited ? 'added a mention' : 'commented'}
         {file && (
           <>
             {' '}

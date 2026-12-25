@@ -147,6 +147,15 @@ export class ReleaseDTO {
   @ApiProperty({
     type: String,
     nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  authorName: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
     description:
       'The commit the tag points at. `null` when the tag has since been deleted.',
   })

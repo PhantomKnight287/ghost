@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { RateLimitedError } from "./rest.ts";
 import type { Side } from "./side.ts";
 
 /** `token` is null for `file://` remotes in tests. */
@@ -44,9 +45,23 @@ export function remoteEnv(remote: Remote): Record<string, string> {
   };
 }
 
+/** Git hides the response's headers but names its status and prints a plain-text body as `remote:` lines, where Ghost says how long to wait. A minute when the host does not say. */
+function rateLimitIn(stderr: string) {
+  const status = Number(
+    /^(?!remote:).*The requested URL returned error: (403|429)/m.exec(
+      stderr,
+    )?.[1],
+  );
+  if (!status || (status === 403 && !/^remote:.*rate limit/im.test(stderr)))
+    return null;
+  const seconds = /^remote:.*try again in (\d+) seconds/im.exec(stderr)?.[1];
+  return new RateLimitedError(status, Number(seconds ?? 60) * 1000);
+}
+
 async function spawn(args: string[], env: Record<string, string> = {}) {
   const child = Bun.spawn(["git", ...args], {
-    env: { ...process.env, ...env },
+    // Errors are read, so they must not be translated.
+    env: { ...process.env, LC_ALL: "C", ...env },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -62,8 +77,9 @@ async function spawn(args: string[], env: Record<string, string> = {}) {
 async function git(args: string[], env?: Record<string, string>) {
   const { stdout, stderr, code } = await spawn(args, env);
   if (code !== 0)
-    throw new Error(
-      `git ${args.join(" ")} exited with ${code}: ${stderr.trim()}`,
+    throw (
+      rateLimitIn(stderr) ??
+      new Error(`git ${args.join(" ")} exited with ${code}: ${stderr.trim()}`)
     );
   return stdout;
 }
@@ -178,6 +194,8 @@ export async function pushRef(
   ];
   const { stdout, stderr, code } = await spawn(args, remoteEnv(remote));
   if (code === 0) return { ok: true };
+  const limited = rateLimitIn(stderr);
+  if (limited) throw limited;
   // Porcelain marks a refused ref with "!"; anything else (network, auth) is not an answer about this ref.
   const refused = stdout.split("\n").find((line) => line.startsWith("!"));
   if (!refused)

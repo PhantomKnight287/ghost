@@ -54,7 +54,7 @@ import {
   SuggestionNotApplicableError,
   SuggestionOutdatedError,
 } from '../../lib/pull-requests/pull-requests.errors.js';
-import { NotCommentAuthorError } from '../../lib/issues/issues.errors.js';
+import { assertMayEdit } from '../../lib/issues/assert-may-edit.js';
 import {
   type PullRequestRef,
   PullRequestsService,
@@ -344,9 +344,6 @@ export class ReviewsService {
   ) {
     const loaded = await this.pullRequests.load(params);
     const review = await this.submittedReview(loaded, params.reviewId);
-    if (review.authorId !== params.requesterId) {
-      throw new NotCommentAuthorError();
-    }
 
     const body = params.body?.trim() || null;
     await this.db.transaction(async (tx) => {
@@ -356,6 +353,13 @@ export class ReviewsService {
         .where(eq(schema.pullRequestReview.id, review.id))
         .for('no key update');
       if (!before) throw new ReviewNotFoundError();
+      assertMayEdit({
+        authorId: review.authorId,
+        requesterId: params.requesterId,
+        viewerRole: loaded.base.viewerRole,
+        before: before.body,
+        after: body,
+      });
       await tx
         .update(schema.pullRequestReview)
         .set({ body })
@@ -499,6 +503,7 @@ export class ReviewsService {
     const [author] = await this.db
       .select({
         username: sql<string>`coalesce(${schema.user.username}, '')`,
+        name: schema.user.name,
         image: schema.user.image,
       })
       .from(schema.user)
@@ -506,6 +511,7 @@ export class ReviewsService {
     return {
       ...reply,
       authorUsername: author?.username ?? '',
+      authorName: author?.name ?? null,
       authorImage: author?.image ?? null,
     };
   }
@@ -519,9 +525,6 @@ export class ReviewsService {
   ) {
     const loaded = await this.pullRequests.load(params);
     const comment = await this.visibleComment(loaded, params);
-    if (comment.authorId !== params.requesterId) {
-      throw new NotCommentAuthorError();
-    }
 
     const updated = await this.db.transaction(async (tx) => {
       const [before] = await tx
@@ -530,6 +533,13 @@ export class ReviewsService {
         .where(eq(schema.pullRequestReviewComment.id, comment.id))
         .for('no key update');
       if (!before) throw new ReviewCommentNotFoundError();
+      assertMayEdit({
+        authorId: comment.authorId,
+        requesterId: params.requesterId,
+        viewerRole: loaded.base.viewerRole,
+        before: before.body,
+        after: params.body,
+      });
       // Read under a lock submitting the review waits for, so the comment is either still private here or already public.
       const [review] = await tx
         .select({ submittedAt: schema.pullRequestReview.submittedAt })
@@ -587,6 +597,7 @@ export class ReviewsService {
     return {
       ...updated,
       authorUsername: comment.authorUsername,
+      authorName: comment.authorName,
       authorImage: comment.authorImage,
     };
   }
@@ -894,6 +905,7 @@ export class ReviewsService {
         inReplyToId: schema.pullRequestReviewComment.inReplyToId,
         authorId: schema.pullRequestReviewComment.authorId,
         authorUsername: sql<string>`coalesce(${schema.user.username}, '')`,
+        authorName: schema.user.name,
         authorImage: schema.user.image,
         path: schema.pullRequestReviewComment.path,
         side: schema.pullRequestReviewComment.side,

@@ -272,6 +272,211 @@ describe.skipIf(!hasBackends)('pull requests merged by a push', () => {
     expect(await changed(number)).toEqual(['raced.txt']);
   });
 
+  describe('closing the issues a merged request names', () => {
+    const openIssue = async (title: string) =>
+      (
+        await api()
+          .post(`/api/repositories/${owner}/${repo}/issues`)
+          .set('cookie', user.cookie)
+          .send({ title })
+          .expect(201)
+      ).body.number as number;
+    const stateOf = async (number: number) =>
+      (
+        await api()
+          .get(`/api/repositories/${owner}/${repo}/issues/${number}`)
+          .set('cookie', user.cookie)
+          .expect(200)
+      ).body.state as string;
+    const openNaming = async (head: string, body: string, base = 'main') =>
+      (
+        await api()
+          .post(pulls())
+          .set('cookie', user.cookie)
+          .send({ title: head, body, base, head })
+          .expect(201)
+      ).body.number as number;
+    const closes = (issue: number) =>
+      vi.waitFor(async () => expect(await stateOf(issue)).toBe('closed'), {
+        timeout: 5_000,
+        interval: 100,
+      });
+
+    it('closes what the description closes, not what it mentions, naming the request', async () => {
+      const [fixed, mentioned] = [
+        await openIssue('fixed'),
+        await openIssue('mentioned'),
+      ];
+      await branch('closing');
+      const number = await openNaming(
+        'closing',
+        `Closes #${fixed}, see #${mentioned}`,
+      );
+      git('merge', '-q', '--no-ff', '-m', 'merge it', 'closing');
+      await push('main');
+
+      await closes(fixed);
+      expect(await stateOf(mentioned)).toBe('open');
+      const { body } = await api()
+        .get(`/api/repositories/${owner}/${repo}/issues/${fixed}/timeline`)
+        .expect(200);
+      const closed = body.timeline.find(
+        (item: { event?: { type: string } }) => item.event?.type === 'closed',
+      );
+      expect(JSON.stringify(closed)).toContain(`"sourceNumber":${number}`);
+    });
+
+    it('closes them on a fast-forward, in the push that deletes the head too', async () => {
+      for (const [name, extra] of [
+        ['closing-fast', []],
+        ['closing-gone', [':closing-gone']],
+      ] as const) {
+        const issue = await openIssue(name);
+        await branch(name);
+        await openNaming(name, `Fixes #${issue}`);
+        git('merge', '-q', '--ff-only', name);
+        await push('main', ...extra);
+        await closes(issue);
+      }
+    });
+
+    it('closes them when closing the request records the merge', async () => {
+      const issue = await openIssue('raced');
+      await branch('closing-raced');
+      const number = await openNaming('closing-raced', `Closes #${issue}`);
+      const ranges = app.get(PullRequestRangesService);
+      const head = git('rev-parse', 'closing-raced');
+      const spy = vi.spyOn(ranges, 'atClose').mockResolvedValueOnce({
+        state: 'merged',
+        mergeCommitSha: head,
+        closedBaseSha: git('rev-parse', 'main'),
+        headSha: head,
+      });
+      try {
+        await api()
+          .post(`/api/repositories/${owner}/${repo}/issues/${number}/close`)
+          .set('cookie', user.cookie)
+          .expect(201);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await stateOf(issue)).toBe('closed');
+    });
+
+    it.each([
+      ['kept', false],
+      ['deleted', true],
+    ])(
+      'merges every request of a stack one push lands, its heads %s, closing what each names',
+      async (label, deleteHeads) => {
+        const heads = ['a', 'b', 'c'].map((part) => `whole-${label}-${part}`);
+        const issues: number[] = [];
+        const numbers: number[] = [];
+        let below = 'main';
+        for (const head of heads) {
+          git('checkout', '-q', '-B', head, below);
+          commit(`${head}.txt`, head);
+          await push(head);
+          issues.push(await openIssue(head));
+          numbers.push(
+            await openNaming(head, `Closes #${issues.at(-1)}`, below),
+          );
+          below = head;
+        }
+        await api()
+          .post(`/api/v3/repos/${owner}/${repo}/stacks`)
+          .set('authorization', `token ${user.key}`)
+          .send({ pull_requests: numbers })
+          .expect(201);
+        git('checkout', '-q', 'main');
+        git('merge', '-q', '--no-ff', '-m', 'merge the stack', below);
+        const mergeCommitSha = git('rev-parse', 'HEAD');
+        await push(
+          'main',
+          ...(deleteHeads ? heads.map((head) => `:${head}`) : []),
+        );
+
+        for (const [index, number] of numbers.entries()) {
+          expect(await settled(number, 'merged')).toMatchObject({
+            state: 'merged',
+            mergeCommitSha,
+          });
+          expect(await changed(number)).toEqual([`${heads[index]}.txt`]);
+          await closes(issues[index]!);
+          const { body } = await api()
+            .get(`/api/repositories/${owner}/${repo}/issues/${number}/timeline`)
+            .set('cookie', user.cookie)
+            .expect(200);
+          expect(
+            body.timeline.some(
+              (item: { event?: { type: string } }) =>
+                item.event?.type === 'head_ref_deleted',
+            ),
+          ).toBe(deleteHeads);
+        }
+      },
+      30_000,
+    );
+
+    it('leaves the rest of a stack open when a push lands only part of it', async () => {
+      const heads = ['part-a', 'part-b', 'part-c'];
+      const numbers: number[] = [];
+      let below = 'main';
+      for (const head of heads) {
+        git('checkout', '-q', '-B', head, below);
+        commit(`${head}.txt`, head);
+        await push(head);
+        numbers.push(await openNaming(head, '', below));
+        below = head;
+      }
+      await api()
+        .post(`/api/v3/repos/${owner}/${repo}/stacks`)
+        .set('authorization', `token ${user.key}`)
+        .send({ pull_requests: numbers })
+        .expect(201);
+      git('checkout', '-q', 'main');
+      git('merge', '-q', '--no-ff', '-m', 'merge two', 'part-b');
+      await push('main');
+
+      expect((await settled(numbers[1]!, 'merged')).state).toBe('merged');
+      expect((await pull(numbers[0]!)).state).toBe('merged');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const { body: top } = await api()
+        .get(`/api/v3/repos/${owner}/${repo}/pulls/${numbers[2]}`)
+        .set('authorization', `token ${user.key}`)
+        .expect(200);
+      expect([top.state, top.base.ref]).toEqual(['open', 'main']);
+    }, 30_000);
+
+    it('closes nothing for a merge into another branch or a request closed unmerged', async () => {
+      const issue = await openIssue('kept');
+      git('checkout', '-q', '-B', 'closing-base', 'main');
+      await push('closing-base');
+      git('checkout', '-q', 'main');
+      await branch('closing-elsewhere');
+      const elsewhere = await openNaming(
+        'closing-elsewhere',
+        `Closes #${issue}`,
+        'closing-base',
+      );
+      git('checkout', '-q', 'closing-base');
+      git('merge', '-q', '--no-ff', '-m', 'merge it', 'closing-elsewhere');
+      await push('closing-base');
+      git('checkout', '-q', 'main');
+      expect((await settled(elsewhere, 'merged')).state).toBe('merged');
+
+      await branch('closing-dropped');
+      const dropped = await openNaming('closing-dropped', `Closes #${issue}`);
+      await api()
+        .post(`/api/repositories/${owner}/${repo}/issues/${dropped}/close`)
+        .set('cookie', user.cookie)
+        .expect(201);
+
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(await stateOf(issue)).toBe('open');
+    });
+  });
+
   it('leaves a request open while the base has not taken its head', async () => {
     await branch('waiting');
     const number = await open('waiting');

@@ -7,7 +7,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -44,8 +43,7 @@ import { GithubReleasesService } from './releases.service.js';
 import { TransformToLowercasePipe } from '../../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
 import { ApiGithubErrors } from '../dto/error.dto.js';
 import { RequireAppPermission } from '../../../lib/apps/app-permission.js';
-
-const ID = new ParseIntPipe({ errorHttpStatusCode: 404 });
+import { NUMERIC_ID } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 @RequireAppPermission('contents')
 @Controller('v3/repos/:owner/:repo/releases')
@@ -127,7 +125,7 @@ export class GithubReleasesController {
   async asset(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('asset_id', ID) assetId: number,
+    @Param('asset_id', NUMERIC_ID) assetId: number,
     @Headers('accept') accept: string | undefined,
     @Viewer() viewer: GithubViewer | null,
     @Res({ passthrough: true }) response: Response,
@@ -154,7 +152,7 @@ export class GithubReleasesController {
   updateAsset(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('asset_id', ID) assetId: number,
+    @Param('asset_id', NUMERIC_ID) assetId: number,
     @Body() body: GithubUpdateReleaseAssetDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -168,7 +166,7 @@ export class GithubReleasesController {
   deleteAsset(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('asset_id', ID) assetId: number,
+    @Param('asset_id', NUMERIC_ID) assetId: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.releases.deleteAsset({ owner, repo, viewer }, assetId);
@@ -182,7 +180,7 @@ export class GithubReleasesController {
   get(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('release_id', ID) releaseId: number,
+    @Param('release_id', NUMERIC_ID) releaseId: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.releases.get({ owner, repo, viewer }, releaseId);
@@ -194,7 +192,7 @@ export class GithubReleasesController {
   update(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('release_id', ID) releaseId: number,
+    @Param('release_id', NUMERIC_ID) releaseId: number,
     @Body() body: GithubUpdateReleaseDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -208,7 +206,7 @@ export class GithubReleasesController {
   delete(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('release_id', ID) releaseId: number,
+    @Param('release_id', NUMERIC_ID) releaseId: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.releases.delete({ owner, repo, viewer }, releaseId);
@@ -220,7 +218,7 @@ export class GithubReleasesController {
   listAssets(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('release_id', ID) releaseId: number,
+    @Param('release_id', NUMERIC_ID) releaseId: number,
     @Query() query: GithubPageQueryDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {

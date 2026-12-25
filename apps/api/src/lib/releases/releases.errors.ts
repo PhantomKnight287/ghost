@@ -83,3 +83,11 @@ export class TagNotFoundError extends DomainError {
     super(`Tag not found: ${tagName}`);
   }
 }
+
+export class TagHasReleaseError extends DomainError {
+  status: number = HttpStatus.CONFLICT;
+
+  constructor(tagName: string) {
+    super(`A release is on ${tagName}; delete the release first`);
+  }
+}
