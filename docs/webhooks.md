@@ -159,7 +159,7 @@ Every `*.edited` event except a ruleset's carries `changes`, which holds each fi
 
 | Event | Fields `changes` can hold |
 | --- | --- |
-| `issue.edited`, `pull_request.edited` | `title`, `body`, and `base` (the base branch, also when a push deleting it moved the request) |
+| `issue.edited`, `pull_request.edited` | `title`, `body`, and `base`, whose branch is under `ref` as on GitHub: `{ "base": { "ref": { "from", "to" } } }` (also when a push deleting the branch moved the request) |
 | `issue.comment_edited` | `body` |
 | `pull_request.review_edited` | `body` |
 | `pull_request.review_comment_edited` | `body` |

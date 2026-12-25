@@ -10,7 +10,7 @@ import {
   webhookEvents as events,
 } from '@ghost/webhooks';
 
-import type { EditChanges } from '../edits/record-edit.js';
+import type { FieldChange } from '../edits/record-edit.js';
 import type { EventType } from '../events/events.js';
 import type { Commit } from '../git/commits/list-commits.js';
 
@@ -164,6 +164,22 @@ export type WebhookStack = {
 };
 
 /** The JSON a receiver gets for an event. Which optional fields are set depends on the event. */
+/** A new base branch sits under `ref`, where GitHub puts it. */
+export type WebhookChanges = Partial<
+  Record<
+    | 'title'
+    | 'body'
+    | 'name'
+    | 'color'
+    | 'description'
+    | 'visibility'
+    | 'defaultBranch'
+    | 'isDraft'
+    | 'isPrerelease',
+    FieldChange
+  >
+> & { base?: { ref: FieldChange } };
+
 export type WebhookBody = {
   event: Exclude<ReturnType<typeof webhookEventOf>, OwningAppEvent>;
   repository: WebhookRepository;
@@ -196,7 +212,7 @@ export type WebhookBody = {
     dismissalMessage: string | null;
   };
   /** On every `*.edited` event but a ruleset's: each field the edit changed, before and after. */
-  changes?: EditChanges;
+  changes?: WebhookChanges;
   assignee?: UserRef;
   requestedReviewer?: UserRef;
   requestedTeam?: { id: string; name: string; slug: string };

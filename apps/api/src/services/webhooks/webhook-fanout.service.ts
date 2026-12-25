@@ -728,7 +728,10 @@ export class WebhookFanoutService {
         break;
     }
     // Events stored before edits carried `changes` have none, and send none.
-    if ('changes' in event.payload) body.changes = event.payload.changes;
+    if ('changes' in event.payload) {
+      const { base, ...changes } = event.payload.changes;
+      body.changes = { ...changes, ...(base && { base: { ref: base } }) };
+    }
     return body;
   }
 

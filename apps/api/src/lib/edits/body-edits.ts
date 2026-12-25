@@ -99,6 +99,8 @@ export function bodyVersions(
             : edits[0].currentBody) ?? ''),
       editorId: writer ? writer.editorId : original.authorId,
       editedAt: writer?.editedAt ?? original.createdAt,
+      // GitHub keeps the original from the first edit on, and dates its record then
+      recordedAt: (writer ?? edits.at(-1)!).editedAt,
       deletedAt: holder?.deletedAt ?? null,
       deletedById: holder?.deletedById ?? null,
     };

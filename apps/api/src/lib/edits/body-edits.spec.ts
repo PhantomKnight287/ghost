@@ -44,6 +44,11 @@ describe('bodyVersions', () => {
     ]);
   });
 
+  it('dates the record of the original at the first edit, as GitHub does', () => {
+    const first = bodyVersions([edit('e1', 'v1', 'bo', 1)], original).at(-1);
+    expect(first).toMatchObject({ editedAt: at(0), recordedAt: at(1) });
+  });
+
   it('reads a deleted version as deleted and a missing body as empty', () => {
     const [, deleted, first] = bodyVersions(
       [
