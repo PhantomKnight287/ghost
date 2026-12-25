@@ -1,0 +1,89 @@
+import { createHash } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdtemp, open as openFile, rename, rm } from 'node:fs/promises';
+import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+import { CheckpointDamagedError } from './wal.errors.js';
+
+const SHA1_BYTES = 20;
+
+/** Puts a checkpoint's pack and idx into a repository as they are, which costs no `index-pack`. Both are checked first, since git trusts an idx it finds and a bad one would fail reads long after the open that installed it. */
+export async function installCheckpoint({
+  gitDir,
+  packSha,
+  open,
+}: {
+  gitDir: string;
+  packSha: Buffer;
+  open: (extension: 'pack' | 'idx') => Promise<Readable>;
+}) {
+  const objects = path.join(gitDir, 'objects');
+  // Beside `pack`, not in the system's temp directory: a rename is only atomic within one volume.
+  const staging = await mkdtemp(path.join(objects, 'tmp_checkpoint-'));
+  try {
+    const pack = path.join(staging, 'pack');
+    const idx = path.join(staging, 'idx');
+    const packHash = createHash('sha256');
+    await Promise.all([
+      open('pack').then((body) =>
+        pipeline(
+          body,
+          async function* (chunks: AsyncIterable<Buffer>) {
+            for await (const chunk of chunks) {
+              packHash.update(chunk);
+              yield chunk;
+            }
+          },
+          createWriteStream(pack),
+        ),
+      ),
+      open('idx').then((body) => pipeline(body, createWriteStream(idx))),
+    ]);
+    if (!packHash.digest().equals(packSha))
+      throw new CheckpointDamagedError('the pack is not the one named');
+
+    // An idx ends with its pack's checksum, then its own.
+    const packEnd = await readEnd(pack, SHA1_BYTES);
+    const idxEnd = await readEnd(idx, SHA1_BYTES * 2);
+    const packChecksum = packEnd.bytes;
+    const idxHash = createHash('sha1');
+    await pipeline(
+      createReadStream(idx, { end: idxEnd.size - SHA1_BYTES - 1 }),
+      idxHash,
+    );
+    if (!idxHash.digest().equals(idxEnd.bytes.subarray(SHA1_BYTES)))
+      throw new CheckpointDamagedError('the idx fails its own checksum');
+    if (!idxEnd.bytes.subarray(0, SHA1_BYTES).equals(packChecksum))
+      throw new CheckpointDamagedError('the idx describes another pack');
+
+    const name = path.join(
+      objects,
+      'pack',
+      `pack-${packChecksum.toString('hex')}`,
+    );
+    // The idx last: git finds a pack by its idx.
+    await rename(pack, `${name}.pack`);
+    await rename(idx, `${name}.idx`);
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+}
+
+async function readEnd(file: string, length: number) {
+  const handle = await openFile(file);
+  try {
+    const { size } = await handle.stat();
+    if (size < length) throw new CheckpointDamagedError('a file is cut short');
+    const { buffer } = await handle.read(
+      Buffer.alloc(length),
+      0,
+      length,
+      size - length,
+    );
+    return { size, bytes: buffer };
+  } finally {
+    await handle.close();
+  }
+}

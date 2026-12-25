@@ -3,9 +3,11 @@ import path from 'node:path';
 
 import { Injectable, Logger } from '@nestjs/common';
 
+import { errorMessage } from '../../../lib/error-message.js';
 import { runGit } from '../../../lib/git/exec/run-git.js';
 import { listRefs } from '../../../lib/git/refs/list-refs.js';
 import { headRef } from '../../../lib/git/tree/resolve-ref.js';
+import { installCheckpoint } from '../../../lib/git/wal/install-checkpoint.js';
 import { emptyIndex, type WalIndex } from '../../../lib/git/wal/wal.types.js';
 import { SingleFlight } from '../../../lib/single-flight.js';
 import { RepositoryStorageService } from '../repository-storage/repository-storage.service.js';
@@ -14,7 +16,7 @@ import { WalStoreService } from '../wal/wal-store.service.js';
 const SEQ_MARKER = 'ghost-wal-seq';
 const DEFAULT_BRANCH_PREFERENCE = ['refs/heads/main', 'refs/heads/master'];
 
-/** Brings a cached bare repository up to the log. The cache is only ever behind it, so replay is forward-only: apply the packs past the cached sequence, then reconcile refs to the index snapshot. */
+/** Brings a cached bare repository up to the log. The cache is only ever behind it, so replay is forward-only: install the checkpoint if it reaches further, apply the packs past the cached sequence, then reconcile refs to the index snapshot. */
 @Injectable()
 export class RepositoryMaterializerService {
   private readonly logger = new Logger(RepositoryMaterializerService.name);
@@ -71,12 +73,22 @@ export class RepositoryMaterializerService {
       return index;
     }
 
+    const installing = performance.now();
+    const checkpointSeq = await this.installCheckpoint(
+      repoId,
+      repoDirectory,
+      index,
+      cachedSeq,
+    );
+    const installed = performance.now() - installing;
+    const startSeq = checkpointSeq ?? cachedSeq;
+
     let replayed = 0;
     let opening = 0;
     let indexing = 0;
     for (const [offset, layer] of index.layers.entries()) {
       const seq = index.compactedThroughSeq + offset + 1;
-      if (seq <= cachedSeq) continue;
+      if (seq <= startSeq) continue;
 
       // Pushes since 0034 store self-contained packs, but older layers may be thin, with deltas against objects from earlier layers, which is why replay must stay in sequence order.
       if (layer.size > 0) {
@@ -104,10 +116,34 @@ export class RepositoryMaterializerService {
     // Opening a layer is its two round trips to the store; indexing includes streaming the pack body, which index-pack reads as it goes.
     const ms = (value: number) => `${Math.round(value)}ms`;
     this.logger.log(
-      `Materialized ${repoId} from seq ${cachedSeq} to ${index.seq} in ${ms(performance.now() - started)}: index read ${ms(indexRead)}, ${replayed} layers opened in ${ms(opening)} and indexed in ${ms(indexing)}`,
+      `Materialized ${repoId} from seq ${cachedSeq} to ${index.seq} in ${ms(performance.now() - started)}: index read ${ms(indexRead)}, ${checkpointSeq === null ? '' : `checkpoint ${checkpointSeq} installed in ${ms(installed)}, `}${replayed} layers opened in ${ms(opening)} and indexed in ${ms(indexing)}`,
     );
 
     return index;
+  }
+
+  /** The sequence the cache holds every object of once the checkpoint is in, or null when there is none ahead of the cache or it could not be used: the layers still open the repository, only slower. */
+  private async installCheckpoint(
+    repoId: string,
+    repoDirectory: string,
+    { checkpoint }: WalIndex,
+    cachedSeq: number,
+  ) {
+    if (!checkpoint || cachedSeq >= checkpoint.seq) return null;
+    try {
+      await installCheckpoint({
+        gitDir: repoDirectory,
+        packSha: checkpoint.packSha,
+        open: (extension) =>
+          this.store.openCheckpoint(repoId, checkpoint, extension),
+      });
+      return checkpoint.seq;
+    } catch (error) {
+      this.logger.warn(
+        `Checkpoint ${checkpoint.seq} of ${repoId} was not used, replaying every layer: ${errorMessage(error)}`,
+      );
+      return null;
+    }
   }
 
   private async reconcileRefs(repoDirectory: string, index: WalIndex) {

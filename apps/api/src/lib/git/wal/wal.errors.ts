@@ -47,3 +47,12 @@ export class UnreplayableRefError extends DomainError {
     super(`${ref} cannot be stored: ${reason}`);
   }
 }
+
+/** The stored checkpoint is not the one the index names. Never reaches a client: the layers still open the repository. */
+export class CheckpointDamagedError extends DomainError {
+  status: number = HttpStatus.INTERNAL_SERVER_ERROR;
+
+  constructor(detail: string) {
+    super(`Checkpoint is damaged: ${detail}`);
+  }
+}
