@@ -1,3 +1,4 @@
+import { LastEditDTO } from '../../content-edits/dto/content-edit.dto.js';
 import { ViaAppDTO } from '../../apps/dto/via-app.dto.js';
 import { schema } from '@ghost/db';
 import {
@@ -73,6 +74,13 @@ export class IssueDTO {
       'The app a user-to-server token acted through, shown as "via".',
   })
   viaApp: ViaAppDTO | null;
+
+  @ApiProperty({
+    type: () => LastEditDTO,
+    nullable: true,
+    description: 'The last edit of the text; null when it was never edited.',
+  })
+  lastEdit: LastEditDTO | null;
 
   @ApiProperty({ type: String, nullable: true })
   @IsString()
@@ -398,6 +406,13 @@ export class IssueTimelineCommentDTO {
       'The app a user-to-server token acted through, shown as "via".',
   })
   viaApp: ViaAppDTO | null;
+
+  @ApiProperty({
+    type: () => LastEditDTO,
+    nullable: true,
+    description: 'The last edit of the text; null when it was never edited.',
+  })
+  lastEdit: LastEditDTO | null;
 
   @ApiProperty({ type: String, nullable: true, description: 'Avatar URL.' })
   @IsString()

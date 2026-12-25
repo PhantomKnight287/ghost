@@ -158,6 +158,14 @@ export class GithubSubmitReviewDTO {
   body?: string;
 }
 
+/** GitHub's update-review body. */
+export class GithubUpdateReviewDTO {
+  @ApiProperty({ description: "The review's new summary." })
+  @IsString()
+  @MaxLength(20000)
+  body: string;
+}
+
 export class GithubReviewLinksDTO {
   @ApiProperty({ type: GithubLinkDTO })
   html: GithubLinkDTO;
@@ -209,6 +217,21 @@ export class GithubReviewDTO {
     description: 'Null while the review is pending.',
   })
   submitted_at: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the body was last edited; null when it never was.',
+  })
+  last_edited_at: string | null;
+
+  @ApiProperty({
+    type: GithubSimpleUserDTO,
+    nullable: true,
+    description: 'Who last edited the body.',
+  })
+  editor: GithubSimpleUserDTO | null;
 
   @ApiProperty({ description: 'The head the review read.' })
   commit_id: string;
@@ -262,6 +285,21 @@ export class GithubReviewCommentDTO {
 
   @ApiProperty({ format: 'date-time' })
   updated_at: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the body was last edited; null when it never was.',
+  })
+  last_edited_at: string | null;
+
+  @ApiProperty({
+    type: GithubSimpleUserDTO,
+    nullable: true,
+    description: 'Who last edited the body.',
+  })
+  editor: GithubSimpleUserDTO | null;
 
   @ApiProperty()
   html_url: string;

@@ -160,8 +160,8 @@ describe.skipIf(!hasBackends)('Pull request base changes', () => {
     expect((await filenames(2)).sort()).toEqual(['a.txt', 'b.txt']);
 
     const issueId = await issueIdOf(2);
-    const [{ edited }] = await db
-      .select({ edited: sql<number>`count(*)`.mapWith(Number) })
+    const edited = await db
+      .select({ changes: sql`${schema.outboxEvent.payload}->'changes'` })
       .from(schema.outboxEvent)
       .where(
         and(
@@ -169,7 +169,7 @@ describe.skipIf(!hasBackends)('Pull request base changes', () => {
           sql`${schema.outboxEvent.payload}->>'issueId' = ${issueId}`,
         ),
       );
-    expect(edited).toBe(1);
+    expect(edited).toEqual([{ changes: { base: { from: 'a', to: 'main' } } }]);
   });
 
   it('refuses a base that is not a branch of the repository', async () => {

@@ -456,6 +456,9 @@ export class IssueMutationsService {
       throw new GithubForbiddenError(
         `${login} does not have the correct permissions to execute \`${mutation}\``,
       );
+    } finally {
+      // an earlier mutation in the same request may have read the edits this one adds to
+      loaders.bodyEditsByTargetId.clearAll();
     }
   }
 }

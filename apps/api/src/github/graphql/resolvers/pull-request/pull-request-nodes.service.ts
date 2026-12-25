@@ -384,6 +384,7 @@ export class PullRequestNodesService {
             .filter((row) => (row.inReplyToId ?? row.id) === thread.id)
             .map((row) =>
               Object.assign(new PullRequestReviewCommentNode(), {
+                ghostId: row.id,
                 authorLogin: row.authorLogin,
                 id: encodeNodeId('PullRequestReviewComment', row.id),
                 body: row.body,

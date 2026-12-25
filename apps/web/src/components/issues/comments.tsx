@@ -12,7 +12,7 @@ import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
-import { type ReactNode, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -27,6 +27,7 @@ import {
   updateReviewComment,
   updateReviewSummary,
 } from "@/components/pull-requests/actions";
+import { EditHistory } from "@/components/issues/edit-history";
 import { MarkdownEditor } from "@/components/markdown-editor/markdown-editor";
 import { Markdown } from "@/components/markdown";
 import {
@@ -168,13 +169,18 @@ export function CommentBox({
 
 // A review's summary can be edited but not deleted: the review stays, with or without one.
 const commentActions = {
-  issue: { update: updateIssueComment, remove: deleteIssueComment },
+  issue: {
+    update: updateIssueComment,
+    remove: deleteIssueComment,
+    history: "issue_comment",
+  },
   "review-comment": {
     update: updateReviewComment,
     remove: deleteReviewComment,
+    history: "review_comment",
   },
-  review: { update: updateReviewSummary, remove: null },
-};
+  review: { update: updateReviewSummary, remove: null, history: "review" },
+} as const;
 
 // The fragments GitHub uses, which the API's `html_url`s already carry, so a link copied here and one from the API land on the same comment.
 export const commentAnchor = {
@@ -195,6 +201,7 @@ export function CommentItem({
   viewer,
   canModerate,
   header,
+  lastEdit,
 }: {
   kind?: keyof typeof commentActions;
   username: string;
@@ -206,6 +213,7 @@ export function CommentItem({
   viewer?: string | null;
   canModerate: boolean;
   header: ReactNode;
+  lastEdit: ComponentProps<typeof EditHistory>["lastEdit"];
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -265,6 +273,13 @@ export function CommentItem({
         }
       >
         {header}
+        <EditHistory
+          username={username}
+          repo={repo}
+          targetType={actions.history}
+          targetId={commentId}
+          lastEdit={lastEdit}
+        />
         {!editing && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

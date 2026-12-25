@@ -86,6 +86,7 @@ GraphQL at `/api/graphql`:
 
 - Queries: `viewer`, `user`, `organization`, `repositoryOwner`, `repository`, `node`, `nodes`, `search(type: ISSUE)`, across every repository the token can read unless the query names one with `repo:`
 - Types: `User`, `Organization`, `Repository`, `Ref`, `Label`, `Issue`, `IssueComment`, `PullRequest` (with `reviewRequests`, `files`, `commits`, `reviews`, `latestReviews`, `reviewDecision`, `mergeable`, `mergeStateStatus`, `mergeCommit`, `mergedBy`, `baseRefOid`, `potentialMergeCommit`, `fullDatabaseId` and `closingIssuesReferences`), `PullRequestReview` (with `onBehalfOf`), `ReviewRequest`, `PullRequestCommit`, `Commit`, `PullRequestChangedFile`, `Release`
+- `lastEditedAt`, `editor`, `includesCreatedEdit` and `userContentEdits` on `Issue`, `PullRequest`, `IssueComment`, `PullRequestReview` and `PullRequestReviewComment`. As on GitHub, they cover edits of the body, and each edit's `diff` is the whole text it left, ending with the original; a deleted one answers `null`. The same five over REST carry `last_edited_at` and `editor`, which GitHub's REST API leaves out
 - `repository.pullRequests` (`states`, `headRefName`, `baseRefName`, `labels`, `orderBy`) and `repository.pullRequest(number:)`
 - `repository.releases` (`first`, `after`, `orderBy` by `CREATED_AT` or `NAME`) and `repository.release(tagName:)`, which finds drafts for people who can write to the repository
 - Mutations: `createIssue`, `updateIssue`, `closeIssue`, `reopenIssue`, `addComment`, `addLabelsToLabelable`, `removeLabelsFromLabelable`, `addAssigneesToAssignable`, `removeAssigneesFromAssignable`, `createRepository`, `updateRepository` (name and description; the other fields are accepted and ignored), `createPullRequest`, `updatePullRequest`, `closePullRequest`, `reopenPullRequest`, `mergePullRequest`, `markPullRequestReadyForReview`, `convertPullRequestToDraft`, `requestReviews`. Comments, labels and assignees take a pull request's id as they take an issue's
@@ -121,9 +122,9 @@ Pull requests, under `/api/v3/repos/:owner/:repo`:
 
 Reviews and review comments, under `/api/v3/repos/:owner/:repo`:
 
-- `GET`, `POST /pulls/:number/reviews`; `GET`, `DELETE /pulls/:number/reviews/:review_id`; `POST /pulls/:number/reviews/:review_id/events`. A review posted without `event` is pending: only its author sees it, `/events` submits it, and `DELETE` discards it. A submitted review cannot be deleted
+- `GET`, `POST /pulls/:number/reviews`; `GET`, `PUT`, `DELETE /pulls/:number/reviews/:review_id`; `POST /pulls/:number/reviews/:review_id/events`. A review posted without `event` is pending: only its author sees it, `/events` submits it, and `DELETE` discards it. A submitted review cannot be deleted
 - `GET /pulls/:number/reviews/:review_id/comments`
-- `GET`, `POST /pulls/:number/comments`; `GET /pulls/comments`; `GET`, `PATCH`, `DELETE /pulls/comments/:comment_id`. `POST` takes a line comment (`path`, `line`, `side`, `start_line`, `start_side`, `commit_id`) or, with `in_reply_to`, a reply in that comment's thread
+- `GET`, `POST /pulls/:number/comments`; `GET /pulls/comments`; `GET`, `PATCH`, `DELETE /pulls/comments/:comment_id`. `POST` takes a line comment (`path`, `line`, `side`, `start_line`, `start_side`, `commit_id`) or, with `in_reply_to`, a reply in that comment's thread. `POST /pulls/:number/comments/:comment_id/replies` takes only a `body` and answers 404 for a comment on another pull request and 422 for a reply to a reply
 - `commit_id` may name any commit of the pull request, and the comment is placed on that commit's diff. A commit that no longer reaches the head, such as one dropped by a force-push, is refused with 422, as is a line the diff does not show
 
 Releases and their assets, under `/api/v3/repos/:owner/:repo`:
@@ -209,7 +210,7 @@ The tool sends users to `https://api.<domain>/login/oauth/authorize` and exchang
 - `maintainerCanModify` is always false. A pull request's base branch can be changed unless it is in a stack, which moves only with its stack.
 - A pull request's REST `id` and `databaseId` are its issue's. GitHub gives the two different ids.
 - A commit author's `user` is the account with that verified email, primary or added, or null.
-- Not served: `gh pr review`, which needs the `addPullRequestReview` mutation, review comments and pending reviews over GraphQL, editing a review's summary or dismissing one over REST (`PUT …/reviews/:review_id`, `PUT …/reviews/:review_id/dismissals`), and `updatePullRequestBranch`.
+- Not served: `gh pr review`, which needs the `addPullRequestReview` mutation, review comments and pending reviews over GraphQL, dismissing a review over REST (`PUT …/reviews/:review_id/dismissals`), and `updatePullRequestBranch`.
 - `closingIssuesReferences` lists the issues a closing keyword in the pull request's description names. Ghost cannot link an issue by hand, and pull requests named that way are left out, as they never close on merge.
 - A merged pull request's `baseRefOid` is the first parent of its merge commit. Otherwise it is the base branch's tip, or once that branch is deleted, the base of the last test merge. A request with neither answers an error for the field.
 - `potentialMergeCommit` is the test merge in `refs/pull/<number>/merge`, and null while the pull request conflicts.

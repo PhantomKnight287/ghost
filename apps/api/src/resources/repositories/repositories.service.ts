@@ -31,6 +31,7 @@ import { ownerToken } from '../../lib/codeowners/codeowners.js';
 import { InvalidCursorError, keyset } from '../../lib/db/keyset.js';
 import { escapeLike, isoTimestamp, sameName } from '../../lib/db/sql.js';
 import { errorMessage } from '../../lib/error-message.js';
+import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import {
   type ArchiveFormat,
@@ -1143,6 +1144,16 @@ export class RepositoriesService {
         ? undefined
         : await this.freeSlug(namespaceOf(repository), name, repository.id);
     const updated = await this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({
+          name: schema.repository.name,
+          description: schema.repository.description,
+          visibility: schema.repository.visibility,
+          defaultBranch: schema.repository.defaultBranch,
+        })
+        .from(schema.repository)
+        .where(eq(schema.repository.id, repository.id))
+        .for('no key update');
       const [row] = await tx
         .update(schema.repository)
         .set({ name, description, visibility, defaultBranch, slug: newSlug })
@@ -1156,17 +1167,25 @@ export class RepositoriesService {
           repository.id,
         );
       }
-      if (
-        row.name !== repository.name ||
-        row.description !== repository.description ||
-        row.visibility !== repository.visibility ||
-        row.defaultBranch !== repository.defaultBranch
-      ) {
+      const changes = await recordEdit(tx, {
+        repositoryId: repository.id,
+        targetType: 'repository',
+        targetId: repository.id,
+        editorId: requesterId,
+        before: before!,
+        after: {
+          name: row.name,
+          description: row.description,
+          visibility: row.visibility,
+          defaultBranch: row.defaultBranch,
+        },
+      });
+      if (changes) {
         await publishEvent(tx, {
           type: 'repository.edited',
           repositoryId: repository.id,
           actorId: requesterId,
-          payload: {},
+          payload: { changes },
         });
       }
       return row;

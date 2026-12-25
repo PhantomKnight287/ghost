@@ -561,11 +561,13 @@ type Issue implements Assignable & Labelable & Node & UniformResourceLocatable {
   comments(after: String, first: Int, last: Int): IssueCommentConnection!
   createdAt: DateTime!
   databaseId: Int
+  editor: Actor
   id: ID!
   includesCreatedEdit: Boolean!
   isPinned: Boolean!
   issueType: IssueType
   labels(first: Int): LabelConnection
+  lastEditedAt: DateTime
   locked: Boolean!
   milestone: Milestone
   number: Int!
@@ -582,6 +584,7 @@ type Issue implements Assignable & Labelable & Node & UniformResourceLocatable {
   title: String!
   updatedAt: DateTime!
   url: URI!
+  userContentEdits(after: String, before: String, first: Int, last: Int): UserContentEditConnection
   viewerCanUpdate: Boolean!
 }
 
@@ -596,14 +599,17 @@ type IssueComment implements Node {
   authorAssociation: CommentAuthorAssociation!
   body: String!
   createdAt: DateTime!
+  editor: Actor
   id: ID!
   includesCreatedEdit: Boolean!
   isMinimized: Boolean!
+  lastEditedAt: DateTime
   minimizedReason: String
   reactionGroups: [ReactionGroup!]
   resourcePath: URI!
   updatedAt: DateTime!
   url: URI!
+  userContentEdits(after: String, before: String, first: Int, last: Int): UserContentEditConnection
   viewerDidAuthor: Boolean!
 }
 
@@ -1052,6 +1058,7 @@ type PullRequest implements Assignable & Labelable & Node & UniformResourceLocat
   createdAt: DateTime!
   databaseId: Int
   deletions: Int!
+  editor: Actor
   files(after: String, first: Int): PullRequestChangedFileConnection
   fullDatabaseId: BigInt
   headRef: Ref
@@ -1064,6 +1071,7 @@ type PullRequest implements Assignable & Labelable & Node & UniformResourceLocat
   isCrossRepository: Boolean!
   isDraft: Boolean!
   labels(first: Int): LabelConnection
+  lastEditedAt: DateTime
   latestReviews(after: String, first: Int, last: Int): PullRequestReviewConnection
   locked: Boolean!
   maintainerCanModify: Boolean!
@@ -1092,6 +1100,7 @@ type PullRequest implements Assignable & Labelable & Node & UniformResourceLocat
   title: String!
   updatedAt: DateTime!
   url: URI!
+  userContentEdits(after: String, before: String, first: Int, last: Int): UserContentEditConnection
   viewerCanUpdate: Boolean!
 }
 
@@ -1166,21 +1175,28 @@ type PullRequestReview implements Node {
   commit: Commit
   createdAt: DateTime!
   databaseId: Int
+  editor: Actor
   id: ID!
   includesCreatedEdit: Boolean!
+  lastEditedAt: DateTime
   onBehalfOf(after: String, first: Int): TeamConnection!
   reactionGroups: [ReactionGroup!]
   resourcePath: URI!
   state: PullRequestReviewState!
   submittedAt: DateTime
   url: URI!
+  userContentEdits(after: String, before: String, first: Int, last: Int): UserContentEditConnection
 }
 
 type PullRequestReviewComment implements Node {
   author: Actor
   body: String!
   createdAt: DateTime!
+  editor: Actor
   id: ID!
+  includesCreatedEdit: Boolean!
+  lastEditedAt: DateTime
+  userContentEdits(after: String, before: String, first: Int, last: Int): UserContentEditConnection
 }
 
 type PullRequestReviewCommentConnection {
@@ -2047,6 +2063,23 @@ type UserBlockedEvent implements Node {
 
 type UserConnection {
   nodes: [User]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type UserContentEdit implements Node {
+  createdAt: DateTime!
+  deletedAt: DateTime
+  deletedBy: Actor
+  diff: String
+  editedAt: DateTime!
+  editor: Actor
+  id: ID!
+  updatedAt: DateTime!
+}
+
+type UserContentEditConnection {
+  nodes: [UserContentEdit]
   pageInfo: PageInfo!
   totalCount: Int!
 }

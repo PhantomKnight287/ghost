@@ -272,3 +272,14 @@ export const deleteLabel = actionClient
     // A label change can surface on any issue in the repository.
     revalidatePath(issuePath(username, repo), "layout");
   });
+
+export const deleteRevision = actionClient
+  .inputSchema(target.omit({ number: true }).extend({ revisionId: z.string() }))
+  .action(async ({ parsedInput: { username, repo, revisionId } }) => {
+    await callApi((client) =>
+      client.DELETE(
+        "/api/repositories/{username}/{repo}/revisions/{revisionId}",
+        { params: { path: { username, repo, revisionId } } },
+      ),
+    );
+  });

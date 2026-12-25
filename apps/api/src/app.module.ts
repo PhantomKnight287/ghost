@@ -28,6 +28,7 @@ import { CommitStatusesModule } from './resources/commit-statuses/commit-statuse
 import { EmailsModule } from './resources/emails/emails.module.js';
 import { GpgKeysModule } from './resources/gpg-keys/gpg-keys.module.js';
 import { ImportsModule } from './resources/imports/imports.module.js';
+import { ContentEditsModule } from './resources/content-edits/content-edits.module.js';
 import { IssuesModule } from './resources/issues/issues.module.js';
 import { NotificationsModule } from './resources/notifications/notifications.module.js';
 import { OauthAppsModule } from './resources/oauth-apps/oauth-apps.module.js';
@@ -148,6 +149,7 @@ const parses = (type: string) => (req: IncomingMessage) => {
     OrganizationsModule,
     PullRequestsModule,
     IssuesModule,
+    ContentEditsModule,
     ThreadTemplatesModule,
     ImportsModule,
     ReleasesModule,

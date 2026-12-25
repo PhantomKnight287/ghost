@@ -14,6 +14,8 @@ import {
 import { DATABASE } from '../../database/database.module.js';
 import { isTextBlob, readBlob } from '../../lib/git/blob/read-blob.js';
 import { fileHunks, type Hunk, mergeBase } from '../../lib/git/diff/diff.js';
+import { forgetEdits, lastBodyEditOf } from '../../lib/edits/body-edits.js';
+import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { packRange } from '../../lib/git/merge/merge.js';
 import { fileBody } from '../../lib/git/protocol/git-request-body.js';
@@ -68,6 +70,10 @@ const replyColumns = {
   id: schema.pullRequestReviewComment.id,
   body: schema.pullRequestReviewComment.body,
   viaApp: viaAppOf(schema.pullRequestReviewComment.viaAppId),
+  lastEdit: lastBodyEditOf(
+    'review_comment',
+    schema.pullRequestReviewComment.id,
+  ),
   createdAt: isoTimestamp(schema.pullRequestReviewComment.createdAt),
   updatedAt: isoTimestamp(schema.pullRequestReviewComment.updatedAt),
 };
@@ -305,9 +311,25 @@ export class ReviewsService {
 
   async discardPendingReview(params: PullRequestRef & { requesterId: string }) {
     const { pullRequest } = await this.pullRequests.load(params);
-    await this.db
-      .delete(schema.pullRequestReview)
-      .where(pendingOf(pullRequest.id, params.requesterId));
+    await this.db.transaction(async (tx) => {
+      // comments before their review, the order editing one locks them in
+      await tx
+        .select({ id: schema.pullRequestReviewComment.id })
+        .from(schema.pullRequestReviewComment)
+        .where(
+          inArray(
+            schema.pullRequestReviewComment.reviewId,
+            tx
+              .select({ id: schema.pullRequestReview.id })
+              .from(schema.pullRequestReview)
+              .where(pendingOf(pullRequest.id, params.requesterId)),
+          ),
+        )
+        .for('update');
+      await tx
+        .delete(schema.pullRequestReview)
+        .where(pendingOf(pullRequest.id, params.requesterId));
+    });
     return { deleted: true };
   }
 
@@ -326,10 +348,36 @@ export class ReviewsService {
 
     const body = params.body?.trim() || null;
     await this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({ body: schema.pullRequestReview.body })
+        .from(schema.pullRequestReview)
+        .where(eq(schema.pullRequestReview.id, review.id))
+        .for('no key update');
+      if (!before) throw new ReviewNotFoundError();
       await tx
         .update(schema.pullRequestReview)
         .set({ body })
         .where(eq(schema.pullRequestReview.id, review.id));
+      const changes = await recordEdit(tx, {
+        repositoryId: loaded.base.id,
+        targetType: 'review',
+        targetId: review.id,
+        editorId: params.requesterId,
+        before,
+        after: { body },
+      });
+      if (changes) {
+        await publishEvent(tx, {
+          type: 'pull_request.review_edited',
+          repositoryId: loaded.base.id,
+          actorId: params.requesterId,
+          payload: {
+            issueId: loaded.pullRequest.issueId,
+            reviewId: review.id,
+            changes,
+          },
+        });
+      }
       await this.references.record(
         tx,
         {
@@ -474,6 +522,30 @@ export class ReviewsService {
     }
 
     const updated = await this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({ body: schema.pullRequestReviewComment.body })
+        .from(schema.pullRequestReviewComment)
+        .where(eq(schema.pullRequestReviewComment.id, comment.id))
+        .for('no key update');
+      if (!before) throw new ReviewCommentNotFoundError();
+      // Read under a lock submitting the review waits for, so the comment is either still private here or already public.
+      const [review] = await tx
+        .select({ submittedAt: schema.pullRequestReview.submittedAt })
+        .from(schema.pullRequestReview)
+        .where(eq(schema.pullRequestReview.id, comment.reviewId))
+        .for('share');
+      const pending = !review?.submittedAt;
+      // GitHub announces a pending comment when its review is submitted, not when it is edited.
+      const changes = pending
+        ? null
+        : await recordEdit(tx, {
+            repositoryId: loaded.base.id,
+            targetType: 'review_comment',
+            targetId: comment.id,
+            editorId: params.requesterId,
+            before,
+            after: { body: params.body },
+          });
       const [row] = await tx
         .update(schema.pullRequestReviewComment)
         .set({ body: params.body })
@@ -481,8 +553,21 @@ export class ReviewsService {
         .returning(replyColumns);
       if (!row) throw new ReviewCommentNotFoundError();
 
+      if (changes) {
+        await publishEvent(tx, {
+          type: 'pull_request.review_comment_edited',
+          repositoryId: loaded.base.id,
+          actorId: params.requesterId,
+          payload: {
+            issueId: loaded.pullRequest.issueId,
+            commentId: comment.id,
+            changes,
+          },
+        });
+      }
+
       // A pending comment's mentions are recorded when its review is submitted.
-      if (!comment.pending) {
+      if (!pending) {
         await this.references.record(
           tx,
           {
@@ -515,40 +600,61 @@ export class ReviewsService {
     }
 
     await this.db.transaction(async (tx) => {
+      // Locked before their history goes, so an edit in flight records itself first; the first comment before its replies, which keeps new ones out.
+      await tx
+        .select({ id: schema.pullRequestReviewComment.id })
+        .from(schema.pullRequestReviewComment)
+        .where(eq(schema.pullRequestReviewComment.id, comment.id))
+        .for('update');
       const replies = await tx
         .select({
           id: schema.pullRequestReviewComment.id,
           reviewId: schema.pullRequestReviewComment.reviewId,
         })
         .from(schema.pullRequestReviewComment)
-        .where(eq(schema.pullRequestReviewComment.inReplyToId, comment.id));
+        .where(eq(schema.pullRequestReviewComment.inReplyToId, comment.id))
+        .for('update');
       for (const { id } of [comment, ...replies]) {
         await this.references.forget(tx, 'comment', id);
       }
+      await forgetEdits(
+        tx,
+        'review_comment',
+        [comment, ...replies].map(({ id }) => id),
+      );
 
       await tx
         .delete(schema.pullRequestReviewComment)
         .where(eq(schema.pullRequestReviewComment.id, comment.id));
-      await tx.delete(schema.pullRequestReview).where(
-        and(
-          inArray(
-            schema.pullRequestReview.id,
-            [comment, ...replies].map((deleted) => deleted.reviewId),
-          ),
-          eq(schema.pullRequestReview.state, 'commented'),
-          isNull(schema.pullRequestReview.body),
-          notExists(
-            tx
-              .select({ id: schema.pullRequestReviewComment.id })
-              .from(schema.pullRequestReviewComment)
-              .where(
-                eq(
-                  schema.pullRequestReviewComment.reviewId,
-                  schema.pullRequestReview.id,
+      const emptied = await tx
+        .delete(schema.pullRequestReview)
+        .where(
+          and(
+            inArray(
+              schema.pullRequestReview.id,
+              [comment, ...replies].map((deleted) => deleted.reviewId),
+            ),
+            eq(schema.pullRequestReview.state, 'commented'),
+            isNull(schema.pullRequestReview.body),
+            notExists(
+              tx
+                .select({ id: schema.pullRequestReviewComment.id })
+                .from(schema.pullRequestReviewComment)
+                .where(
+                  eq(
+                    schema.pullRequestReviewComment.reviewId,
+                    schema.pullRequestReview.id,
+                  ),
                 ),
-              ),
+            ),
           ),
-        ),
+        )
+        .returning({ id: schema.pullRequestReview.id });
+      // a review whose summary was cleared still has the edits that cleared it
+      await forgetEdits(
+        tx,
+        'review',
+        emptied.map(({ id }) => id),
       );
       await touchIssue(tx, loaded.pullRequest.issueId);
     });

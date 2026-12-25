@@ -10,6 +10,7 @@ import {
   webhookEvents as events,
 } from '@ghost/webhooks';
 
+import type { EditChanges } from '../edits/record-edit.js';
 import type { EventType } from '../events/events.js';
 import type { Commit } from '../git/commits/list-commits.js';
 
@@ -194,6 +195,8 @@ export type WebhookBody = {
     body: string | null;
     dismissalMessage: string | null;
   };
+  /** On every `*.edited` event but a ruleset's: each field the edit changed, before and after. */
+  changes?: EditChanges;
   assignee?: UserRef;
   requestedReviewer?: UserRef;
   requestedTeam?: { id: string; name: string; slug: string };

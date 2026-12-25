@@ -1,3 +1,4 @@
+import { LastEditDTO } from '../../content-edits/dto/content-edit.dto.js';
 import { schema } from '@ghost/db';
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -143,6 +144,20 @@ export class SquashMessageDTO {
 }
 
 export class PullRequestDetailDTO extends PullRequestDTO {
+  @ApiProperty({
+    description: 'The issue it is, which its edit history is kept under.',
+  })
+  @IsString()
+  issueId: string;
+
+  @ApiProperty({
+    type: () => LastEditDTO,
+    nullable: true,
+    description:
+      'The last edit of the description; null when it was never edited.',
+  })
+  lastEdit: LastEditDTO | null;
+
   @ApiProperty({
     type: String,
     nullable: true,

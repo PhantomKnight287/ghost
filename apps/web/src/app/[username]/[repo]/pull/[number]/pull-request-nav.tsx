@@ -45,8 +45,10 @@ export function PullRequestNav({
         </TabLink>
       ))}
       <div className="ml-auto flex flex-row items-center justify-center gap-1 text-xs">
-        <span className="text-green-400">+{additions}</span>
-        <span className="text-red-400">-{deletions}</span>
+        <span className="text-emerald-700 dark:text-emerald-400">
+          +{additions}
+        </span>
+        <span className="text-red-700 dark:text-red-400">−{deletions}</span>
       </div>
     </nav>
   );

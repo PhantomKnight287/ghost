@@ -18,7 +18,7 @@ import type { Executor } from '../../lib/db/executor.js';
 import { isoTimestamp } from '../../lib/db/sql.js';
 import type { StoredEvent } from '../../lib/events/events.js';
 import {
-  renderWebhookBody,
+  webhookBodyRenderer,
   type WebhookSender,
 } from '../../lib/webhooks/formats/index.js';
 import {
@@ -111,21 +111,18 @@ export class WebhookFanoutService {
 
     const body = await this.bodyOf(event, name, thread);
     if (!body) return;
+    const render = webhookBodyRenderer(body, this.sender);
     await this.enqueue([
       ...endpoints.map((endpoint) => ({
         endpointId: endpoint.id,
         event: name,
-        body: renderWebhookBody(endpoint.url, body, this.sender),
+        body: render(endpoint.url),
         idempotencyKey: `${event.id}:${endpoint.id}`,
       })),
       ...apps.map((endpoint) => ({
         endpointId: endpoint.id,
         event: name,
-        body: renderWebhookBody(
-          endpoint.url,
-          { ...body, installation: { id: endpoint.installationId } },
-          this.sender,
-        ),
+        body: render(endpoint.url, { id: endpoint.installationId }),
         idempotencyKey: `${event.id}:${endpoint.id}`,
       })),
     ]);
@@ -292,8 +289,7 @@ export class WebhookFanoutService {
       {
         endpointId: endpoint.id,
         event: 'ping',
-        body: renderWebhookBody(
-          endpoint.url,
+        body: webhookBodyRenderer(
           {
             event: 'ping',
             webhook: endpoint,
@@ -307,7 +303,7 @@ export class WebhookFanoutService {
             createdAt: new Date().toISOString(),
           },
           this.sender,
-        ),
+        )(endpoint.url),
         idempotencyKey: `ping:${endpoint.id}:${randomUUID()}`,
       },
     ]);
@@ -578,6 +574,7 @@ export class WebhookFanoutService {
         body.comment = event.payload.comment;
         break;
       case 'pull_request.review_commented':
+      case 'pull_request.review_comment_edited':
       // the thread's first comment stands for the thread
       case 'pull_request_review_thread.resolved':
       case 'pull_request_review_thread.unresolved': {
@@ -602,6 +599,7 @@ export class WebhookFanoutService {
         break;
       }
       case 'pull_request.reviewed':
+      case 'pull_request.review_edited':
       case 'pull_request.review_dismissed': {
         const [review] = await this.db
           .select({
@@ -729,6 +727,8 @@ export class WebhookFanoutService {
         body.from = event.payload.from;
         break;
     }
+    // Events stored before edits carried `changes` have none, and send none.
+    if ('changes' in event.payload) body.changes = event.payload.changes;
     return body;
   }
 

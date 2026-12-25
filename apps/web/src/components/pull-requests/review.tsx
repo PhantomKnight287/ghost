@@ -15,6 +15,7 @@ import { cn } from "cn";
 
 import { DiffHunk } from "@/components/diffs/diff-hunk";
 import { FromNowHoverCard } from "@/components/from-now-card";
+import { EditHistory } from "@/components/issues/edit-history";
 import { CommentItem, commentAnchor } from "@/components/issues/comments";
 import { UserLink } from "@/components/users/user-link";
 import {
@@ -91,6 +92,16 @@ export function ReviewItem({
           via={review.viaApp}
         />
         {text} <FromNowHoverCard date={review.createdAt} />
+        {/* a cleared summary has no card below to say it was edited */}
+        {!review.body && (
+          <EditHistory
+            username={username}
+            repo={repo}
+            targetType="review"
+            targetId={review.id}
+            lastEdit={review.lastEdit}
+          />
+        )}
         {review.dismissalMessage && <Badge variant="outline">Dismissed</Badge>}
         {dismissable && <DismissReview {...viewing} reviewId={review.id} />}
       </div>
@@ -121,6 +132,7 @@ export function ReviewItem({
               commentId={review.id}
               authorUsername={review.authorUsername}
               body={review.body ?? ""}
+              lastEdit={review.lastEdit}
               viewer={viewer}
               canModerate={canModerate}
               header={
@@ -270,6 +282,7 @@ export function ReviewThread({
                 commentId={comment.id}
                 authorUsername={comment.authorUsername}
                 body={comment.body}
+                lastEdit={comment.lastEdit}
                 header={
                   <>
                     <UserLink
@@ -410,9 +423,9 @@ function ReplyBox({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="h-8 min-w-0 flex-1 rounded-md border bg-background px-3 text-left text-sm text-muted-foreground transition-colors hover:border-ring hover:text-foreground"
+        className="h-8 min-w-0 flex-1 truncate rounded-md border bg-background px-3 text-left text-sm text-muted-foreground transition-colors hover:border-ring hover:text-foreground"
       >
-        Write a reply…
+        Reply…
       </button>
     );
   }

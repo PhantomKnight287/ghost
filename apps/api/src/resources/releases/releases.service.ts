@@ -8,6 +8,8 @@ import { and, asc, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import { keyset } from '../../lib/db/keyset.js';
 import { isoTimestamp } from '../../lib/db/sql.js';
+import { forgetEdits } from '../../lib/edits/body-edits.js';
+import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { packRange } from '../../lib/git/merge/merge.js';
 import {
@@ -323,15 +325,34 @@ export class ReleasesService {
       const event = {
         repositoryId: repository.id,
         actorId: target.requesterId,
-        payload: { releaseId: row.id },
       };
       // GitHub sends `edited` only for a change, so publishing an already published release again is silent.
-      const changed = (
-        Object.keys(editableColumns) as (keyof typeof editableColumns)[]
-      ).some((column) => row[column] !== before[column]);
-      if (changed) await publishEvent(tx, { type: 'release.edited', ...event });
+      const changes = await recordEdit(tx, {
+        repositoryId: repository.id,
+        targetType: 'release',
+        targetId: row.id,
+        editorId: target.requesterId,
+        before,
+        after: {
+          name: row.name,
+          body: row.body,
+          isDraft: row.isDraft,
+          isPrerelease: row.isPrerelease,
+        },
+      });
+      if (changes) {
+        await publishEvent(tx, {
+          type: 'release.edited',
+          ...event,
+          payload: { releaseId: row.id, changes },
+        });
+      }
       if (before.isDraft && !row.isDraft) {
-        await publishEvent(tx, { type: 'release.published', ...event });
+        await publishEvent(tx, {
+          type: 'release.published',
+          ...event,
+          payload: { releaseId: row.id },
+        });
       }
       return row;
     });
@@ -363,6 +384,8 @@ export class ReleasesService {
     await this.assets.removeAll(repository, release.id);
     await this.db.transaction(async (tx) => {
       await tx.delete(schema.release).where(eq(schema.release.id, release.id));
+      // after the delete, which waits for an edit in flight to record itself
+      await forgetEdits(tx, 'release', [release.id]);
       await publishEvent(tx, {
         type: 'release.deleted',
         repositoryId: repository.id,

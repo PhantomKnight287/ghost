@@ -21,6 +21,8 @@ import {
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
 import { pgErrorCode } from '../../lib/db/pg-error-code.js';
+import { lastBodyEditOf } from '../../lib/edits/body-edits.js';
+import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import {
   countCommits,
@@ -426,9 +428,15 @@ export class PullRequestsService {
             head: git.headSha,
           })
         : null;
+    const [edits] = await this.db
+      .select({ lastEdit: lastBodyEditOf('issue', schema.issue.id) })
+      .from(schema.issue)
+      .where(eq(schema.issue.id, pullRequest.issueId));
 
     return {
       ...(await this.expandPullRequest(pullRequest)),
+      issueId: pullRequest.issueId,
+      lastEdit: edits?.lastEdit ?? null,
       // The stored head is only refreshed on merge; an open request's diff, and whether a line comment is outdated, go by the branch as it stands.
       headSha: git.headSha,
       mergeBase: git.mergeBase,
@@ -833,7 +841,12 @@ export class PullRequestsService {
     params: PullRequestRef & {
       requesterId: string;
       base: string;
-      write?: ((tx: Executor, alsoEdited?: boolean) => Promise<unknown>) | null;
+      write?:
+        | ((
+            tx: Executor,
+            baseRef?: { from: string; to: string },
+          ) => Promise<unknown>)
+        | null;
     },
   ) {
     const { pullRequest, base } = await this.load(params);
@@ -908,14 +921,24 @@ export class PullRequestsService {
         details: { from: current!.baseRef, to: branch },
       });
       // One issue.edited for the retarget and the edits sent with it.
-      if (params.write) await params.write(tx, true);
-      else
+      const baseRef = { from: current!.baseRef, to: branch };
+      if (params.write) await params.write(tx, baseRef);
+      else {
+        const changes = await recordEdit(tx, {
+          repositoryId: base.id,
+          targetType: 'issue',
+          targetId: pullRequest.issueId,
+          editorId: params.requesterId,
+          before: { base: baseRef.from },
+          after: { base: baseRef.to },
+        });
         await publishEvent(tx, {
           type: 'issue.edited',
           repositoryId: base.id,
           actorId: params.requesterId,
-          payload: { issueId: pullRequest.issueId },
+          payload: { issueId: pullRequest.issueId, changes: changes! },
         });
+      }
       return true;
     });
     const changed = await changing.catch(async (error: unknown) => {

@@ -2374,6 +2374,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repositories/{username}/{repo}/revisions/{targetType}/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every version of an issue, pull request, comment or review's text */
+        get: operations["ContentEditsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repositories/{username}/{repo}/revisions/{revisionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a past version's text */
+        delete: operations["ContentEditsController_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repositories/{username}/{slug}/issue-templates": {
         parameters: {
             query?: never;
@@ -4178,6 +4212,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v3/repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reply to a top-level review comment */
+        post: operations["ReviewCommentsController_reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v3/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/comments": {
         parameters: {
             query?: never;
@@ -4222,7 +4273,8 @@ export interface paths {
         };
         /** One review of a pull request, by its integer id */
         get: operations["GithubReviewsController_get"];
-        put?: never;
+        /** Edit a review's summary, as its author */
+        put: operations["GithubReviewsController_update"];
         post?: never;
         /** Discard your pending review and its comments */
         delete: operations["GithubReviewsController_delete"];
@@ -6561,7 +6613,7 @@ export interface components {
             contexts: string[];
         };
         /** @enum {string} */
-        WebhookEvent: "push" | "issue.opened" | "issue.edited" | "issue.closed" | "issue.reopened" | "issue.deleted" | "issue.assigned" | "issue.unassigned" | "issue.labeled" | "issue.unlabeled" | "issue.commented" | "issue.comment_edited" | "issue.comment_deleted" | "pull_request.opened" | "pull_request.edited" | "pull_request.closed" | "pull_request.reopened" | "pull_request.ready_for_review" | "pull_request.converted_to_draft" | "pull_request.synchronized" | "pull_request.reviewed" | "pull_request.review_dismissed" | "pull_request.review_commented" | "pull_request.review_requested" | "pull_request.review_request_removed" | "pull_request_review_thread.resolved" | "pull_request_review_thread.unresolved" | "pull_request.merged" | "pull_request.stacked" | "commit_status.created" | "check_run.created" | "check_run.completed" | "check_suite.completed" | "label.created" | "label.edited" | "label.deleted" | "release.created" | "release.published" | "release.edited" | "release.deleted" | "star.created" | "star.deleted" | "watch.started" | "fork.created" | "repository.edited" | "repository.transferred" | "member.added" | "member.removed";
+        WebhookEvent: "push" | "issue.opened" | "issue.edited" | "issue.closed" | "issue.reopened" | "issue.deleted" | "issue.assigned" | "issue.unassigned" | "issue.labeled" | "issue.unlabeled" | "issue.commented" | "issue.comment_edited" | "issue.comment_deleted" | "pull_request.opened" | "pull_request.edited" | "pull_request.closed" | "pull_request.reopened" | "pull_request.ready_for_review" | "pull_request.converted_to_draft" | "pull_request.synchronized" | "pull_request.reviewed" | "pull_request.review_dismissed" | "pull_request.review_commented" | "pull_request.review_edited" | "pull_request.review_comment_edited" | "pull_request.review_requested" | "pull_request.review_request_removed" | "pull_request_review_thread.resolved" | "pull_request_review_thread.unresolved" | "pull_request.merged" | "pull_request.stacked" | "commit_status.created" | "check_run.created" | "check_run.completed" | "check_suite.completed" | "label.created" | "label.edited" | "label.deleted" | "release.created" | "release.published" | "release.edited" | "release.deleted" | "star.created" | "star.deleted" | "watch.started" | "fork.created" | "repository.edited" | "repository.transferred" | "member.added" | "member.removed";
         WebhookDTO: {
             id: string;
             url: string;
@@ -6927,6 +6979,12 @@ export interface components {
             to: string;
             files: components["schemas"]["PullRequestFileDTO"][];
         };
+        LastEditDTO: {
+            /** Format: date-time */
+            editedAt: string;
+            /** @description Null once the editor has deleted their account. */
+            editorUsername: string | null;
+        };
         SquashMessageDTO: {
             /** @example Add a feature (#12) */
             title: string;
@@ -6964,6 +7022,10 @@ export interface components {
             updatedAt: string;
             /** @description The stack this request is in, or null. */
             stack: components["schemas"]["PullRequestStackDTO"] | null;
+            /** @description The issue it is, which its edit history is kept under. */
+            issueId: string;
+            /** @description The last edit of the description; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             /** @description Commit the two branches diverged from. */
             mergeBase: string | null;
             /** @description Commits the head branch adds on top of the base. */
@@ -7179,6 +7241,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             /** @description Avatar URL. */
             authorImage: string | null;
             createdAt: string;
@@ -7190,6 +7254,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             /** @description Avatar URL. */
             authorImage: string | null;
             createdAt: string;
@@ -7222,6 +7288,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             /** @description Avatar URL. */
             authorImage: string | null;
             /** @description Head commit when the review was submitted, or started if it is pending. */
@@ -7389,6 +7457,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             closedByUsername: string | null;
             labels: components["schemas"]["LabelDTO"][];
             /**
@@ -7428,6 +7498,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             closedByUsername: string | null;
             labels: components["schemas"]["LabelDTO"][];
             /**
@@ -7456,6 +7528,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             createdAt: string;
             updatedAt: string;
         };
@@ -7479,6 +7553,8 @@ export interface components {
             authorUsername: string;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
+            /** @description The last edit of the text; null when it was never edited. */
+            lastEdit: components["schemas"]["LastEditDTO"] | null;
             /** @description Avatar URL. */
             authorImage: string | null;
             createdAt: string;
@@ -7627,6 +7703,27 @@ export interface components {
         };
         SuggestedIssuesResponseDTO: {
             issues: components["schemas"]["SuggestedIssueDTO"][];
+        };
+        /** @enum {string} */
+        HistoryTarget: "issue" | "issue_comment" | "review" | "review_comment";
+        ContentRevisionDTO: {
+            /** @description What deletes this version; null for the current text, which cannot be deleted. */
+            id: string | null;
+            /** @description The whole text as this version left it; null once deleted. */
+            body: string | null;
+            /** @description Who wrote this version. */
+            editorUsername: string | null;
+            /** Format: date-time */
+            editedAt: string;
+            /** Format: date-time */
+            deletedAt: string | null;
+            deletedByUsername: string | null;
+            /** @description True for whoever wrote this version and for admins. */
+            viewerCanDelete: boolean;
+        };
+        GetContentRevisionsResponseDTO: {
+            /** @description Newest first, ending with the original; empty for a body never edited. */
+            revisions: components["schemas"]["ContentRevisionDTO"][];
         };
         MarkdownIssueTemplateDTO: {
             /** @enum {string} */
@@ -8768,6 +8865,13 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             /**
+             * Format: date-time
+             * @description When the body was last edited; null when it never was.
+             */
+            last_edited_at: string | null;
+            /** @description Who last edited the body. */
+            editor: components["schemas"]["GithubSimpleUserDTO"] | null;
+            /**
              * @description `OWNER` for the repository owner, `NONE` for everyone else: Ghost does not tell members and collaborators apart here.
              * @enum {string}
              */
@@ -8886,6 +8990,13 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             /**
+             * Format: date-time
+             * @description When the body was last edited; null when it never was.
+             */
+            last_edited_at: string | null;
+            /** @description Who last edited the body. */
+            editor: components["schemas"]["GithubSimpleUserDTO"] | null;
+            /**
              * @description `OWNER` for the repository owner, `NONE` for everyone else: Ghost does not tell members and collaborators apart here.
              * @enum {string}
              */
@@ -8963,6 +9074,13 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * Format: date-time
+             * @description When the body was last edited; null when it never was.
+             */
+            last_edited_at: string | null;
+            /** @description Who last edited the body. */
+            editor: components["schemas"]["GithubSimpleUserDTO"] | null;
             html_url: string;
             pull_request_url: string;
             /**
@@ -9029,6 +9147,13 @@ export interface components {
              * @description Null while the review is pending.
              */
             submitted_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the body was last edited; null when it never was.
+             */
+            last_edited_at: string | null;
+            /** @description Who last edited the body. */
+            editor: components["schemas"]["GithubSimpleUserDTO"] | null;
             /** @description The head the review read. */
             commit_id: string;
         };
@@ -9065,6 +9190,10 @@ export interface components {
             event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
             /** @description Replaces the pending review's summary when given. */
             body?: string;
+        };
+        GithubUpdateReviewDTO: {
+            /** @description The review's new summary. */
+            body: string;
         };
         GithubTeamDTO: {
             node_id: string;
@@ -9155,6 +9284,13 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * Format: date-time
+             * @description When the body was last edited; null when it never was.
+             */
+            last_edited_at: string | null;
+            /** @description Who last edited the body. */
+            editor: components["schemas"]["GithubSimpleUserDTO"] | null;
             /** Format: date-time */
             closed_at: string | null;
             /** Format: date-time */
@@ -16225,6 +16361,77 @@ export interface operations {
             };
         };
     };
+    ContentEditsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                targetType: components["schemas"]["HistoryTarget"];
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetContentRevisionsResponseDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    ContentEditsController_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
     ThreadTemplatesController_getIssueTemplates: {
         parameters: {
             query?: never;
@@ -20774,6 +20981,43 @@ export interface operations {
             };
         };
     };
+    ReviewCommentsController_reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+                number: number;
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GithubCommentDTO"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubReviewCommentDTO"];
+                };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
     ReviewCommentsController_listForReview: {
         parameters: {
             query?: {
@@ -20900,6 +21144,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubReviewDTO"];
+                };
+            };
+            /** @description GitHub's error body. A 404 reads `Not Found` whether the resource is missing or the viewer cannot see it. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GithubErrorDTO"];
+                };
+            };
+        };
+    };
+    GithubReviewsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                repo: string;
+                number: number;
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GithubUpdateReviewDTO"];
+            };
+        };
         responses: {
             200: {
                 headers: {

@@ -4,6 +4,7 @@ export * from "./auth.js";
 export * from "./collaborators.js";
 export * from "./checks.js";
 export * from "./commit-statuses.js";
+export * from "./content-edits.js";
 export * from "./imports.js";
 export * from "./issues.js";
 export * from "./notifications.js";

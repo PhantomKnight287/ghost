@@ -60,9 +60,6 @@ export abstract class IssueOrPullRequestFields {
   locked: boolean;
 
   @Field()
-  includesCreatedEdit: boolean;
-
-  @Field()
   viewerCanUpdate: boolean;
 
   @Field(() => URI)

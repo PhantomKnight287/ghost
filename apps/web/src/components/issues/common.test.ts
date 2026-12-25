@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { IssueTimelineItem } from "@/types/issue";
-import { commitRunAt, eventDescription } from "./common";
+import { eventRunAt, eventDescription } from "./common";
 
 const event = (id: string, type: string, actorUsername = "ada") =>
   ({
@@ -12,10 +12,10 @@ const event = (id: string, type: string, actorUsername = "ada") =>
 const comment = (id: string) =>
   ({ kind: "comment", id }) as unknown as IssueTimelineItem;
 
-const ids = (run: ReturnType<typeof commitRunAt>) =>
+const ids = (run: ReturnType<typeof eventRunAt>) =>
   run?.map((commit) => commit.id) ?? null;
 
-describe("commitRunAt", () => {
+describe("eventRunAt", () => {
   const items = [
     event("opened", "opened"),
     event("a", "committed"),
@@ -26,13 +26,27 @@ describe("commitRunAt", () => {
   ];
 
   it("gathers one person's commits in a row into the block that starts them", () => {
-    expect(ids(commitRunAt(items, 1))).toEqual(["a", "b"]);
-    expect(ids(commitRunAt(items, 3))).toEqual(["c"]);
-    expect(ids(commitRunAt(items, 5))).toEqual(["d"]);
+    expect(ids(eventRunAt(items, 1, "committed"))).toEqual(["a", "b"]);
+    expect(ids(eventRunAt(items, 3, "committed"))).toEqual(["c"]);
+    expect(ids(eventRunAt(items, 5, "committed"))).toEqual(["d"]);
   });
 
   it("leaves nothing to render for a commit that continues the block before it", () => {
-    expect(commitRunAt(items, 2)).toBeNull();
+    expect(eventRunAt(items, 2, "committed")).toBeNull();
+  });
+});
+
+describe("eventRunAt over edits", () => {
+  it("keeps edits apart from what came between them", () => {
+    const items = [
+      event("a", "edited"),
+      event("b", "edited"),
+      comment("said"),
+      event("c", "edited"),
+    ];
+    expect(ids(eventRunAt(items, 0, "edited"))).toEqual(["a", "b"]);
+    expect(eventRunAt(items, 1, "edited")).toBeNull();
+    expect(ids(eventRunAt(items, 3, "edited"))).toEqual(["c"]);
   });
 });
 

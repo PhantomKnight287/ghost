@@ -25,6 +25,8 @@ import { currentViaAppId, viaAppOf } from '../../lib/apps/via-app.js';
 import type { Executor } from '../../lib/db/executor.js';
 import { keyset } from '../../lib/db/keyset.js';
 import { escapeLike, isoTimestamp, sameName } from '../../lib/db/sql.js';
+import { forgetEdits, lastBodyEditOf } from '../../lib/edits/body-edits.js';
+import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { assertNotImporting } from '../../lib/imports/importing.js';
 import { canEditThread } from '../../lib/issues/can-edit-thread.js';
@@ -50,7 +52,10 @@ import {
   pendingReviewRequestFor,
   type ReviewRequested,
 } from '../../lib/pull-requests/review-requested.js';
-import { selectReviews } from '../../lib/pull-requests/reviews.js';
+import {
+  notReplyOnly,
+  selectReviews,
+} from '../../lib/pull-requests/reviews.js';
 import {
   ownerNameOf,
   readableRepositoryIds,
@@ -112,6 +117,7 @@ const labelColumns = {
 const commentColumns = {
   id: schema.issueComment.id,
   viaApp: viaAppOf(schema.issueComment.viaAppId),
+  lastEdit: lastBodyEditOf('issue_comment', schema.issueComment.id),
   body: schema.issueComment.body,
   createdAt: isoTimestamp(schema.issueComment.createdAt),
   updatedAt: isoTimestamp(schema.issueComment.updatedAt),
@@ -603,15 +609,15 @@ export class IssuesService {
     return {
       issue,
       base,
-      // `alsoEdited`: the caller changed the issue in the same transaction, so this publishes its one issue.edited.
-      write: (tx: Executor, alsoEdited = false) =>
+      // `baseRef`: the caller retargeted the request in the same transaction, so its edit and this one are one issue.edited.
+      write: (tx: Executor, baseRef?: { from: string; to: string }) =>
         this.writeEdit(tx, {
           issue,
           base,
           requesterId: params.requesterId,
           title,
           body,
-          alsoEdited,
+          baseRef,
         }),
     };
   }
@@ -624,15 +630,21 @@ export class IssuesService {
       requesterId,
       title,
       body,
-      alsoEdited,
+      baseRef,
     }: Awaited<ReturnType<IssuesService['load']>> & {
       requesterId: string;
       title?: string;
       body?: string | null;
-      alsoEdited: boolean;
+      baseRef?: { from: string; to: string };
     },
   ) {
-    const oldTitle = issue.title;
+    const [before] = await tx
+      .select({ title: schema.issue.title, body: schema.issue.body })
+      .from(schema.issue)
+      .where(eq(schema.issue.id, issue.id))
+      .for('no key update');
+    if (!before) throw new IssueNotFoundError();
+    const oldTitle = before.title;
     const [row] = await tx
       .update(schema.issue)
       .set({
@@ -663,16 +675,20 @@ export class IssuesService {
         body,
       );
     }
-    if (
-      alsoEdited ||
-      (title !== undefined && title !== oldTitle) ||
-      (body !== undefined && body !== issue.body)
-    ) {
+    const changes = await recordEdit(tx, {
+      repositoryId: base.id,
+      targetType: 'issue',
+      targetId: issue.id,
+      editorId: requesterId,
+      before: { ...before, base: baseRef?.from },
+      after: { title, body, base: baseRef?.to },
+    });
+    if (changes) {
       await publishEvent(tx, {
         type: 'issue.edited',
         repositoryId: base.id,
         actorId: requesterId,
-        payload: { issueId: issue.id },
+        payload: { issueId: issue.id, changes },
       });
     }
     return row;
@@ -702,6 +718,12 @@ export class IssuesService {
       if (!issue) throw new IssueNotFoundError();
       if (issue.isPullRequest) throw new CannotDeletePullRequestError();
 
+      await forgetEdits(
+        tx,
+        'issue_comment',
+        sql`(select ${schema.issueComment.id} from ${schema.issueComment} where ${schema.issueComment.issueId} = ${issue.id})`,
+      );
+      await forgetEdits(tx, 'issue', [issue.id]);
       await tx.delete(schema.issue).where(eq(schema.issue.id, issue.id));
       await publishEvent(tx, {
         type: 'issue.deleted',
@@ -952,18 +974,32 @@ export class IssuesService {
     }
 
     const updated = await this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({ body: schema.issueComment.body })
+        .from(schema.issueComment)
+        .where(eq(schema.issueComment.id, comment.id))
+        .for('no key update');
+      if (!before) throw new IssueCommentNotFoundError();
+      const changes = await recordEdit(tx, {
+        repositoryId: base.id,
+        targetType: 'issue_comment',
+        targetId: comment.id,
+        editorId: params.requesterId,
+        before,
+        after: { body: params.body },
+      });
       const [row] = await tx
         .update(schema.issueComment)
         .set({ body: params.body })
         .where(eq(schema.issueComment.id, comment.id))
         .returning(commentColumns);
       if (!row) throw new IssueCommentNotFoundError();
-      if (params.body !== comment.body) {
+      if (changes) {
         await publishEvent(tx, {
           type: 'issue.comment_edited',
           repositoryId: base.id,
           actorId: params.requesterId,
-          payload: { issueId: issue.id, commentId: comment.id },
+          payload: { issueId: issue.id, commentId: comment.id, changes },
         });
       }
 
@@ -1018,6 +1054,7 @@ export class IssuesService {
         },
       });
       await this.references.forget(tx, 'comment', comment.id);
+      await forgetEdits(tx, 'issue_comment', [comment.id]);
       await tx
         .update(schema.issue)
         .set({
@@ -1054,6 +1091,7 @@ export class IssuesService {
         and(
           eq(schema.pullRequest.issueId, issue.id),
           isNotNull(schema.pullRequestReview.submittedAt),
+          notReplyOnly,
         ),
       ),
       this.references.mentionsOf(
@@ -1375,6 +1413,16 @@ export class IssuesService {
     }
 
     return this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({
+          name: schema.label.name,
+          description: schema.label.description,
+          color: schema.label.color,
+        })
+        .from(schema.label)
+        .where(eq(schema.label.id, label.id))
+        .for('no key update');
+      if (!before) throw new LabelNotFoundError(label.id);
       const [updated] = await tx
         .update(schema.label)
         .set({
@@ -1388,16 +1436,24 @@ export class IssuesService {
         })
         .where(eq(schema.label.id, label.id))
         .returning(labelColumns);
-      if (
-        updated.name !== label.name ||
-        updated.description !== label.description ||
-        updated.color !== label.color
-      ) {
+      const changes = await recordEdit(tx, {
+        repositoryId: repository.id,
+        targetType: 'label',
+        targetId: label.id,
+        editorId: params.requesterId,
+        before,
+        after: {
+          name: updated.name,
+          description: updated.description,
+          color: updated.color,
+        },
+      });
+      if (changes) {
         await publishEvent(tx, {
           type: 'label.edited',
           repositoryId: repository.id,
           actorId: params.requesterId,
-          payload: { labelId: label.id },
+          payload: { labelId: label.id, changes },
         });
       }
       return updated;
@@ -1426,6 +1482,8 @@ export class IssuesService {
     if (!label) throw new LabelNotFoundError(params.labelId);
     await this.db.transaction(async (tx) => {
       await tx.delete(schema.label).where(eq(schema.label.id, label.id));
+      // after the delete, which waits for an edit in flight to record itself
+      await forgetEdits(tx, 'label', [label.id]);
       await publishEvent(tx, {
         type: 'label.deleted',
         repositoryId: repository.id,
@@ -1639,7 +1697,7 @@ export class IssuesService {
       ),
     ];
 
-    const [authors, closers, labelRows, assigneeRows, viaRows] =
+    const [authors, closers, labelRows, assigneeRows, viaRows, editRows] =
       await Promise.all([
         this.db
           .select({ id: schema.user.id, username: schema.user.username })
@@ -1684,7 +1742,17 @@ export class IssuesService {
               isNotNull(schema.issue.viaAppId),
             ),
           ),
+        this.db
+          .select({
+            issueId: schema.issue.id,
+            lastEdit: lastBodyEditOf('issue', schema.issue.id),
+          })
+          .from(schema.issue)
+          .where(inArray(schema.issue.id, ids)),
       ]);
+    const lastEditByIssue = new Map(
+      editRows.map(({ issueId, lastEdit }) => [issueId, lastEdit]),
+    );
     const viaAppByIssue = new Map(
       viaRows.map(({ issueId, viaApp }) => [issueId, viaApp]),
     );
@@ -1714,6 +1782,7 @@ export class IssuesService {
       isPullRequest: issueRow.isPullRequest,
       authorUsername: authorById.get(issueRow.authorId) ?? '',
       viaApp: viaAppByIssue.get(issueRow.id) ?? null,
+      lastEdit: lastEditByIssue.get(issueRow.id) ?? null,
       closedByUsername: issueRow.closedById
         ? (closerById.get(issueRow.closedById) ?? null)
         : null,

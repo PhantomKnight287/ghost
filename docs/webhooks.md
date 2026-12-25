@@ -145,6 +145,37 @@ Every pull request event's `pullRequest` carries `stack`: `{ number, baseRef, si
 
 `pull_request.stacked` is sent once for each request that joins a stack: one per request when a stack is created, and one per request `add` puts on top. Nothing is sent when requests leave a stack. Its top-level `stack` is the stack as it was when that request joined, so a delivery made after the stack changed still says what happened; `pullRequest.stack` is the stack as it was when the payload was built.
 
+## Edits
+
+Every `*.edited` event except a ruleset's carries `changes`, which holds each field the edit changed: `{ "<field>": { "from": <before>, "to": <after> } }`. Read `to` rather than the object beside it when the two must match: the object is read when the delivery is built, so after two quick edits it already shows the second. A field the edit left alone is not in it, and an edit that changed nothing sends no event.
+
+```json
+{
+  "event": "label.edited",
+  "label": {
+    "id": "lbl_…",
+    "name": "defect",
+    "color": "ff0000",
+    "description": null
+  },
+  "changes": { "name": { "from": "bug", "to": "defect" } }
+}
+```
+
+| Event                                 | Fields `changes` can hold                                                                     |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `issue.edited`, `pull_request.edited` | `title`, `body`, and `base` (the base branch, also when a push deleting it moved the request) |
+| `issue.comment_edited`                | `body`                                                                                        |
+| `pull_request.review_edited`          | `body`                                                                                        |
+| `pull_request.review_comment_edited`  | `body`                                                                                        |
+| `label.edited`                        | `name`, `color`, `description`                                                                |
+| `release.edited`                      | `name`, `body`, `isDraft`, `isPrerelease`                                                     |
+| `repository.edited`                   | `name`, `description`, `visibility`, `defaultBranch`                                          |
+
+`changes` is stored with the event, so a retry sends what was true at the edit. Events published before Ghost kept edits have no `changes`. Deleting a revision does not reach back into events already stored or delivered, which can still be read and redelivered from the webhook's page, so replace a leaked secret as well as deleting it.
+
+In a chat service, an edited text is shown as a diff of the lines that changed, and a rename, a new base branch or a changed setting as its old and new value. A comment on a pending review is announced when its review is submitted, not when it is edited.
+
 ## Retries
 
 - A 2xx response is a success.

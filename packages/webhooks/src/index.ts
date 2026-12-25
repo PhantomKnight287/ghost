@@ -73,6 +73,14 @@ export const WEBHOOK_EVENTS = {
     label: "Someone comments on a pull request's code",
     permission: "pull_requests",
   },
+  "pull_request.review_edited": {
+    label: "A pull request review is edited",
+    permission: "pull_requests",
+  },
+  "pull_request.review_comment_edited": {
+    label: "A comment on a pull request's code is edited",
+    permission: "pull_requests",
+  },
   "pull_request.review_requested": {
     label: "A review is requested on a pull request",
     permission: "pull_requests",

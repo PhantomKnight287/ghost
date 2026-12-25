@@ -141,6 +141,8 @@ export const GRAPHQL_TYPE_PERMISSIONS: Record<string, Needs> = {
   UpdateRepositoryPayload: 'metadata',
   User: 'metadata',
   UserConnection: 'metadata',
+  UserContentEdit: ['issues', 'pull_requests'],
+  UserContentEditConnection: ['issues', 'pull_requests'],
   Workflow: 'checks',
   WorkflowRun: 'checks',
 };

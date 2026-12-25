@@ -15,6 +15,7 @@ import {
 import { viaAppOf } from '../../../lib/apps/via-app.js';
 import { DATABASE } from '../../../database/database.module.js';
 import { isoTimestamp, sameName } from '../../../lib/db/sql.js';
+import { lastBodyEditOf } from '../../../lib/edits/body-edits.js';
 import {
   GithubNotFoundError,
   GithubValidationError,
@@ -369,6 +370,9 @@ export class GithubIssuesService {
           issue.authorUsername,
           ...issue.assignees,
           ...(issue.closedByUsername ? [issue.closedByUsername] : []),
+          ...(issue.lastEdit?.editorUsername
+            ? [issue.lastEdit.editorUsername]
+            : []),
         ]),
         labels: issues.flatMap((issue) => issue.labels),
       }),
@@ -391,7 +395,12 @@ export class GithubIssuesService {
 
   async comments(repository: RepositoryNode, comments: RestCommentSource[]) {
     const context = await this.context(repository, {
-      logins: comments.map((comment) => comment.authorUsername),
+      logins: comments.flatMap((comment) => [
+        comment.authorUsername,
+        ...(comment.lastEdit?.editorUsername
+          ? [comment.lastEdit.editorUsername]
+          : []),
+      ]),
       labels: [],
     });
     return comments.map((comment) => toCommentRest(comment, context));
@@ -415,6 +424,7 @@ export class GithubIssuesService {
         id: schema.issueComment.id,
         numericId: schema.issueComment.numericId,
         viaApp: viaAppOf(schema.issueComment.viaAppId),
+        lastEdit: lastBodyEditOf('issue_comment', schema.issueComment.id),
         body: schema.issueComment.body,
         createdAt: isoTimestamp(schema.issueComment.createdAt),
         updatedAt: isoTimestamp(schema.issueComment.updatedAt),

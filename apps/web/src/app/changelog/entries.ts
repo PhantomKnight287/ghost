@@ -9,6 +9,11 @@ export const CHANGELOG: {
   body: string;
 }[] = [
   {
+    date: "2026-12-25",
+    title: "Edit history",
+    body: 'Descriptions, comments, reviews and line comments say when they were edited. Click "edited" to see every version, who wrote it and what it changed. Whoever wrote a version, or an admin, can delete its text, such as a pasted secret. Webhooks for edits now carry `changes` with each field before and after, editing a review or a line comment sends an event too, and Slack, Discord, Google Chat and Teams messages show what an edit changed.',
+  },
+  {
     date: "2026-12-24",
     title: "MIT license",
     body: "Ghost is now licensed under MIT, so you can use, change and redistribute it.",

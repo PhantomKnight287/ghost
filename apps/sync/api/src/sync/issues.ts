@@ -409,7 +409,7 @@ export async function deleteIssue(
 }
 
 /**
- * Copies label `name`'s colour and description. With `previousName` (a rename, which GitHub reports), the counterpart is renamed rather than a second label created.
+ * Copies label `name`'s colour and description. With `previousName` (a rename), the counterpart is renamed rather than a second label created.
  */
 export async function syncLabelDefinition(
   ctx: SyncContext,

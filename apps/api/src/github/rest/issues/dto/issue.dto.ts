@@ -338,6 +338,21 @@ export class GithubIssueDTO {
   @ApiProperty({ format: 'date-time' })
   updated_at: string;
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the body was last edited; null when it never was.',
+  })
+  last_edited_at: string | null;
+
+  @ApiProperty({
+    type: GithubSimpleUserDTO,
+    nullable: true,
+    description: 'Who last edited the body.',
+  })
+  editor: GithubSimpleUserDTO | null;
+
   @ApiProperty(AUTHOR_ASSOCIATION)
   author_association: string;
 
@@ -385,6 +400,21 @@ export class GithubIssueCommentDTO {
 
   @ApiProperty({ format: 'date-time' })
   updated_at: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the body was last edited; null when it never was.',
+  })
+  last_edited_at: string | null;
+
+  @ApiProperty({
+    type: GithubSimpleUserDTO,
+    nullable: true,
+    description: 'Who last edited the body.',
+  })
+  editor: GithubSimpleUserDTO | null;
 
   @ApiProperty(AUTHOR_ASSOCIATION)
   author_association: string;

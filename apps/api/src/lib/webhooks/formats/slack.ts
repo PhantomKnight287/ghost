@@ -1,5 +1,5 @@
 import type { WebhookFormat } from './index.js';
-import { summaryOf } from './message.js';
+import { diffBlock, summaryOf } from './message.js';
 
 /** Slack incoming webhooks: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks */
 export const slack: WebhookFormat = {
@@ -25,6 +25,7 @@ export const slack: WebhookFormat = {
       text: [
         `[${escape(message.context)}] ${message.url ? `<${message.url}|${summary}>` : summary}`,
         ...(quoted ? [`>${quoted.replaceAll('\n', '\n>')}`] : []),
+        ...diffBlock(message, escape),
       ].join('\n'),
       unfurl_links: false,
     };

@@ -115,23 +115,22 @@ export function eventDescription(
 
 type TimelineEvent = Extract<IssueTimelineItem, { kind: "event" }>["event"];
 
-const isCommitBy = (item: IssueTimelineItem | undefined, actor: string) =>
-  item?.kind === "event" &&
-  item.event.type === "committed" &&
-  item.event.actorUsername === actor;
-
-/** The commits one person added in a row, starting at `index`, which read as one block; null for a commit that continues the block before it. */
-export function commitRunAt(
+/** The events of `type` one person made in a row, starting at `index`, which read as one block; null for one that continues the block before it. */
+export function eventRunAt(
   items: IssueTimelineItem[],
   index: number,
+  type: TimelineEvent["type"],
 ): TimelineEvent[] | null {
   const item = items[index];
   if (item?.kind !== "event") return null;
-  const actor = item.event.actorUsername;
-  if (isCommitBy(items[index - 1], actor)) return null;
+  const continues = (other: IssueTimelineItem | undefined) =>
+    other?.kind === "event" &&
+    other.event.type === type &&
+    other.event.actorUsername === item.event.actorUsername;
+  if (continues(items[index - 1])) return null;
 
   const run: TimelineEvent[] = [];
-  for (let at = index; isCommitBy(items[at], actor); at++) {
+  for (let at = index; continues(items[at]); at++) {
     const next = items[at];
     if (next.kind === "event") run.push(next.event);
   }

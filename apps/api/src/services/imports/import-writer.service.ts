@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import { excluded } from '../../lib/db/sql.js';
+import { forgetEdits } from '../../lib/edits/body-edits.js';
 import { attributed } from '../../lib/imports/attribution.js';
 import type { Executor } from '../../lib/db/executor.js';
 import type {
@@ -104,6 +105,13 @@ export class ImportWriterService {
           })
           .returning({ id: schema.issue.id });
 
+        // a re-import replaces what was here, so its history is no longer this content's
+        await forgetEdits(
+          tx,
+          'issue_comment',
+          sql`(select ${schema.issueComment.id} from ${schema.issueComment} where ${schema.issueComment.issueId} = ${row.id})`,
+        );
+        await forgetEdits(tx, 'issue', [row.id]);
         await tx
           .delete(schema.issueComment)
           .where(eq(schema.issueComment.issueId, row.id));
