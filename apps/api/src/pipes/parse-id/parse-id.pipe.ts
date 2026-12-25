@@ -4,7 +4,7 @@ import { GithubNotFoundError } from '../../lib/github/github.errors.js';
 
 const INT4_MAX = 2_147_483_647;
 
-/** Reads an id or number out of a GitHub-compatible path. One its column could not hold is as absent as any unknown id, where Postgres would fail on it, or rounding could land it on another row. */
+/** Reads an id or number out of a GitHub-compatible path. One its column could not hold is not found, like an unknown id, where Postgres would fail on it, or rounding could land it on another row. */
 @Injectable()
 export class ParseIdPipe implements PipeTransform<string, number> {
   constructor(private readonly max: number) {}
