@@ -195,7 +195,7 @@ Rename to `pack-<those 20 bytes in hex>.pack`, then `.idx`. The `.idx` goes last
 **Interfaces:**
 
 - Consumes: `compact`, `revert`.
-- Usage: `node dist/scripts/compact-repositories.js [--dry-run] [--revert] [<owner>/<slug>]`. `--revert` requires a repository. `COMPACT_MIN_LAYERS` defaults to 20.
+- Usage: `node dist/scripts/compact-repositories.js [--dry-run | --revert] [<owner>/<slug>]`. Without a repository, either covers them all. `COMPACT_MIN_LAYERS` defaults to 20.
 
 - [ ] **Step 1: Implement.** One repository at a time. A failure is reported and the run continues, exiting 1 at the end. Print one line per compacted repository with its seq, layer count and both sizes, then a summary.
 - [ ] **Step 2: Check it against the local stack** (`compose.yaml`): push 20 commits to a repository, wait out or backdate the hour in a scratch copy of the log, then run the dry run, the real run, a clone with the cache removed, and `--revert`. Expected: the API log shows the checkpoint installed, and the clone passes `git fsck`.
@@ -220,7 +220,7 @@ Each step is the operator's, and changes production:
 3. Compact `ghost/ghost` alone, open it with an empty cache, and compare the API log with October's 11,342 ms for 134 layers.
 4. Merge PR 3.
 
-To undo: stop the schedule, run `--revert` on each compacted repository, and only then roll back code older than PR 1.
+To undo: stop the schedule, run `--revert`, which covers every repository and fork, and only then roll back code older than PR 1.
 
 ## Known gaps, for the pull requests
 
