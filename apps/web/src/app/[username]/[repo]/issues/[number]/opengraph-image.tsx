@@ -30,7 +30,7 @@ export default async function Image({
     title: data.title,
     description: data.body,
     stats: [
-      { icon: "user", label: data.authorUsername },
+      { icon: "user", label: data.authorName ?? data.authorUsername },
       { icon: "messageSquare", label: plural(data.commentCount, "comment") },
       ...(data.labels.length
         ? [

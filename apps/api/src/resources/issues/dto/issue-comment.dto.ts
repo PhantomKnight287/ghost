@@ -25,6 +25,13 @@ export class IssueCommentDTO {
   authorUsername: string;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  authorName: string | null;
+
+  @ApiProperty({
     type: () => ViaAppDTO,
     nullable: true,
     description:

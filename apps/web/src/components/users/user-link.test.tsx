@@ -5,10 +5,12 @@ import { UserLink, UserName } from "./user-link";
 
 describe("UserLink", () => {
   test("shows a bot by its app's name, badged, linking to the app", () => {
-    const html = renderToStaticMarkup(<UserLink username="sync-bot[bot]" />);
+    const html = renderToStaticMarkup(
+      <UserLink username="sync-bot[bot]" name="Sync Bot" />,
+    );
 
     expect(html).toContain('href="/apps/sync-bot"');
-    expect(html).toContain("sync-bot");
+    expect(html).toContain("Sync Bot");
     expect(html).toContain(">bot<");
     expect(html).not.toContain("[bot]");
   });
@@ -23,7 +25,7 @@ describe("UserLink", () => {
 });
 
 describe("UserName", () => {
-  test("shows a bot by its app's slug with a badge", () => {
+  test("shows a bot by its app's slug when its name is not known", () => {
     const html = renderToStaticMarkup(<UserName username="sync-bot[bot]" />);
 
     expect(html).toContain("sync-bot");
@@ -33,5 +35,23 @@ describe("UserName", () => {
 
   test("shows a user as written", () => {
     expect(renderToStaticMarkup(<UserName username="ada" />)).toBe("ada");
+  });
+});
+
+describe("display names", () => {
+  test("shows a person by display name, with the username on hover", () => {
+    const html = renderToStaticMarkup(
+      <UserLink username="ada" name="Ada Lovelace" />,
+    );
+
+    expect(html).toContain("Ada Lovelace");
+    expect(html).toContain('title="@ada"');
+    expect(html).toContain('href="/ada"');
+  });
+
+  test("falls back to the username when the display name is blank", () => {
+    expect(renderToStaticMarkup(<UserName username="ada" name="  " />)).toBe(
+      "ada",
+    );
   });
 });

@@ -161,7 +161,10 @@ export function EditHistory({
               onSelect={() => setSelected(revision.editedAt)}
             >
               <span className="min-w-0 truncate font-medium">
-                <Editor username={revision.editorUsername} />
+                <Editor
+                  username={revision.editorUsername}
+                  name={revision.editorName}
+                />
               </span>
               <span className="shrink-0 text-muted-foreground">
                 {index === edits
@@ -224,8 +227,14 @@ export function EditHistory({
   );
 }
 
-function Editor({ username }: { username: string | null }) {
-  return username ? <UserName username={username} /> : "Someone";
+function Editor({
+  username,
+  name,
+}: {
+  username: string | null;
+  name?: string | null;
+}) {
+  return username ? <UserName username={username} name={name} /> : "Someone";
 }
 
 /** One version against the one before it, with the way to its neighbours. The original, and a version whose predecessor was deleted, have nothing to compare with and read as plain text. */
@@ -264,7 +273,10 @@ function RevisionDialog({
         </DialogTitle>
         <DialogDescription>
           <span className="font-medium text-foreground">
-            <Editor username={revision.editorUsername} />
+            <Editor
+              username={revision.editorUsername}
+              name={revision.editorName}
+            />
           </span>{" "}
           {previous ? "edited" : "wrote this"}{" "}
           <FromNowHoverCard date={revision.editedAt} />
@@ -280,8 +292,11 @@ function RevisionDialog({
             <span>
               {revision.deletedByUsername ? (
                 <>
-                  <Editor username={revision.deletedByUsername} /> deleted this
-                  version
+                  <Editor
+                    username={revision.deletedByUsername}
+                    name={revision.deletedByName}
+                  />{" "}
+                  deleted this version
                 </>
               ) : (
                 "This version was deleted"

@@ -21,6 +21,13 @@ export class LastEditDTO {
     description: 'Null once the editor has deleted their account.',
   })
   editorUsername: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  editorName: string | null;
 }
 
 export class ContentRevisionsParamsDTO {
@@ -52,6 +59,13 @@ export class ContentRevisionDTO {
   })
   editorUsername: string | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  editorName: string | null;
+
   @ApiProperty({ format: 'date-time' })
   editedAt: string;
 
@@ -60,6 +74,9 @@ export class ContentRevisionDTO {
 
   @ApiProperty({ type: String, nullable: true })
   deletedByUsername: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'Display name.' })
+  deletedByName: string | null;
 
   @ApiProperty({
     description: 'True for whoever wrote this version and for admins.',

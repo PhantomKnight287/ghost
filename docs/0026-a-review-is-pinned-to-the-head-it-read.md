@@ -14,7 +14,7 @@ Every comment must sit inside a hunk of the diff as it stands, on the side it na
 
 A reviewer's standing verdict is their latest approval or request for changes; a later comment-only review, a reply's included, leaves it in place. Anyone with `write` can dismiss it with a message, after which that reviewer has no standing verdict; an older one does not come back. Verdicts do not gate merging: that is branch protection's job.
 
-Only its author edits a comment or summary, so nobody's words are changed under their name; authors and `write` delete comments. Deleting a thread's first comment deletes its replies, and every comment-only review left with nothing to say, the replies' own included, goes with them.
+Only its author edits a comment or summary, so nobody's words are changed under their name. Ticking a task list box changes no words, so anyone with `write` may do that, and the edit history names them; authors and `write` delete comments. Deleting a thread's first comment deletes its replies, and every comment-only review left with nothing to say, the replies' own included, goes with them.
 
 `#123` in a summary, line comment or reply is recorded like a comment's, keyed by the review or comment id. A pending comment's mentions are recorded when it is submitted.
 

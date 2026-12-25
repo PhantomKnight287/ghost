@@ -27,6 +27,7 @@ export function PeoplePicker({
   repo,
   pullRequest,
   value,
+  known = [],
   onChange,
   viewer,
   id,
@@ -36,6 +37,8 @@ export function PeoplePicker({
   repo: string;
   pullRequest?: number;
   value: string[];
+  /** People already picked, whose names no search has loaded yet. */
+  known?: { username: string; name: string }[];
   onChange: (people: string[]) => void;
   viewer?: string | null;
   id?: string;
@@ -59,6 +62,10 @@ export function PeoplePicker({
     });
   const byName = new Map<string, { name: string | null; image: string | null }>(
     [
+      ...known.map(
+        (person) =>
+          [person.username, { name: person.name, image: null }] as const,
+      ),
       ...teams.map(
         (team) =>
           [
@@ -74,7 +81,10 @@ export function PeoplePicker({
     <div className="flex flex-col gap-1.5">
       <Combobox
         multiple
-        items={[...byName.keys()]}
+        items={[
+          ...teams.map((team) => `${username}/${team.slug}`),
+          ...users.map((user) => user.username),
+        ]}
         // the API matched already
         filter={null}
         value={value}
@@ -89,7 +99,7 @@ export function PeoplePicker({
               <Fragment>
                 {selected.map((name) => (
                   <ComboboxChip key={name}>
-                    <UserName username={name} />
+                    <UserName username={name} name={byName.get(name)?.name} />
                   </ComboboxChip>
                 ))}
                 <ComboboxChipsInput
@@ -98,7 +108,7 @@ export function PeoplePicker({
                     selected.length
                       ? ""
                       : pullRequest === undefined
-                        ? "Search by username"
+                        ? "Search by name or username"
                         : "Search people and teams"
                   }
                 />
@@ -117,18 +127,16 @@ export function PeoplePicker({
                   <Users className="size-5 text-muted-foreground" />
                 ) : (
                   <ProfileAvatar
-                    name={name}
+                    name={byName.get(name)?.name ?? name}
                     image={byName.get(name)?.image}
                     className="size-5"
                     fallbackClassName="text-[10px]"
                   />
                 )}
                 <span className="flex items-center gap-1 font-medium">
-                  <UserName username={name} />
+                  <UserName username={name} name={byName.get(name)?.name} />
                 </span>
-                <span className="truncate text-muted-foreground">
-                  {byName.get(name)?.name}
-                </span>
+                <span className="truncate text-muted-foreground">{name}</span>
               </ComboboxItem>
             )}
           </ComboboxList>

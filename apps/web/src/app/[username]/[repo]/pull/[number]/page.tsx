@@ -118,6 +118,7 @@ export default async function PullRequestPage({
             <>
               <UserLink
                 username={pull.data.authorUsername}
+                name={pull.data.authorName}
                 image={pull.data.authorImage}
                 avatar="sm"
               />

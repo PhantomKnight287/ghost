@@ -46,6 +46,9 @@ export class OauthAppAccessDTO {
   })
   requestedBy: string | null;
 
+  @ApiProperty({ type: String, nullable: true, description: 'Display name.' })
+  requestedByName: string | null;
+
   @ApiProperty()
   requestedAt: string;
 

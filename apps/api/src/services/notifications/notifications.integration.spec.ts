@@ -21,6 +21,7 @@ import { IssuesService } from '../../resources/issues/issues.service.js';
 import { NotificationsService } from '../../resources/notifications/notifications.service.js';
 import { OutboxService } from '../events/outbox.service.js';
 import { RepositoryAccessService } from '../git/repository-access/repository-access.service.js';
+import type { MergedPullReferencesService } from '../issues/merged-pull-references.service.js';
 import { IssueReferencesService } from '../issues/issue-references.service.js';
 import { UsersService } from '../users/users.service.js';
 import { NotifierService } from './notifier.service.js';
@@ -118,6 +119,7 @@ describe.skipIf(!CONNECTION)('notifications', () => {
       new IssueReferencesService(db),
       noRanges,
       noPullRefs,
+      { close: async () => {} } as unknown as MergedPullReferencesService,
     );
     sendThreadEmail = vi.fn();
     notifier = new NotifierService(db, access, {
@@ -284,6 +286,61 @@ describe.skipIf(!CONNECTION)('notifications', () => {
     ).resolves.toEqual({ level: 'participating' });
   });
 
+  it('notifies only those an edit newly mentions, once', async () => {
+    const issue = await open('@ntf-alice look');
+    const comment = await issues.createComment({
+      ...ref(CAROL, issue.number),
+      body: 'hm',
+    });
+    await outbox.drain();
+    await db.delete(schema.notification);
+    sendThreadEmail.mockClear();
+
+    await issues.updateIssue({
+      ...ref(OWNER, issue.number),
+      body: { body: '@ntf-alice and @ntf-bob look' },
+    });
+    await outbox.drain();
+    expect(await notified(issue.id)).toEqual({
+      [BOB]: { reason: 'mentioned', eventType: 'issue.edited', unread: true },
+    });
+    expect(sendThreadEmail.mock.calls).toEqual([
+      [
+        'ntf-bob@example.com',
+        expect.objectContaining({
+          template: 'thread-comment',
+          context: expect.objectContaining({ edited: true }),
+        }),
+      ],
+    ]);
+
+    await db.delete(schema.notification);
+    await issues.updateIssue({
+      ...ref(OWNER, issue.number),
+      body: { title: 'Bells', body: '@ntf-alice and @ntf-bob look again' },
+    });
+    await issues.updateIssue({
+      ...ref(OWNER, issue.number),
+      body: { title: 'Renamed' },
+    });
+    await outbox.drain();
+    expect(await notified(issue.id)).toEqual({});
+
+    await issues.updateComment({
+      ...ref(CAROL, issue.number),
+      commentId: comment.id,
+      body: 'hm @ntf-alice',
+    });
+    await outbox.drain();
+    expect(await notified(issue.id)).toEqual({
+      [ALICE]: {
+        reason: 'mentioned',
+        eventType: 'issue.comment_edited',
+        unread: true,
+      },
+    });
+  });
+
   it('never notifies or subscribes someone mentioned in a repository they cannot read', async () => {
     const hidden = await issues.createIssue({
       username: 'ntf-owner',
@@ -347,7 +404,7 @@ describe.skipIf(!CONNECTION)('notifications', () => {
 
     await issues.updateIssue({
       ...ref(CAROL, issue.number),
-      body: { title: 'Bell count', body: '@ntf-alice see this' },
+      body: { title: 'Bell count', body: 'see this' },
     });
     await outbox.drain();
 

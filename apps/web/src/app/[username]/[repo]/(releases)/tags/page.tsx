@@ -1,3 +1,4 @@
+import { atLeast } from "@ghost/permissions";
 import { GitCommitHorizontal, Tag } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -6,13 +7,19 @@ import { CursorPagination } from "@/components/cursor-pagination";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { CommitVerificationBadge } from "@/components/repositories/commit-verification";
 import { ProtectedRefBadge } from "@/components/rulesets/protected-ref-badge";
-import { createServerClient, notFoundIfHidden } from "@/lib/api/server";
+import {
+  createServerClient,
+  getViewerRole,
+  notFoundIfHidden,
+} from "@/lib/api/server";
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
+
+import { DeleteTagButton } from "./delete-tag-button";
 
 export async function generateMetadata({
   params,
@@ -30,7 +37,8 @@ export default async function TagsPage({
   const pageCursor = typeof cursor === "string" ? cursor : undefined;
 
   const client = await createServerClient();
-  const [tags, protectedRefs] = await Promise.all([
+  const [role, tags, protectedRefs] = await Promise.all([
+    getViewerRole(username, repo),
     client.GET("/api/repositories/{username}/{slug}/tags", {
       params: { path: { username, slug: repo }, query: { cursor: pageCursor } },
     }),
@@ -41,6 +49,8 @@ export default async function TagsPage({
 
   notFoundIfHidden(tags.response);
   if (!tags.data) throw new Error(`Failed to list tags of ${username}/${repo}`);
+
+  const canWrite = atLeast(role, "write");
 
   return (
     <div className="flex flex-col gap-4">
@@ -94,6 +104,13 @@ export default async function TagsPage({
                   <GitCommitHorizontal className="size-3.5" />
                   <code>{tag.sha.slice(0, 7)}</code>
                 </Link>
+                {canWrite && (
+                  <DeleteTagButton
+                    username={username}
+                    repo={repo}
+                    tag={tag.name}
+                  />
+                )}
               </li>
             );
           })}

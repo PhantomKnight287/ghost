@@ -69,6 +69,7 @@ export function Timeline({
             <>
               <UserLink
                 username={item.authorUsername}
+                name={item.authorName}
                 image={item.authorImage}
                 avatar="sm"
                 via={item.viaApp}
@@ -88,6 +89,7 @@ export function Timeline({
           <p className="text-muted-foreground">
             <UserLink
               username={item.event.actorUsername}
+              name={item.event.actorName}
               image={item.event.actorImage}
               avatar="xs"
               className="align-middle"
@@ -126,6 +128,7 @@ export function Timeline({
         <p key={item.id} className="px-4 text-xs text-muted-foreground">
           <UserLink
             username={item.event.actorUsername}
+            name={item.event.actorName}
             image={item.event.actorImage}
             avatar="xs"
             className="align-middle"
@@ -143,6 +146,7 @@ export function Timeline({
         <p key={item.id} className="px-4 text-xs text-muted-foreground">
           <UserLink
             username={event.actorUsername}
+            name={event.actorName}
             image={event.actorImage}
             avatar="xs"
             className="align-middle"
@@ -173,6 +177,7 @@ export function Timeline({
         <p key={item.id} className="px-4 text-xs text-muted-foreground">
           <UserLink
             username={event.actorUsername}
+            name={event.actorName}
             image={event.actorImage}
             avatar="xs"
             className="align-middle"
@@ -188,7 +193,10 @@ export function Timeline({
               {username}/{event.requestedTeamSlug}
             </Link>
           ) : (
-            <UserLink username={event.requestedReviewerUsername ?? ""} />
+            <UserLink
+              username={event.requestedReviewerUsername ?? ""}
+              name={event.requestedReviewerName}
+            />
           )}{" "}
           · <FromNowHoverCard date={event.createdAt} />
         </p>
@@ -202,6 +210,7 @@ export function Timeline({
           <p>
             <UserLink
               username={event.actorUsername}
+              name={event.actorName}
               image={event.actorImage}
               avatar="xs"
               className="align-middle"
@@ -234,6 +243,7 @@ export function Timeline({
         <p key={item.id} className="px-4 text-xs text-muted-foreground">
           <UserLink
             username={event.actorUsername}
+            name={event.actorName}
             image={event.actorImage}
             avatar="xs"
             className="align-middle"
@@ -281,7 +291,8 @@ export function Timeline({
         ) : (
           <GitCommitHorizontal className="size-3.5" />
         )}
-        <UserLink username={item.actorUsername} /> mentioned this in
+        <UserLink username={item.actorUsername} name={item.actorName} />{" "}
+        mentioned this in
         {item.source ? (
           <Link
             href={`${base}/${item.source.isPullRequest ? "pull" : "issues"}/${item.source.number}`}

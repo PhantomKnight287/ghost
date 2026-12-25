@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import type { PullRefsService } from '../../services/git/pull-refs/pull-refs.service.js';
+import type { MergedPullReferencesService } from '../../services/issues/merged-pull-references.service.js';
 import { IssueReferencesService } from '../../services/issues/issue-references.service.js';
 import type { PullRequestRangesService } from '../../services/pull-requests/pull-request-ranges.service.js';
 import { UsersService } from '../../services/users/users.service.js';
@@ -58,6 +59,7 @@ describe.skipIf(!CONNECTION)('the timeline GitHub views translate', () => {
       new IssueReferencesService(db),
       { atClose: async () => null } as unknown as PullRequestRangesService,
       {} as PullRefsService,
+      { close: async () => {} } as unknown as MergedPullReferencesService,
     );
   });
 

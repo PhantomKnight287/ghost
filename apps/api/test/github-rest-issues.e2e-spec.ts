@@ -105,6 +105,33 @@ describe.skipIf(!hasBackends)(
     });
 
     describe('issues', () => {
+      it('answers an id or number past its column with 404', async () => {
+        const past = '9223372036854775807';
+        for (const path of [
+          '/issues/2147483648',
+          '/issues/2147483648/labels',
+          '/issues/2147483648/timeline',
+          `/issues/events/${past}`,
+          `/issues/comments/${past}`,
+          '/pulls/2147483648',
+          '/pulls/2147483648/reviews',
+          '/pulls/2147483648/requested_reviewers',
+          `/pulls/comments/${past}`,
+          `/pulls/${pullRequestNumber}/reviews/${past}`,
+          '/stacks/2147483648',
+          `/releases/${past}`,
+          `/releases/assets/${past}`,
+          `/rulesets/${past}`,
+          `/check-runs/${past}`,
+          `/check-suites/${past}`,
+        ])
+          expect([
+            path,
+            (await get(`${repo}${path}`, owner.key)).status,
+          ]).toEqual([path, 404]);
+        await get(`/user/${past}`, owner.key).expect(404);
+      });
+
       it('opens an issue with integer ids, creating the labels it names', async () => {
         const response = await send(
           'post',

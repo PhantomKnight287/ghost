@@ -257,6 +257,7 @@ describe.skipIf(!hasBackends)('edit history', () => {
     expect(issue.lastEdit).toEqual({
       editedAt: expect.any(String),
       editorUsername: otherName,
+      editorName: 'E2E',
     });
 
     const seen = await revisions('issue', issue.id, other);
@@ -460,5 +461,29 @@ describe.skipIf(!hasBackends)('edit history', () => {
       .set('cookie', stranger.cookie)
       .expect(404);
     await edit('patch', '', { visibility: 'public' }).expect(200);
+  });
+
+  it('lets a writer tick a task in a comment someone else wrote, and nothing more', async () => {
+    const number = await openIssue('Tasks', 'x');
+    const body = '<!-- bot -->\n- [ ] Trigger review';
+    const ticked = '<!-- bot -->\n- [x] Trigger review';
+    const { id } = (
+      await edit('post', `/issues/${number}/comments`, { body }).expect(201)
+    ).body;
+    const path = `/issues/${number}/comments/${id}`;
+    const reader = await signUp(app, `${ownerName}r`);
+
+    await edit('patch', path, { body: ticked }, reader).expect(403);
+    await edit('patch', path, { body: `${ticked} now` }, other).expect(403);
+    const { body: updated } = await edit(
+      'patch',
+      path,
+      { body: ticked },
+      other,
+    ).expect(200);
+    expect(updated).toMatchObject({ body: ticked, authorUsername: ownerName });
+    expect((await revisions('issue_comment', id))[0]).toMatchObject({
+      editorUsername: otherName,
+    });
   });
 });

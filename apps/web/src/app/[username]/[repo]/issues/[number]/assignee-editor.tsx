@@ -23,13 +23,14 @@ export function AssigneeEditor({
   username: string;
   repo: string;
   number: number;
-  assignees: string[];
+  assignees: { username: string; name: string }[];
   viewer?: string | null;
   canEdit: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(assignees);
+  const assigned = assignees.map((person) => person.username);
+  const [draft, setDraft] = useState(assigned);
 
   const save = useAction(setIssueAssignees, {
     onSuccess: () => {
@@ -48,7 +49,7 @@ export function AssigneeEditor({
           onEdit={
             canEdit
               ? () => {
-                  setDraft(assignees);
+                  setDraft(assigned);
                   setEditing(true);
                 }
               : undefined
@@ -81,9 +82,9 @@ export function AssigneeEditor({
           </p>
         ) : (
           <ul className="flex flex-col gap-1">
-            {assignees.map((name) => (
-              <li key={name} className="text-xs">
-                <UserLink username={name} />
+            {assignees.map((person) => (
+              <li key={person.username} className="text-xs">
+                <UserLink username={person.username} name={person.name} />
               </li>
             ))}
           </ul>
@@ -105,6 +106,7 @@ export function AssigneeEditor({
         username={username}
         repo={repo}
         value={draft}
+        known={assignees}
         onChange={setDraft}
         viewer={viewer}
         disabled={save.isExecuting}

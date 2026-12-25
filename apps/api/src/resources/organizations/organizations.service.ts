@@ -63,6 +63,7 @@ export class OrganizationsService {
           organization: summaryColumns,
           role: schema.invitation.role,
           invitedByUsername: inviter.username,
+          invitedByName: inviter.name,
           expiresAt: isoTimestamp(schema.invitation.expiresAt),
         })
         .from(schema.invitation)

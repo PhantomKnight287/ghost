@@ -260,6 +260,94 @@ describe.skipIf(!hasBackends)('What an installation token writes', () => {
       .toBe(botUserId);
   });
 
+  it('gives everyone a display name, a bot its app’s', async () => {
+    const octokit = await octokitApp.getInstallationOctokit(installationId);
+    const { data: issue } = await octokit.request(`POST ${base()}/issues`, {
+      title: 'by the bot',
+    });
+    await octokit.request(`POST ${base()}/issues/{issue_number}/comments`, {
+      issue_number: issue.number,
+      body: 'bot says',
+    });
+    await api()
+      .post(`/api/v3${base()}/issues/${issue.number}/comments`)
+      .set('authorization', `token ${installer.key}`)
+      .send({ body: 'person says' })
+      .expect(201);
+    const [app] = await db
+      .select({ name: schema.app.name })
+      .from(schema.app)
+      .where(eq(schema.app.botUserId, botUserId));
+    const at = `/api/repositories/${installerName}/${repo}/issues/${issue.number}`;
+    const read = async (path: string) =>
+      (await api().get(path).set('cookie', installer.cookie).expect(200)).body;
+
+    await api()
+      .post(`/api/v3${base()}/issues/${issue.number}/assignees`)
+      .set('authorization', `token ${installer.key}`)
+      .send({ assignees: [installerName] })
+      .expect(201);
+    expect(await read(at)).toMatchObject({
+      authorName: app!.name,
+      assignees: [installerName],
+      assignedUsers: [{ username: installerName, name: 'E2E' }],
+    });
+    const { timeline } = await read(`${at}/timeline`);
+    expect(
+      timeline.find(
+        (item: { event?: { type: string } }) => item.event?.type === 'assigned',
+      ).event,
+    ).toMatchObject({ actorName: 'E2E', assigneeName: 'E2E' });
+    expect(
+      timeline
+        .filter((item: { kind: string }) => item.kind === 'comment')
+        .map((item: { body: string; authorName: string | null }) => [
+          item.body,
+          item.authorName,
+        ]),
+    ).toEqual([
+      ['bot says', app!.name],
+      ['person says', 'E2E'],
+    ]);
+  });
+
+  it('closes the issues a request names when the bot pushes its merge', async () => {
+    const octokit = await octokitApp.getInstallationOctokit(installationId);
+    const { token } = (await octokit.auth({ type: 'installation' })) as {
+      token: string;
+    };
+    const as = (call: request.Test) =>
+      call.set('authorization', `token ${installer.key}`);
+    const { body: issue } = await as(api().post(`/api/v3${base()}/issues`))
+      .send({ title: 'closed by the bot' })
+      .expect(201);
+    const clone = path.join(work, 'bot-merge');
+    const remote = `${origin.replace('://', `://x-access-token:${token}@`)}/${installerName}/${repo}.git`;
+    await git(work, 'clone', '-q', '-b', 'main', remote, clone);
+    await git(clone, 'checkout', '-q', '-b', 'bot-merge');
+    writeFileSync(path.join(clone, 'c.txt'), 'bot\n');
+    await git(clone, 'add', '.');
+    await git(clone, 'commit', '-q', '-m', 'to merge');
+    await git(clone, 'push', '-q', 'origin', 'bot-merge');
+    await as(api().post(`/api/v3${base()}/pulls`))
+      .send({
+        title: 'bot merge',
+        body: `Closes #${issue.number}`,
+        head: 'bot-merge',
+        base: 'main',
+      })
+      .expect(201);
+    await git(clone, 'push', '-q', 'origin', 'bot-merge:main');
+    await expect
+      .poll(
+        async () =>
+          (await as(api().get(`/api/v3${base()}/issues/${issue.number}`))).body
+            .state,
+        { timeout: 5_000 },
+      )
+      .toBe('closed');
+  });
+
   it('is refused outside the installation or the permission', async () => {
     const { data } = await octokitApp.octokit.request(
       'POST /app/installations/{installation_id}/access_tokens',

@@ -150,6 +150,15 @@ export class ReviewReplyDTO {
   authorUsername: string;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  authorName: string | null;
+
+  @ApiProperty({
     type: () => ViaAppDTO,
     nullable: true,
     description:
@@ -182,6 +191,15 @@ export class ThreadResolverDTO {
   @ApiProperty()
   @IsString()
   username: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  name: string | null;
 }
 
 export class ReviewThreadResolutionDTO {
@@ -287,6 +305,15 @@ export class PullRequestReviewDTO {
   authorUsername: string;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  authorName: string | null;
+
+  @ApiProperty({
     type: () => ViaAppDTO,
     nullable: true,
     description:
@@ -326,6 +353,15 @@ export class PullRequestReviewDTO {
   @ApiProperty({
     type: String,
     nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  dismissedByName: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
     description:
       'Set once the review is dismissed; a dismissed verdict no longer counts.',
   })
@@ -361,6 +397,15 @@ export class ReviewerDTO {
   @ApiProperty()
   @IsString()
   username: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  name: string | null;
 
   @ApiProperty({ type: String, nullable: true, description: 'Avatar URL.' })
   @IsString()

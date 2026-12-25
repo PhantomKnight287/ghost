@@ -83,6 +83,9 @@ export class IncomingTransferDTO {
   @ApiProperty({ type: String, nullable: true })
   requestedByUsername: string | null;
 
+  @ApiProperty({ type: String, nullable: true, description: 'Display name.' })
+  requestedByName: string | null;
+
   @ApiProperty()
   createdAt: string;
 }

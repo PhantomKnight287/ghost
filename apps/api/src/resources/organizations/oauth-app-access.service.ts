@@ -187,6 +187,7 @@ export class OauthAppAccessService {
         >`array(select distinct scope from (select jsonb_array_elements_text(coalesce(${schema.apikey.permissions}::jsonb->'scopes', '[]'::jsonb)) as scope from ${schema.apikey} inner join ${schema.member} on ${schema.member.userId} = ${schema.apikey.referenceId} and ${schema.member.organizationId} = ${organizationId} where ${keyOauthClientId} = ${app} union select unnest(${schema.oauthAppRefreshToken.scopes}) from ${schema.oauthAppRefreshToken} inner join ${schema.member} on ${schema.member.userId} = ${schema.oauthAppRefreshToken.userId} and ${schema.member.organizationId} = ${organizationId} where ${schema.oauthAppRefreshToken.clientId} = ${app} and ${schema.oauthAppRefreshToken.expiresAt} > now()) as granted order by scope)`,
         state: schema.organizationOauthApp.state,
         requestedBy: requester.username,
+        requestedByName: requester.name,
         requestedAt: isoTimestamp(schema.organizationOauthApp.requestedAt),
         decidedBy: decider.username,
         decidedAt: sql<

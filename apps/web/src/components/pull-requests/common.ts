@@ -58,6 +58,7 @@ export type CreatePullRequestInput = z.infer<typeof createPullRequestSchema>;
 
 export type ReviewerRow = {
   username: string;
+  name: string | null;
   image: string | null;
   state: "pending" | components["schemas"]["PullRequestReviewState"];
   asCodeOwner: boolean;
@@ -80,6 +81,7 @@ export function reviewerRows({
     if (item.kind === "review" && item.state && item.authorUsername !== author)
       rows.set(item.authorUsername, {
         username: item.authorUsername,
+        name: item.authorName,
         image: item.authorImage,
         state: "commented",
         asCodeOwner: false,
@@ -90,6 +92,7 @@ export function reviewerRows({
   for (const user of requested)
     rows.set(user.username, {
       username: user.username,
+      name: user.name,
       image: user.image,
       state: "pending",
       asCodeOwner: user.asCodeOwner,

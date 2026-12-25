@@ -873,6 +873,7 @@ export class RepositoriesService {
         },
         to: ownerNameOf(recipient, destination),
         requestedByUsername: requester.username,
+        requestedByName: requester.name,
         createdAt: isoTimestamp(schema.repositoryTransfer.createdAt),
       })
       .from(schema.repositoryTransfer)

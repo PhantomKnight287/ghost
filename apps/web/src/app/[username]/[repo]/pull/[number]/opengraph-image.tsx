@@ -34,7 +34,7 @@ export default async function Image({
     title: data.title,
     description: `${data.head.ref} → ${data.base.ref}`,
     stats: [
-      { icon: "user", label: data.authorUsername },
+      { icon: "user", label: data.authorName ?? data.authorUsername },
       {
         icon: "gitCommitHorizontal",
         label: plural(data.commitCount, "commit"),

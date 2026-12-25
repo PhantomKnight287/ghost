@@ -83,6 +83,9 @@ export class RuleSuiteActorDTO {
 
   @ApiProperty({ type: String, nullable: true })
   username: string | null;
+
+  @ApiProperty({ description: 'Display name.' })
+  name: string;
 }
 
 export class RuleSuitePullRequestDTO {

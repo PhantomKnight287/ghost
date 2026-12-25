@@ -172,7 +172,7 @@ export default function DashboardPage() {
         <section className="flex min-w-0 flex-col gap-6">
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-tight">
-              {username ? `Hello, ${username}` : "Hello"}
+              {data?.user ? `Hello, ${data.user.name || username}` : "Hello"}
             </h1>
             <p className="text-muted-foreground">
               Start a repository, or pick up where you left off.

@@ -176,7 +176,7 @@ function AnswerRow({ slug, app }: { slug: string; app: Answer }) {
         </ItemTitle>
         <ItemDescription>
           {app.requestedBy
-            ? `Requested by ${app.requestedBy} on ${new Date(app.requestedAt).toLocaleDateString()}`
+            ? `Requested by ${app.requestedByName ?? app.requestedBy} on ${new Date(app.requestedAt).toLocaleDateString()}`
             : "Not requested"}
           {app.decidedBy && app.decidedAt
             ? ` · ${STATE_LABELS[app.state].toLowerCase()} by ${app.decidedBy} on ${new Date(app.decidedAt).toLocaleDateString()}`

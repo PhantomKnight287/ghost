@@ -38,7 +38,7 @@ export function Invitations() {
         id: invitation.id,
         name: `${invitation.repository.username}/${invitation.repository.slug}`,
         role: invitation.role,
-        invitedBy: invitation.invitedByUsername,
+        invitedBy: invitation.invitedByName ?? invitation.invitedByUsername,
         expiresAt: invitation.expiresAt,
       }));
     },
@@ -54,7 +54,7 @@ export function Invitations() {
         id: invitation.id,
         name: invitation.organization.slug,
         role: organizationRoleOf(invitation.role) ?? "member",
-        invitedBy: invitation.invitedByUsername,
+        invitedBy: invitation.invitedByName ?? invitation.invitedByUsername,
         expiresAt: invitation.expiresAt,
       }));
     },
@@ -69,7 +69,7 @@ export function Invitations() {
         id: transfer.repositoryId,
         name: `${transfer.repository.owner}/${transfer.repository.slug}`,
         role: transfer.to,
-        invitedBy: transfer.requestedByUsername,
+        invitedBy: transfer.requestedByName ?? transfer.requestedByUsername,
         expiresAt: null,
       }));
     },

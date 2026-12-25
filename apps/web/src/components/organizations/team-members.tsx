@@ -146,6 +146,7 @@ export function TeamMembers({
                   <ItemTitle>
                     <Link
                       href={`/${member.username}`}
+                      title={`@${member.username}`}
                       className="hover:underline"
                     >
                       {member.name}

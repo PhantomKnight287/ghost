@@ -235,10 +235,11 @@ export default async function IssuesPage({
                     <FromNowHoverCard date={issue.createdAt} /> by{" "}
                     <UserLink
                       username={issue.authorUsername}
+                      name={issue.authorName}
                       className="font-normal text-muted-foreground"
                     />
-                    {issue.assignees.length > 0 &&
-                      ` · assigned to ${issue.assignees.join(", ")}`}
+                    {issue.assignedUsers.length > 0 &&
+                      ` · assigned to ${issue.assignedUsers.map(({ name }) => name).join(", ")}`}
                   </p>
                 </div>
 

@@ -30,6 +30,10 @@ const REASONS: Record<Notification["reason"], string> = {
 const VERBS: Record<string, string> = {
   "issue.opened": "opened this",
   "issue.commented": "commented",
+  "issue.edited": "added a mention",
+  "issue.comment_edited": "added a mention",
+  "pull_request.review_edited": "added a mention",
+  "pull_request.review_comment_edited": "added a mention",
   "issue.closed": "closed this",
   "issue.reopened": "reopened this",
   "issue.assigned": "assigned someone",
@@ -91,7 +95,7 @@ export function NotificationItem({
           {thread.title}
         </Link>
         <p className="truncate text-xs text-muted-foreground">
-          {notification.actorUsername ?? "Someone"}{" "}
+          {notification.actorName ?? notification.actorUsername ?? "Someone"}{" "}
           {VERBS[notification.eventType] ?? "updated this"} ·{" "}
           <FromNowHoverCard date={notification.updatedAt} />
         </p>

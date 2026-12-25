@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
-import { UserLink } from "@/components/users/user-link";
+import { UserLink, UserName } from "@/components/users/user-link";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { EditableField } from "@/components/issues/editable-field";
 import { Badge } from "@/components/ui/badge";
@@ -83,6 +83,7 @@ export default async function IssueLayout({
           <span>
             <UserLink
               username={issue.data.authorUsername}
+              name={issue.data.authorName}
               via={issue.data.viaApp}
             />{" "}
             opened this issue <FromNowHoverCard date={issue.data.createdAt} />
@@ -90,7 +91,11 @@ export default async function IssueLayout({
 
           {issue.data.state === "closed" && issue.data.closedByUsername && (
             <span>
-              · closed by {issue.data.closedByUsername}{" "}
+              · closed by{" "}
+              <UserName
+                username={issue.data.closedByUsername}
+                name={issue.data.closedByName}
+              />{" "}
               {issue.data.closedAt && (
                 <FromNowHoverCard date={issue.data.closedAt} />
               )}

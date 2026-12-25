@@ -607,6 +607,7 @@ describe.skipIf(!hasBackends)('GitHub review comments', () => {
     const marker = {
       editedAt: expect.any(String),
       editorUsername: `${username}r`,
+      editorName: 'E2E',
     };
     const reviewsShown = conversation.timeline.filter(
       (item: { kind: string }) => item.kind === 'review',

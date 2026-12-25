@@ -3334,6 +3334,77 @@
         ]
       }
     },
+    "/api/repositories/{username}/{repo}/tags/{tag}": {
+      "delete": {
+        "description": "Needs write access. A tag containing `/` is sent percent-encoded.",
+        "operationId": "TagsController_deleteTag",
+        "parameters": [
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A release, published or draft, is on the tag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delete a tag",
+        "tags": [
+          "Releases"
+        ]
+      }
+    },
     "/api/repositories/{username}/{repo}/check-runs/{id}/annotations": {
       "get": {
         "operationId": "ChecksController_annotations",
@@ -28914,6 +28985,11 @@
             "type": "string",
             "nullable": true
           },
+          "requestedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name."
+          },
           "createdAt": {
             "type": "string"
           }
@@ -28923,6 +28999,7 @@
           "repository",
           "to",
           "requestedByUsername",
+          "requestedByName",
           "createdAt"
         ]
       },
@@ -29199,6 +29276,11 @@
             "nullable": true,
             "description": "Null once the author account is deleted."
           },
+          "authorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "commitSha": {
             "type": "string",
             "nullable": true,
@@ -29255,6 +29337,7 @@
           "isPrerelease",
           "isLatest",
           "authorUsername",
+          "authorName",
           "commitSha",
           "tagVerification",
           "source",
@@ -30264,6 +30347,11 @@
             "type": "string",
             "nullable": true
           },
+          "invitedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name."
+          },
           "expiresAt": {
             "type": "string"
           }
@@ -30273,6 +30361,7 @@
           "organization",
           "role",
           "invitedByUsername",
+          "invitedByName",
           "expiresAt"
         ]
       },
@@ -30470,6 +30559,11 @@
             "nullable": true,
             "description": "Who asked for the app; null when an admin decided first."
           },
+          "requestedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name."
+          },
           "requestedAt": {
             "type": "string"
           },
@@ -30492,6 +30586,7 @@
           "scopes",
           "state",
           "requestedBy",
+          "requestedByName",
           "requestedAt",
           "decidedBy",
           "decidedAt"
@@ -30712,6 +30807,11 @@
           "authorUsername": {
             "type": "string"
           },
+          "authorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "authorImage": {
             "type": "string",
             "nullable": true,
@@ -30746,6 +30846,7 @@
           "headSha",
           "mergeCommitSha",
           "authorUsername",
+          "authorName",
           "authorImage",
           "createdAt",
           "updatedAt",
@@ -30824,11 +30925,17 @@
             "type": "string",
             "nullable": true,
             "description": "Null once the editor has deleted their account."
+          },
+          "editorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
           }
         },
         "required": [
           "editedAt",
-          "editorUsername"
+          "editorUsername",
+          "editorName"
         ]
       },
       "SquashMessageDTO": {
@@ -30854,6 +30961,11 @@
           "username": {
             "type": "string"
           },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "image": {
             "type": "string",
             "nullable": true,
@@ -30870,6 +30982,7 @@
         },
         "required": [
           "username",
+          "name",
           "image",
           "state"
         ]
@@ -30918,6 +31031,11 @@
           },
           "authorUsername": {
             "type": "string"
+          },
+          "authorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
           },
           "authorImage": {
             "type": "string",
@@ -31031,6 +31149,7 @@
           "headSha",
           "mergeCommitSha",
           "authorUsername",
+          "authorName",
           "authorImage",
           "createdAt",
           "updatedAt",
@@ -31647,10 +31766,16 @@
         "properties": {
           "username": {
             "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
           }
         },
         "required": [
-          "username"
+          "username",
+          "name"
         ]
       },
       "ReviewReplyDTO": {
@@ -31664,6 +31789,11 @@
           },
           "authorUsername": {
             "type": "string"
+          },
+          "authorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
           },
           "viaApp": {
             "nullable": true,
@@ -31701,6 +31831,7 @@
           "id",
           "body",
           "authorUsername",
+          "authorName",
           "viaApp",
           "lastEdit",
           "authorImage",
@@ -31719,6 +31850,11 @@
           },
           "authorUsername": {
             "type": "string"
+          },
+          "authorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
           },
           "viaApp": {
             "nullable": true,
@@ -31810,6 +31946,7 @@
           "id",
           "body",
           "authorUsername",
+          "authorName",
           "viaApp",
           "lastEdit",
           "authorImage",
@@ -31856,6 +31993,11 @@
           "authorUsername": {
             "type": "string"
           },
+          "authorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "viaApp": {
             "nullable": true,
             "description": "The app a user-to-server token acted through, shown as \"via\".",
@@ -31890,6 +32032,11 @@
             "nullable": true,
             "description": "Null once that account is deleted, even though the review stays dismissed."
           },
+          "dismissedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "dismissalMessage": {
             "type": "string",
             "nullable": true,
@@ -31912,11 +32059,13 @@
           "state",
           "body",
           "authorUsername",
+          "authorName",
           "viaApp",
           "lastEdit",
           "authorImage",
           "commitSha",
           "dismissedByUsername",
+          "dismissedByName",
           "dismissalMessage",
           "comments",
           "createdAt"
@@ -32353,6 +32502,22 @@
           "updatedAt"
         ]
       },
+      "AssigneeDTO": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          }
+        },
+        "required": [
+          "username",
+          "name"
+        ]
+      },
       "IssueDTO": {
         "type": "object",
         "properties": {
@@ -32387,6 +32552,11 @@
           "authorUsername": {
             "type": "string"
           },
+          "authorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "viaApp": {
             "nullable": true,
             "description": "The app a user-to-server token acted through, shown as \"via\".",
@@ -32411,6 +32581,11 @@
             "type": "string",
             "nullable": true
           },
+          "closedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "labels": {
             "type": "array",
             "items": {
@@ -32424,6 +32599,13 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "assignedUsers": {
+            "description": "The same people as `assignees`, with their display names.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssigneeDTO"
             }
           },
           "commentCount": {
@@ -32453,11 +32635,14 @@
           "state",
           "isPullRequest",
           "authorUsername",
+          "authorName",
           "viaApp",
           "lastEdit",
           "closedByUsername",
+          "closedByName",
           "labels",
           "assignees",
+          "assignedUsers",
           "commentCount",
           "closedAt",
           "createdAt",
@@ -32543,6 +32728,11 @@
           "authorUsername": {
             "type": "string"
           },
+          "authorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "viaApp": {
             "nullable": true,
             "description": "The app a user-to-server token acted through, shown as \"via\".",
@@ -32567,6 +32757,11 @@
             "type": "string",
             "nullable": true
           },
+          "closedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "labels": {
             "type": "array",
             "items": {
@@ -32580,6 +32775,13 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "assignedUsers": {
+            "description": "The same people as `assignees`, with their display names.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssigneeDTO"
             }
           },
           "commentCount": {
@@ -32609,11 +32811,14 @@
           "state",
           "isPullRequest",
           "authorUsername",
+          "authorName",
           "viaApp",
           "lastEdit",
           "closedByUsername",
+          "closedByName",
           "labels",
           "assignees",
+          "assignedUsers",
           "commentCount",
           "closedAt",
           "createdAt",
@@ -32648,6 +32853,11 @@
           "authorUsername": {
             "type": "string"
           },
+          "authorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "viaApp": {
             "nullable": true,
             "description": "The app a user-to-server token acted through, shown as \"via\".",
@@ -32679,6 +32889,7 @@
           "id",
           "body",
           "authorUsername",
+          "authorName",
           "viaApp",
           "lastEdit",
           "createdAt",
@@ -32742,6 +32953,11 @@
           "authorUsername": {
             "type": "string"
           },
+          "authorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "viaApp": {
             "nullable": true,
             "description": "The app a user-to-server token acted through, shown as \"via\".",
@@ -32779,6 +32995,7 @@
           "id",
           "body",
           "authorUsername",
+          "authorName",
           "viaApp",
           "lastEdit",
           "authorImage",
@@ -32857,6 +33074,11 @@
           "actorUsername": {
             "type": "string"
           },
+          "actorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "actorImage": {
             "type": "string",
             "nullable": true,
@@ -32869,6 +33091,11 @@
           "assigneeUsername": {
             "type": "string",
             "nullable": true
+          },
+          "assigneeName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name."
           },
           "oldTitle": {
             "type": "string",
@@ -32903,6 +33130,11 @@
             "nullable": true,
             "description": "The user a `review_requested` or `review_request_removed` event names."
           },
+          "requestedReviewerName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name."
+          },
           "requestedTeamSlug": {
             "type": "string",
             "nullable": true,
@@ -32936,9 +33168,11 @@
           "id",
           "type",
           "actorUsername",
+          "actorName",
           "actorImage",
           "labelName",
           "assigneeUsername",
+          "assigneeName",
           "oldTitle",
           "newTitle",
           "commitSha",
@@ -32946,6 +33180,7 @@
           "commitMessage",
           "commitAuthorName",
           "requestedReviewerUsername",
+          "requestedReviewerName",
           "requestedTeamSlug",
           "sourceRepository",
           "sourceNumber",
@@ -33056,6 +33291,11 @@
           "actorUsername": {
             "type": "string"
           },
+          "actorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "repository": {
             "$ref": "#/components/schemas/IssueReferenceRepositoryDTO"
           },
@@ -33082,6 +33322,7 @@
           "id",
           "sourceType",
           "actorUsername",
+          "actorName",
           "repository",
           "source",
           "commitSha",
@@ -33308,6 +33549,11 @@
             "nullable": true,
             "description": "Who wrote this version."
           },
+          "editorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "editedAt": {
             "type": "string",
             "format": "date-time"
@@ -33321,6 +33567,11 @@
             "type": "string",
             "nullable": true
           },
+          "deletedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name."
+          },
           "viewerCanDelete": {
             "type": "boolean",
             "description": "True for whoever wrote this version and for admins."
@@ -33330,9 +33581,11 @@
           "id",
           "body",
           "editorUsername",
+          "editorName",
           "editedAt",
           "deletedAt",
           "deletedByUsername",
+          "deletedByName",
           "viewerCanDelete"
         ]
       },
@@ -34357,11 +34610,16 @@
           "username": {
             "type": "string",
             "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
           }
         },
         "required": [
           "id",
-          "username"
+          "username",
+          "name"
         ]
       },
       "RuleSuitePullRequestDTO": {
@@ -34694,6 +34952,11 @@
             "nullable": true,
             "description": "Who caused the latest event."
           },
+          "actorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name; for an app’s bot, the app’s name."
+          },
           "unread": {
             "type": "boolean"
           },
@@ -34712,6 +34975,7 @@
           "reason",
           "eventType",
           "actorUsername",
+          "actorName",
           "unread",
           "updatedAt",
           "repository",
@@ -34914,6 +35178,11 @@
             "type": "string",
             "nullable": true
           },
+          "invitedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name."
+          },
           "invitedAt": {
             "type": "string"
           },
@@ -34926,6 +35195,7 @@
           "repository",
           "role",
           "invitedByUsername",
+          "invitedByName",
           "invitedAt",
           "expiresAt"
         ]

@@ -44,6 +44,8 @@ const issue = {
   viaApp: null,
   lastEdit: null,
   closedByUsername: null,
+  closedByName: null,
+  authorName: null,
   labels: [
     {
       id: 'label_1',
@@ -55,6 +57,7 @@ const issue = {
     },
   ],
   assignees: ['ada'],
+  assignedUsers: [{ username: 'ada', name: 'Ada' }],
   commentCount: 2,
   closedAt: '2026-01-02T00:00:00.000Z',
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -136,6 +139,7 @@ describe('toIssueRest', () => {
         closedAt: null,
         isPullRequest: true,
         assignees: [],
+        assignedUsers: [],
         authorUsername: 'bob',
       },
       {

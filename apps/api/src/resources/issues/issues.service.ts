@@ -30,6 +30,7 @@ import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { assertNotImporting } from '../../lib/imports/importing.js';
 import { canEditThread } from '../../lib/issues/can-edit-thread.js';
+import { assertMayEdit } from '../../lib/issues/assert-may-edit.js';
 import { closeIssue } from '../../lib/issues/close-issue.js';
 import {
   closePullRequest,
@@ -44,7 +45,6 @@ import {
   IssueNotOpenError,
   LabelAlreadyExistsError,
   LabelNotFoundError,
-  NotCommentAuthorError,
   PullRequestReopenError,
 } from '../../lib/issues/issues.errors.js';
 import { touchIssue } from '../../lib/issues/touch-issue.js';
@@ -66,11 +66,12 @@ import {
 import type { Violation } from '../../lib/rulesets/rulesets.types.js';
 import { PullRefsService } from '../../services/git/pull-refs/pull-refs.service.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
+import { MergedPullReferencesService } from '../../services/issues/merged-pull-references.service.js';
 import { IssueReferencesService } from '../../services/issues/issue-references.service.js';
 import { PullRequestRangesService } from '../../services/pull-requests/pull-request-ranges.service.js';
 import { UsersService } from '../../services/users/users.service.js';
 import type { CreateIssueRequestDTO } from './dto/create-issue.dto.js';
-import type { GetIssuesQueryDTO } from './dto/issue.dto.js';
+import type { AssigneeDTO, GetIssuesQueryDTO } from './dto/issue.dto.js';
 import type { LabelDTO } from './dto/label.dto.js';
 
 // A name with surrounding whitespace would come back different from what was sent, and `.` or `..` in a label's URL is a dot segment clients collapse.
@@ -127,6 +128,7 @@ const commentColumns = {
 const commentColumnsWithAuthor = {
   ...commentColumns,
   authorUsername: sql<string>`coalesce(${schema.user.username}, '')`,
+  authorName: schema.user.name,
 };
 
 const eventSource = alias(schema.issue, 'event_source');
@@ -139,6 +141,13 @@ const eventSourceOrganization = alias(
   schema.organization,
   'event_source_organization',
 );
+
+/** Events keep the username they named; its account's display name is read as it is now, null once nobody holds that username. */
+const namedUser = alias(schema.user, 'named_user');
+const nameOfUsername = (username: PgColumn) =>
+  sql<
+    string | null
+  >`(select ${namedUser.name} from ${schema.user} ${namedUser} where ${namedUser.username} = ${username})`;
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -154,6 +163,7 @@ export class IssuesService {
     private readonly references: IssueReferencesService,
     private readonly ranges: PullRequestRangesService,
     private readonly pullRefs: PullRefsService,
+    private readonly mergedReferences: MergedPullReferencesService,
   ) {}
 
   async createIssue({
@@ -778,6 +788,13 @@ export class IssuesService {
       if (outcome === RETARGETED) continue;
       const { retargeted, ...closed } = outcome;
       if (retargeted) this.pullRefs.syncInBackground(retargeted);
+      if (request && closing?.state === 'merged')
+        await this.mergedReferences.close({
+          issueId: issue.id,
+          baseRepositoryId: base.id,
+          baseRef: request.baseRef,
+          actorId: params.requesterId,
+        });
       return this.expandIssue(closed, params.requesterId, base.viewerRole);
     }
   }
@@ -947,7 +964,11 @@ export class IssuesService {
     });
 
     const author = await this.users.getUserById(params.requesterId);
-    return { ...created, authorUsername: author.username ?? '' };
+    return {
+      ...created,
+      authorUsername: author.username ?? '',
+      authorName: author.name,
+    };
   }
 
   async updateComment(
@@ -968,10 +989,6 @@ export class IssuesService {
         ),
       );
     if (!comment) throw new IssueCommentNotFoundError();
-    // Writers may delete someone else's comment, but never put words in their mouth.
-    if (comment.authorId !== params.requesterId) {
-      throw new NotCommentAuthorError();
-    }
 
     const updated = await this.db.transaction(async (tx) => {
       const [before] = await tx
@@ -980,6 +997,13 @@ export class IssuesService {
         .where(eq(schema.issueComment.id, comment.id))
         .for('no key update');
       if (!before) throw new IssueCommentNotFoundError();
+      assertMayEdit({
+        authorId: comment.authorId,
+        requesterId: params.requesterId,
+        viewerRole: base.viewerRole,
+        before: before.body,
+        after: params.body,
+      });
       const changes = await recordEdit(tx, {
         repositoryId: base.id,
         targetType: 'issue_comment',
@@ -1019,7 +1043,11 @@ export class IssuesService {
     });
 
     const author = await this.users.getUserById(comment.authorId);
-    return { ...updated, authorUsername: author.username ?? '' };
+    return {
+      ...updated,
+      authorUsername: author.username ?? '',
+      authorName: author.name,
+    };
   }
 
   async deleteComment(
@@ -1218,9 +1246,11 @@ export class IssuesService {
           type: schema.issueEvent.type,
           actorId: schema.issueEvent.actorId,
           actorUsername: sql<string>`coalesce(${schema.user.username}, '')`,
+          actorName: schema.user.name,
           actorImage: schema.user.image,
           labelName: schema.issueEvent.labelName,
           assigneeUsername: schema.issueEvent.assigneeUsername,
+          assigneeName: nameOfUsername(schema.issueEvent.assigneeUsername),
           oldTitle: schema.issueEvent.oldTitle,
           newTitle: schema.issueEvent.newTitle,
           commitSha: schema.issueEvent.commitSha,
@@ -1229,6 +1259,9 @@ export class IssuesService {
           commitAuthorName: schema.issueEvent.commitAuthorName,
           requestedReviewerUsername:
             schema.issueEvent.requestedReviewerUsername,
+          requestedReviewerName: nameOfUsername(
+            schema.issueEvent.requestedReviewerUsername,
+          ),
           requestedTeamSlug: schema.issueEvent.requestedTeamSlug,
           sourceIssueId: schema.issueEvent.sourceIssueId,
           // `owner/repo`, so a pull request in another repository that closed this one still links
@@ -1697,20 +1730,23 @@ export class IssuesService {
       ),
     ];
 
+    const people = {
+      id: schema.user.id,
+      username: schema.user.username,
+      name: schema.user.name,
+    };
     const [authors, closers, labelRows, assigneeRows, viaRows, editRows] =
       await Promise.all([
         this.db
-          .select({ id: schema.user.id, username: schema.user.username })
+          .select(people)
           .from(schema.user)
           .where(inArray(schema.user.id, authorIds)),
         closerIds.length > 0
           ? this.db
-              .select({ id: schema.user.id, username: schema.user.username })
+              .select(people)
               .from(schema.user)
               .where(inArray(schema.user.id, closerIds))
-          : Promise.resolve(
-              [] as Array<{ id: string; username: string | null }>,
-            ),
+          : [],
         this.db
           .select({ issueId: schema.issueLabel.issueId, ...labelColumns })
           .from(schema.issueLabel)
@@ -1723,6 +1759,7 @@ export class IssuesService {
           .select({
             issueId: schema.issueAssignee.issueId,
             username: schema.user.username,
+            name: schema.user.name,
           })
           .from(schema.issueAssignee)
           .innerJoin(
@@ -1757,18 +1794,18 @@ export class IssuesService {
       viaRows.map(({ issueId, viaApp }) => [issueId, viaApp]),
     );
 
-    const authorById = new Map(authors.map((u) => [u.id, u.username ?? '']));
-    const closerById = new Map(closers.map((u) => [u.id, u.username ?? null]));
+    const authorById = new Map(authors.map((u) => [u.id, u]));
+    const closerById = new Map(closers.map((u) => [u.id, u]));
     const labelsByIssue = new Map<string, LabelDTO[]>();
     for (const { issueId, ...label } of labelRows) {
       const list = labelsByIssue.get(issueId) ?? [];
       list.push(label);
       labelsByIssue.set(issueId, list);
     }
-    const assigneesByIssue = new Map<string, string[]>();
+    const assigneesByIssue = new Map<string, AssigneeDTO[]>();
     for (const row of assigneeRows) {
       const list = assigneesByIssue.get(row.issueId) ?? [];
-      list.push(row.username ?? '');
+      list.push({ username: row.username ?? '', name: row.name });
       assigneesByIssue.set(row.issueId, list);
     }
 
@@ -1780,14 +1817,21 @@ export class IssuesService {
       body: issueRow.body,
       state: issueRow.state,
       isPullRequest: issueRow.isPullRequest,
-      authorUsername: authorById.get(issueRow.authorId) ?? '',
+      authorUsername: authorById.get(issueRow.authorId)?.username ?? '',
+      authorName: authorById.get(issueRow.authorId)?.name ?? null,
       viaApp: viaAppByIssue.get(issueRow.id) ?? null,
       lastEdit: lastEditByIssue.get(issueRow.id) ?? null,
       closedByUsername: issueRow.closedById
-        ? (closerById.get(issueRow.closedById) ?? null)
+        ? (closerById.get(issueRow.closedById)?.username ?? null)
+        : null,
+      closedByName: issueRow.closedById
+        ? (closerById.get(issueRow.closedById)?.name ?? null)
         : null,
       labels: labelsByIssue.get(issueRow.id) ?? [],
-      assignees: assigneesByIssue.get(issueRow.id) ?? [],
+      assignees: (assigneesByIssue.get(issueRow.id) ?? []).map(
+        ({ username }) => username,
+      ),
+      assignedUsers: assigneesByIssue.get(issueRow.id) ?? [],
       commentCount: issueRow.commentCount,
       closedAt: issueRow.closedAt?.toISOString() ?? null,
       createdAt: issueRow.createdAt.toISOString(),

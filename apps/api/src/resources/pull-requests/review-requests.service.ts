@@ -4,7 +4,6 @@ import {
   and,
   asc,
   eq,
-  ilike,
   inArray,
   isNotNull,
   isNull,
@@ -13,9 +12,9 @@ import {
   sql,
 } from 'drizzle-orm';
 
+import { accountStartsWith } from '../../lib/users/account-starts-with.js';
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
-import { escapeLike } from '../../lib/db/sql.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { touchIssue } from '../../lib/issues/touch-issue.js';
 import {
@@ -87,7 +86,7 @@ export class ReviewRequestsService {
     return this.pending(pullRequest.id);
   }
 
-  /** Who a request may name, for the reviewer picker: users whose username starts with `q`, teams whose slug contains it. Only those who may request see it, since it names the repository's collaborators. */
+  /** Who a request may name, for the reviewer picker: users whose username, or a word of whose display name, starts with `q`, teams whose slug contains it. Only those who may request see it, since it names the repository's collaborators. */
   async requestable({
     q,
     ...params
@@ -104,7 +103,7 @@ export class ReviewRequestsService {
         .from(schema.user)
         .where(
           and(
-            ilike(schema.user.username, `${escapeLike(typed)}%`),
+            accountStartsWith(typed),
             ne(schema.user.id, pullRequest.authorId),
             or(
               base.organizationId

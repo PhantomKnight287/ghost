@@ -65,6 +65,7 @@ export function MergePanel({
   squash: { title: string; message: string } | null;
   reviewers: {
     username: string;
+    name: string | null;
     image: string | null;
     state: "approved" | "changes_requested";
   }[];
@@ -225,6 +226,7 @@ export function MergePanel({
               )}
               <UserLink
                 username={reviewer.username}
+                name={reviewer.name}
                 image={reviewer.image}
                 avatar="sm"
               />

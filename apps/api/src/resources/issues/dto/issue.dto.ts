@@ -25,6 +25,16 @@ import { RuleViolationDTO } from '../../pull-requests/dto/pull-request-changes.d
 import { PullRequestReviewDTO } from '../../pull-requests/dto/pull-request-review.dto.js';
 import { LabelDTO } from './label.dto.js';
 
+export class AssigneeDTO {
+  @ApiProperty()
+  @IsString()
+  username: string;
+
+  @ApiProperty({ description: 'Display name.' })
+  @IsString()
+  name: string;
+}
+
 export class IssueDTO {
   @ApiProperty()
   @IsString()
@@ -68,6 +78,15 @@ export class IssueDTO {
   authorUsername: string;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  authorName: string | null;
+
+  @ApiProperty({
     type: () => ViaAppDTO,
     nullable: true,
     description:
@@ -87,6 +106,15 @@ export class IssueDTO {
   @IsOptional()
   closedByUsername: string | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  closedByName: string | null;
+
   @ApiProperty({ type: [LabelDTO] })
   @ValidateNested({ each: true })
   @Type(() => LabelDTO)
@@ -95,6 +123,14 @@ export class IssueDTO {
   @ApiProperty({ example: ['octocat'] })
   @IsArray()
   assignees: string[];
+
+  @ApiProperty({
+    type: [AssigneeDTO],
+    description: 'The same people as `assignees`, with their display names.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => AssigneeDTO)
+  assignedUsers: AssigneeDTO[];
 
   @ApiProperty()
   @IsInt()
@@ -268,6 +304,15 @@ export class IssueTimelineEventDTO {
   @IsString()
   actorUsername: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  actorName: string | null;
+
   @ApiProperty({ type: String, nullable: true, description: 'Avatar URL.' })
   @IsString()
   @IsOptional()
@@ -282,6 +327,11 @@ export class IssueTimelineEventDTO {
   @IsString()
   @IsOptional()
   assigneeUsername: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'Display name.' })
+  @IsString()
+  @IsOptional()
+  assigneeName: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   @IsString()
@@ -342,6 +392,11 @@ export class IssueTimelineEventDTO {
   @IsOptional()
   requestedReviewerUsername: string | null;
 
+  @ApiProperty({ type: String, nullable: true, description: 'Display name.' })
+  @IsString()
+  @IsOptional()
+  requestedReviewerName: string | null;
+
   @ApiProperty({
     type: String,
     nullable: true,
@@ -398,6 +453,15 @@ export class IssueTimelineCommentDTO {
   @ApiProperty()
   @IsString()
   authorUsername: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  authorName: string | null;
 
   @ApiProperty({
     type: () => ViaAppDTO,
@@ -494,6 +558,15 @@ export class IssueTimelineReferenceDTO {
   @ApiProperty()
   @IsString()
   actorUsername: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Display name; for an app’s bot, the app’s name.',
+  })
+  @IsString()
+  @IsOptional()
+  actorName: string | null;
 
   @ApiProperty({ type: IssueReferenceRepositoryDTO })
   @ValidateNested()

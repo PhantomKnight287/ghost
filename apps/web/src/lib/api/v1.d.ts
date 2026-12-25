@@ -801,6 +801,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repositories/{username}/{repo}/tags/{tag}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a tag
+         * @description Needs write access. A tag containing `/` is sent percent-encoded.
+         */
+        delete: operations["TagsController_deleteTag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repositories/{username}/{repo}/check-runs/{id}/annotations": {
         parameters: {
             query?: never;
@@ -6419,6 +6439,8 @@ export interface components {
             /** @description The account or organization it would move to. */
             to: string;
             requestedByUsername: string | null;
+            /** @description Display name. */
+            requestedByName: string | null;
             createdAt: string;
         };
         ListIncomingTransfersResponseDTO: {
@@ -6522,6 +6544,8 @@ export interface components {
             isLatest: boolean;
             /** @description Null once the author account is deleted. */
             authorUsername: string | null;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            authorName: string | null;
             /** @description The commit the tag points at. `null` when the tag has since been deleted. */
             commitSha: string | null;
             /** @description Signature status of the release tag, checked against its tagger; `null` for a lightweight or unsigned tag, or one that no longer exists. */
@@ -6818,6 +6842,8 @@ export interface components {
             organization: components["schemas"]["OrganizationSummaryDTO"];
             role: string | null;
             invitedByUsername: string | null;
+            /** @description Display name. */
+            invitedByName: string | null;
             expiresAt: string;
         };
         ListReceivedOrganizationInvitationsResponseDTO: {
@@ -6869,6 +6895,8 @@ export interface components {
             state: "requested" | "approved" | "denied";
             /** @description Who asked for the app; null when an admin decided first. */
             requestedBy: string | null;
+            /** @description Display name. */
+            requestedByName: string | null;
             requestedAt: string;
             decidedBy: string | null;
             decidedAt: string | null;
@@ -6951,6 +6979,8 @@ export interface components {
             headSha: string;
             mergeCommitSha: string | null;
             authorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            authorName: string | null;
             /** @description Avatar URL. */
             authorImage: string | null;
             createdAt: string;
@@ -6979,6 +7009,8 @@ export interface components {
             editedAt: string;
             /** @description Null once the editor has deleted their account. */
             editorUsername: string | null;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            editorName: string | null;
         };
         SquashMessageDTO: {
             /** @example Add a feature (#12) */
@@ -6988,6 +7020,8 @@ export interface components {
         };
         ReviewerDTO: {
             username: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            name: string | null;
             /** @description Avatar URL. */
             image: string | null;
             /**
@@ -7011,6 +7045,8 @@ export interface components {
             headSha: string;
             mergeCommitSha: string | null;
             authorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            authorName: string | null;
             /** @description Avatar URL. */
             authorImage: string | null;
             createdAt: string;
@@ -7243,11 +7279,15 @@ export interface components {
         };
         ThreadResolverDTO: {
             username: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            name: string | null;
         };
         ReviewReplyDTO: {
             id: string;
             body: string;
             authorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            authorName: string | null;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
             /** @description The last edit of the text; null when it was never edited. */
@@ -7261,6 +7301,8 @@ export interface components {
             id: string;
             body: string;
             authorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            authorName: string | null;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
             /** @description The last edit of the text; null when it was never edited. */
@@ -7295,6 +7337,8 @@ export interface components {
             state: components["schemas"]["PullRequestReviewState"] | null;
             body: string | null;
             authorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            authorName: string | null;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
             /** @description The last edit of the text; null when it was never edited. */
@@ -7305,6 +7349,8 @@ export interface components {
             commitSha: string;
             /** @description Null once that account is deleted, even though the review stays dismissed. */
             dismissedByUsername: string | null;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            dismissedByName: string | null;
             /** @description Set once the review is dismissed; a dismissed verdict no longer counts. */
             dismissalMessage: string | null;
             comments: components["schemas"]["ReviewThreadDTO"][];
@@ -7453,6 +7499,11 @@ export interface components {
             createdAt: string;
             updatedAt: string;
         };
+        AssigneeDTO: {
+            username: string;
+            /** @description Display name. */
+            name: string;
+        };
         IssueDTO: {
             id: string;
             repositoryId: string;
@@ -7464,11 +7515,15 @@ export interface components {
             /** @description True when this number belongs to a pull request; its page lives under `/pulls`. */
             isPullRequest: boolean;
             authorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            authorName: string | null;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
             /** @description The last edit of the text; null when it was never edited. */
             lastEdit: components["schemas"]["LastEditDTO"] | null;
             closedByUsername: string | null;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            closedByName: string | null;
             labels: components["schemas"]["LabelDTO"][];
             /**
              * @example [
@@ -7476,6 +7531,8 @@ export interface components {
              *     ]
              */
             assignees: string[];
+            /** @description The same people as `assignees`, with their display names. */
+            assignedUsers: components["schemas"]["AssigneeDTO"][];
             commentCount: number;
             closedAt: string | null;
             createdAt: string;
@@ -7505,11 +7562,15 @@ export interface components {
             /** @description True when this number belongs to a pull request; its page lives under `/pulls`. */
             isPullRequest: boolean;
             authorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            authorName: string | null;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
             /** @description The last edit of the text; null when it was never edited. */
             lastEdit: components["schemas"]["LastEditDTO"] | null;
             closedByUsername: string | null;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            closedByName: string | null;
             labels: components["schemas"]["LabelDTO"][];
             /**
              * @example [
@@ -7517,6 +7578,8 @@ export interface components {
              *     ]
              */
             assignees: string[];
+            /** @description The same people as `assignees`, with their display names. */
+            assignedUsers: components["schemas"]["AssigneeDTO"][];
             commentCount: number;
             closedAt: string | null;
             createdAt: string;
@@ -7535,6 +7598,8 @@ export interface components {
             /** @description Markdown, rendered by the client. */
             body: string;
             authorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            authorName: string | null;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
             /** @description The last edit of the text; null when it was never edited. */
@@ -7560,6 +7625,8 @@ export interface components {
             id: string;
             body: string;
             authorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            authorName: string | null;
             /** @description The app a user-to-server token acted through, shown as "via". */
             viaApp: components["schemas"]["ViaAppDTO"] | null;
             /** @description The last edit of the text; null when it was never edited. */
@@ -7586,10 +7653,14 @@ export interface components {
             id: string;
             type: components["schemas"]["IssueEventType"];
             actorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            actorName: string | null;
             /** @description Avatar URL. */
             actorImage: string | null;
             labelName: string | null;
             assigneeUsername: string | null;
+            /** @description Display name. */
+            assigneeName: string | null;
             oldTitle: string | null;
             newTitle: string | null;
             /** @description The commit that closed the issue, the merge commit of a `merged` event, the commit a `committed` event added, the head a `head_force_pushed` event left, or the commit a `head_ref_deleted` branch pointed at. */
@@ -7602,6 +7673,8 @@ export interface components {
             commitAuthorName: string | null;
             /** @description The user a `review_requested` or `review_request_removed` event names. */
             requestedReviewerUsername: string | null;
+            /** @description Display name. */
+            requestedReviewerName: string | null;
             /** @description The team a `review_requested` or `review_request_removed` event names. */
             requestedTeamSlug: string | null;
             /**
@@ -7648,6 +7721,8 @@ export interface components {
             id: string;
             sourceType: components["schemas"]["IssueReferenceSourceType"];
             actorUsername: string;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            actorName: string | null;
             repository: components["schemas"]["IssueReferenceRepositoryDTO"];
             /** @description The issue or pull request the mention was written in; null for a commit. */
             source: components["schemas"]["IssueReferenceSourceDTO"] | null;
@@ -7722,11 +7797,15 @@ export interface components {
             body: string | null;
             /** @description Who wrote this version. */
             editorUsername: string | null;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            editorName: string | null;
             /** Format: date-time */
             editedAt: string;
             /** Format: date-time */
             deletedAt: string | null;
             deletedByUsername: string | null;
+            /** @description Display name. */
+            deletedByName: string | null;
             /** @description True for whoever wrote this version and for admins. */
             viewerCanDelete: boolean;
         };
@@ -8121,6 +8200,8 @@ export interface components {
         RuleSuiteActorDTO: {
             id: string;
             username: string | null;
+            /** @description Display name. */
+            name: string;
         };
         RuleSuitePullRequestDTO: {
             number: number;
@@ -8222,6 +8303,8 @@ export interface components {
             eventType: string;
             /** @description Who caused the latest event. */
             actorUsername: string | null;
+            /** @description Display name; for an app’s bot, the app’s name. */
+            actorName: string | null;
             unread: boolean;
             updatedAt: string;
             repository: components["schemas"]["NotificationRepositoryDTO"];
@@ -8282,6 +8365,8 @@ export interface components {
             repository: components["schemas"]["InvitationRepositoryDTO"];
             role: components["schemas"]["RepositoryRole"];
             invitedByUsername: string | null;
+            /** @description Display name. */
+            invitedByName: string | null;
             invitedAt: string;
             expiresAt: string;
         };
@@ -12240,6 +12325,52 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    TagsController_deleteTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+                repo: string;
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            /** @description A release, published or draft, is on the tag. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
