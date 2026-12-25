@@ -1,5 +1,5 @@
 import type { WebhookFormat } from './index.js';
-import { summaryOf } from './message.js';
+import { diffBlock, summaryOf } from './message.js';
 
 /** Google Chat incoming webhooks: https://developers.google.com/workspace/chat/quickstart/webhooks */
 export const googleChat: WebhookFormat = {
@@ -18,6 +18,7 @@ export const googleChat: WebhookFormat = {
         ),
         ...(message.moreCommits > 0 ? [`and ${message.moreCommits} more`] : []),
         ...(message.excerpt ? [plain(message.excerpt)] : []),
+        ...diffBlock(message, plain),
       ].join('\n'),
     };
   },

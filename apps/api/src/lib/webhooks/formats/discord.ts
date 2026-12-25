@@ -1,5 +1,8 @@
 import type { WebhookFormat } from './index.js';
-import type { WebhookMessage } from './message.js';
+import { diffBlock, type WebhookMessage } from './message.js';
+
+// Discord refuses a message whose embed description is longer.
+const DESCRIPTION_LENGTH = 4096;
 
 const HOSTS = new Set([
   'discord.com',
@@ -44,8 +47,16 @@ export const discord: WebhookFormat = {
   }),
 };
 
-/** Linked commits for a push, the excerpt otherwise. User text in an excerpt renders as the Markdown it was written in. */
-function description({ commits, moreCommits, excerpt }: WebhookMessage) {
+/** Linked commits for a push, a coloured diff for an edited text, the excerpt otherwise. User text in an excerpt renders as the Markdown it was written in. */
+function description(message: WebhookMessage) {
+  const { commits, moreCommits, excerpt } = message;
+  if (message.diff.length > 0) {
+    const diff = diffBlock(message, (text) => text, 'diff').join('\n');
+    // Cutting the diff short would leave its block open, so past the limit it goes alone.
+    return excerpt && excerpt.length + 1 + diff.length <= DESCRIPTION_LENGTH
+      ? `${excerpt}\n${diff}`
+      : diff;
+  }
   if (commits.length === 0) return excerpt;
   return [
     ...commits.map(

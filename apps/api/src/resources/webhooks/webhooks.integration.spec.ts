@@ -673,7 +673,10 @@ describe.skipIf(!CONNECTION)('webhooks', () => {
     const send = (
       id: string,
       event: Parameters<WebhookFanoutService['handle']>[0]['type'],
-      payload: Record<string, string | Record<string, { from: unknown }>>,
+      payload: Record<
+        string,
+        string | Record<string, { from: unknown; to: unknown }>
+      >,
     ) =>
       fanout.handle({
         id: `evt_whk_${id}_${RUN}`,
@@ -703,12 +706,12 @@ describe.skipIf(!CONNECTION)('webhooks', () => {
     await send('review_edited', 'pull_request.review_edited', {
       issueId: pullIssue.id,
       reviewId: review.id,
-      changes: { body: { from: 'Ship' } },
+      changes: { body: { from: 'Ship', to: 'Ship it' } },
     });
     await send('review_comment_edited', 'pull_request.review_comment_edited', {
       issueId: pullIssue.id,
       commentId: reviewComment.id,
-      changes: { body: { from: 'Nic' } },
+      changes: { body: { from: 'Nic', to: 'Nice' } },
     });
     await send('resolved', 'pull_request_review_thread.resolved', {
       issueId: pullIssue.id,
@@ -829,11 +832,11 @@ describe.skipIf(!CONNECTION)('webhooks', () => {
     );
     expect(bodies['pull_request.review_edited']).toMatchObject({
       review: { id: review.id, body: 'Ship it' },
-      changes: { body: { from: 'Ship' } },
+      changes: { body: { from: 'Ship', to: 'Ship it' } },
     });
     expect(bodies['pull_request.review_comment_edited']).toMatchObject({
       comment: { id: reviewComment.id, body: 'Nice' },
-      changes: { body: { from: 'Nic' } },
+      changes: { body: { from: 'Nic', to: 'Nice' } },
     });
 
     for (const event of [
@@ -1521,7 +1524,10 @@ describe.skipIf(!CONNECTION)('webhooks', () => {
     /** Fans one event out and returns, per endpoint, the bodies it got for it. */
     const send = async (
       type: string,
-      payload: Record<string, string | Record<string, { from: unknown }>>,
+      payload: Record<
+        string,
+        string | Record<string, { from: unknown; to: unknown }>
+      >,
       endpointIds: string[],
     ) => {
       const id = `evt_whk_check_${sent++}_${RUN}`;

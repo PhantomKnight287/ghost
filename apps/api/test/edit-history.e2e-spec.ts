@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { ContentRevisionDTO } from '../src/resources/content-edits/dto/content-edit.dto.js';
 import { DATABASE_URL, hasBackends, signUp, startApp } from './harness.js';
+import { whileHeld } from './held-lock.js';
 
 type Account = Awaited<ReturnType<typeof signUp>>;
 
@@ -148,8 +149,11 @@ describe.skipIf(!hasBackends)('edit history', () => {
       { body: 'rings twice' },
     ]);
     expect(await eventsOf('issue.edited')).toEqual([
-      { title: { from: 'Bell' }, body: { from: 'rings' } },
-      { body: { from: 'rings twice' } },
+      {
+        title: { from: 'Bell', to: 'Bell count' },
+        body: { from: 'rings', to: 'rings twice' },
+      },
+      { body: { from: 'rings twice', to: null } },
     ]);
   });
 
@@ -178,10 +182,12 @@ describe.skipIf(!hasBackends)('edit history', () => {
       { body: 'first words' },
     ]);
     expect(await eventsOf('issue.comment_edited')).toEqual([
-      { body: { from: 'first words' } },
+      { body: { from: 'first words', to: 'better words' } },
     ]);
     expect(await revisionsOf('label', label.id)).toEqual([{ name: 'bug' }]);
-    expect(await eventsOf('label.edited')).toEqual([{ name: { from: 'bug' } }]);
+    expect(await eventsOf('label.edited')).toEqual([
+      { name: { from: 'bug', to: 'defect' } },
+    ]);
   });
 
   it('records a repository edit, and the old name on a rename', async () => {
@@ -190,11 +196,11 @@ describe.skipIf(!hasBackends)('edit history', () => {
       { description: null },
     ]);
     expect(await eventsOf('repository.edited')).toEqual([
-      { description: { from: null } },
+      { description: { from: null, to: 'History' } },
     ]);
     await edit('patch', '', { name: 'History' }).expect(200);
     expect((await eventsOf('repository.edited')).at(-1)).toEqual({
-      name: { from: repo },
+      name: { from: repo, to: 'History' },
     });
   });
 
@@ -301,6 +307,85 @@ describe.skipIf(!hasBackends)('edit history', () => {
     );
     // still edited, though what it said is gone
     expect((await graphqlIssue(number)).userContentEdits.totalCount).toBe(4);
+  });
+
+  it('reads its own write when one request edits twice', async () => {
+    const number = await openIssue('Twice', 'A');
+    const { body: issue } = await v3('get', `/issues/${number}`).expect(200);
+    const update = (alias: string, text: string) =>
+      `${alias}: updateIssue(input: { id: "${issue.node_id}", body: "${text}" }) { issue { userContentEdits(first: 5) { nodes { diff } } } }`;
+    const { body } = await api()
+      .post('/api/graphql')
+      .set('authorization', `token ${owner.key}`)
+      .send({ query: `mutation { ${update('b', 'B')} ${update('c', 'C')} }` })
+      .expect(200);
+    const texts = (alias: string) =>
+      body.data[alias].issue.userContentEdits.nodes.map(
+        (edit: { diff: string }) => edit.diff,
+      );
+    expect(texts('b')).toEqual(['B', 'A']);
+    expect(texts('c')).toEqual(['C', 'B', 'A']);
+  });
+
+  it('forgets an edit still in flight when its label is deleted', async () => {
+    const { body: label } = await edit('post', '/labels', {
+      name: 'racing',
+      color: 'ff0000',
+    }).expect(201);
+    await whileHeld(db, {
+      hold: (tx) =>
+        tx
+          .update(schema.label)
+          .set({ name: 'raced' })
+          .where(eq(schema.label.id, label.id)),
+      request: async () => {
+        await api()
+          .delete(at(`/labels/${label.id}`))
+          .set('cookie', owner.cookie)
+          .expect(200);
+      },
+      finish: (tx) =>
+        tx.insert(schema.contentEdit).values({
+          repositoryId,
+          targetType: 'label',
+          targetId: label.id,
+          changes: { name: 'racing' },
+        }),
+    });
+    expect(await revisionsOf('label', label.id)).toEqual([]);
+  });
+
+  it('forgets an edit still in flight when its release is deleted', async () => {
+    const [release] = await db
+      .insert(schema.release)
+      .values({
+        repositoryId,
+        tagName: 'v1',
+        name: 'One',
+        authorId: owner.userId,
+      })
+      .returning({ id: schema.release.id });
+    await whileHeld(db, {
+      hold: (tx) =>
+        tx
+          .update(schema.release)
+          .set({ name: 'Two' })
+          .where(eq(schema.release.id, release.id)),
+      request: async () => {
+        const { status } = await api()
+          .delete(at(`/releases/${release.id}`))
+          .set('cookie', owner.cookie);
+        expect(status).toBeLessThan(300);
+      },
+      finish: (tx) =>
+        tx.insert(schema.contentEdit).values({
+          repositoryId,
+          targetType: 'release',
+          targetId: release.id,
+          changes: { name: 'One' },
+        }),
+    });
+    expect(await revisionsOf('release', release.id)).toEqual([]);
   });
 
   it('records two edits at once one after the other', async () => {

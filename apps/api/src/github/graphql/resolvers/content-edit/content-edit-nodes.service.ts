@@ -13,7 +13,6 @@ import { UserContentEditNode } from '../../types/user-content-edit.type.js';
 export type Edited = {
   ghostId: string;
   authorLogin: string;
-  body: string;
   createdAt: Date;
 };
 
@@ -40,7 +39,7 @@ export class ContentEditNodesService {
   ) {
     const versions = bodyVersions(
       await loaders.bodyEditsByTargetId.load(node.ghostId),
-      { body: node.body, authorId: null, createdAt: node.createdAt },
+      { authorId: null, createdAt: node.createdAt },
     );
     return sliceConnection(
       versions.map((version) =>

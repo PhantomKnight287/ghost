@@ -1,5 +1,13 @@
 import { schema } from '@ghost/db';
-import { and, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { type AnyPgColumn, alias } from 'drizzle-orm/pg-core';
 
 import type { Executor } from '../db/executor.js';
@@ -50,16 +58,33 @@ export async function forgetEdits(
     );
 }
 
-type StoredEdit = Pick<
-  typeof schema.contentEdit.$inferSelect,
-  'id' | 'changes' | 'editorId' | 'editedAt' | 'deletedAt' | 'deletedById'
->;
+// Nested one level, so a select from this table alone keeps the columns qualified, as `lastBodyEditOf` does.
+const currentBody = sql`case ${schema.contentEdit.targetType} when 'issue' then (select ${schema.issue.body} from ${schema.issue} where ${schema.issue.id} = ${schema.contentEdit.targetId}) when 'issue_comment' then (select ${schema.issueComment.body} from ${schema.issueComment} where ${schema.issueComment.id} = ${schema.contentEdit.targetId}) when 'review' then (select ${schema.pullRequestReview.body} from ${schema.pullRequestReview} where ${schema.pullRequestReview.id} = ${schema.contentEdit.targetId}) when 'review_comment' then (select ${schema.pullRequestReviewComment.body} from ${schema.pullRequestReviewComment} where ${schema.pullRequestReviewComment.id} = ${schema.contentEdit.targetId}) end`;
+
+/** An edit with its target's text as it stands. One statement reads both, so an edit landing in between cannot pair new text with an older edit's author. */
+export const bodyEditColumns = {
+  ...getTableColumns(schema.contentEdit),
+  currentBody: sql<string | null>`${currentBody}`,
+};
+
+export type BodyEdit = typeof schema.contentEdit.$inferSelect & {
+  currentBody: string | null;
+};
 
 /** Every version a body has had, newest first and ending with the original. An edit stores the text it replaced, so a version's text is on the edit that came after it: `revisionId`, null for the current text, which cannot be deleted. `editId` is the edit that wrote it, null for the original. */
 export function bodyVersions(
   /** Body edits only, newest first. */
-  edits: StoredEdit[],
-  current: { body: string | null; authorId: string | null; createdAt: Date },
+  edits: Pick<
+    BodyEdit,
+    | 'id'
+    | 'changes'
+    | 'editorId'
+    | 'editedAt'
+    | 'deletedAt'
+    | 'deletedById'
+    | 'currentBody'
+  >[],
+  original: { authorId: string | null; createdAt: Date },
 ) {
   if (edits.length === 0) return [];
   return [null, ...edits].map((holder, index) => {
@@ -69,10 +94,11 @@ export function bodyVersions(
       editId: writer?.id ?? null,
       body: holder?.deletedAt
         ? null
-        : ((holder ? (holder.changes.body as string | null) : current.body) ??
-          ''),
-      editorId: writer ? writer.editorId : current.authorId,
-      editedAt: writer?.editedAt ?? current.createdAt,
+        : ((holder
+            ? (holder.changes.body as string | null)
+            : edits[0].currentBody) ?? ''),
+      editorId: writer ? writer.editorId : original.authorId,
+      editedAt: writer?.editedAt ?? original.createdAt,
       deletedAt: holder?.deletedAt ?? null,
       deletedById: holder?.deletedById ?? null,
     };

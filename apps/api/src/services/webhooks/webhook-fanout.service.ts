@@ -18,7 +18,7 @@ import type { Executor } from '../../lib/db/executor.js';
 import { isoTimestamp } from '../../lib/db/sql.js';
 import type { StoredEvent } from '../../lib/events/events.js';
 import {
-  renderWebhookBody,
+  webhookBodyRenderer,
   type WebhookSender,
 } from '../../lib/webhooks/formats/index.js';
 import {
@@ -111,21 +111,18 @@ export class WebhookFanoutService {
 
     const body = await this.bodyOf(event, name, thread);
     if (!body) return;
+    const render = webhookBodyRenderer(body, this.sender);
     await this.enqueue([
       ...endpoints.map((endpoint) => ({
         endpointId: endpoint.id,
         event: name,
-        body: renderWebhookBody(endpoint.url, body, this.sender),
+        body: render(endpoint.url),
         idempotencyKey: `${event.id}:${endpoint.id}`,
       })),
       ...apps.map((endpoint) => ({
         endpointId: endpoint.id,
         event: name,
-        body: renderWebhookBody(
-          endpoint.url,
-          { ...body, installation: { id: endpoint.installationId } },
-          this.sender,
-        ),
+        body: render(endpoint.url, { id: endpoint.installationId }),
         idempotencyKey: `${event.id}:${endpoint.id}`,
       })),
     ]);
@@ -292,8 +289,7 @@ export class WebhookFanoutService {
       {
         endpointId: endpoint.id,
         event: 'ping',
-        body: renderWebhookBody(
-          endpoint.url,
+        body: webhookBodyRenderer(
           {
             event: 'ping',
             webhook: endpoint,
@@ -307,7 +303,7 @@ export class WebhookFanoutService {
             createdAt: new Date().toISOString(),
           },
           this.sender,
-        ),
+        )(endpoint.url),
         idempotencyKey: `ping:${endpoint.id}:${randomUUID()}`,
       },
     ]);

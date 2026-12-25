@@ -21,7 +21,7 @@ Ghost overwrites what an edit replaced, and its `*.edited` webhooks carry only i
   | Release | name, tag, body |
   | Repository | name, description, default branch |
 
-- **`changes` in every edit event**, GitHub's shape: one key per changed field, `{ from }` holding the previous value.
+- **`changes` in every edit event**, one key per changed field, `{ from, to }`; `from` is GitHub's shape.
 - **Review edits exist.** `PUT /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}` edits a review body, and `pull_request.review_edited` and `pull_request.review_comment_edited` events announce review and review comment edits.
 - **GraphQL**: `lastEditedAt`, `editor`, `includesCreatedEdit` and `userContentEdits` on `Issue`, `PullRequest`, `IssueComment`, `PullRequestReview` and `PullRequestReviewComment`.
 - **REST**: `last_edited_at` and `editor` on the same five.
@@ -43,7 +43,7 @@ See [0047](../../0047-edits-are-one-table-with-the-previous-values.md).
 
 ### Events
 
-`changes` rides in the stored event payload next to the ids, so a retry or a late fanout sends what was true at the edit. `WebhookBody` gains `changes?: Record<string, { from: unknown }>`.
+`changes` rides in the stored event payload next to the ids, so a retry or a late fanout sends what was true at the edit. `WebhookBody` gains `changes?: Record<string, { from: unknown; to: unknown }>`.
 
 New events, `pull_request.review_edited` and `pull_request.review_comment_edited`, join `@ghost/webhooks` and `docs/webhooks.md`. Their GitHub names are `pull_request_review.edited` and `pull_request_review_comment.edited`; Ghost names them in its own `pull_request.` family like the other review events.
 

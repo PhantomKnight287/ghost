@@ -4,14 +4,25 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { createDatabase, type Database, type Pool, schema } from '@ghost/db';
+import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { hasBackends, scopedKey, signUp, startApp } from './harness.js';
+import {
+  DATABASE_URL,
+  hasBackends,
+  scopedKey,
+  signUp,
+  startApp,
+} from './harness.js';
+import { whileHeld } from './held-lock.js';
 
 /** GitHub's REST review comments and review submission, as a bot mirroring reviews between GitHub and Ghost uses them. */
 describe.skipIf(!hasBackends)('GitHub review comments', () => {
   let app: INestApplication;
+  let db: Database;
+  let pool: Pool;
   let work: string;
   let root: string;
   let older: string;
@@ -45,6 +56,7 @@ describe.skipIf(!hasBackends)('GitHub review comments', () => {
 
   beforeAll(async () => {
     let origin: string;
+    ({ db, pool } = createDatabase({ connectionString: DATABASE_URL }));
     ({ app, origin } = await startApp());
     owner = await signUp(app, username);
     reviewer = await signUp(app, `${username}r`);
@@ -103,6 +115,7 @@ describe.skipIf(!hasBackends)('GitHub review comments', () => {
 
   afterAll(async () => {
     await app?.close();
+    await pool?.end();
     if (work) rmSync(work, { recursive: true, force: true });
   });
 
@@ -609,6 +622,132 @@ describe.skipIf(!hasBackends)('GitHub review comments', () => {
     await send('put', `${repo}/pulls/1/reviews/999999`, {
       body: 'Nowhere',
     }).expect(404);
+  });
+
+  it('clears a summary-only review, which stays in the conversation with its history', async () => {
+    const review = (
+      await send('post', `${repo}/pulls/1/reviews`, {
+        event: 'COMMENT',
+        body: 'Never mind',
+      }).expect(200)
+    ).body;
+    const cleared = await send('put', `${repo}/pulls/1/reviews/${review.id}`, {
+      body: '',
+    }).expect(200);
+    expect(cleared.body).toMatchObject({ id: review.id, body: '' });
+    const { body } = await v3()
+      .get(`/api/repositories/${username}/tools/issues/1/timeline`)
+      .expect(200);
+    expect(body.timeline).toContainEqual(
+      expect.objectContaining({
+        kind: 'review',
+        body: null,
+        comments: [],
+        lastEdit: expect.objectContaining({ editorUsername: `${username}r` }),
+      }),
+    );
+  });
+
+  describe('while another request holds the comment', () => {
+    const review = schema.pullRequestReview;
+    const line = schema.pullRequestReviewComment;
+    /** A review of one line comment, pending without an `event`, with both rows' Ghost ids. */
+    const reviewed = async (event?: string) => {
+      const { body } = await send('post', `${repo}/pulls/1/reviews`, {
+        ...(event && { event }),
+        comments: [{ path: 'a.txt', line: 2, body: 'As it was' }],
+      }).expect(200);
+      const [row] = await db
+        .select({
+          commentId: line.id,
+          numericId: line.numericId,
+          reviewId: line.reviewId,
+          repositoryId: schema.issue.repositoryId,
+        })
+        .from(line)
+        .innerJoin(review, eq(review.id, line.reviewId))
+        .innerJoin(
+          schema.pullRequest,
+          eq(schema.pullRequest.id, line.pullRequestId),
+        )
+        .innerJoin(
+          schema.issue,
+          eq(schema.issue.id, schema.pullRequest.issueId),
+        )
+        .where(eq(review.numericId, body.id));
+      return { ...row!, reviewNumericId: body.id as number };
+    };
+    const editsOf = (id: string) =>
+      db
+        .select({ changes: schema.contentEdit.changes })
+        .from(schema.contentEdit)
+        .where(eq(schema.contentEdit.targetId, id));
+
+    it('forgets an edit still in flight when the comment is deleted', async () => {
+      const row = await reviewed('COMMENT');
+      const { status } = await whileHeld(db, {
+        hold: (tx) =>
+          tx
+            .update(line)
+            .set({ body: 'Edited' })
+            .where(eq(line.id, row.commentId)),
+        request: async () =>
+          await send('delete', `${repo}/pulls/comments/${row.numericId}`, {}),
+        finish: (tx) =>
+          tx.insert(schema.contentEdit).values({
+            repositoryId: row.repositoryId,
+            targetType: 'review_comment',
+            targetId: row.commentId,
+            changes: { body: 'As it was' },
+          }),
+      });
+      expect(status).toBe(204);
+      expect(await editsOf(row.commentId)).toEqual([]);
+    });
+
+    it('records an edit that lands after its review is submitted', async () => {
+      const row = await reviewed();
+      const { status } = await whileHeld(db, {
+        hold: (tx) =>
+          tx
+            .update(review)
+            .set({ state: 'commented', submittedAt: new Date() })
+            .where(eq(review.id, row.reviewId)),
+        request: async () =>
+          await send('patch', `${repo}/pulls/comments/${row.numericId}`, {
+            body: 'Edited',
+          }),
+      });
+      expect(status).toBe(200);
+      expect(await editsOf(row.commentId)).toEqual([
+        { changes: { body: 'As it was' } },
+      ]);
+    });
+
+    it('discards a pending review whose comment is being edited, without a deadlock', async () => {
+      const row = await reviewed();
+      const { status } = await whileHeld(db, {
+        hold: (tx) =>
+          tx
+            .select({ id: line.id })
+            .from(line)
+            .where(eq(line.id, row.commentId))
+            .for('no key update'),
+        request: async () =>
+          await send(
+            'delete',
+            `${repo}/pulls/1/reviews/${row.reviewNumericId}`,
+            {},
+          ),
+        finish: (tx) =>
+          tx
+            .select({ id: review.id })
+            .from(review)
+            .where(eq(review.id, row.reviewId))
+            .for('share'),
+      });
+      expect(status).toBe(200);
+    });
   });
 
   it('takes a write scope to comment', async () => {

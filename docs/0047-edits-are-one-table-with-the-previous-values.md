@@ -8,13 +8,13 @@
 
 `recordEdit` is the one place that decides whether an edit changed anything. A service publishes its `*.edited` event when it returns changes and not otherwise. The value it is given as `before` is read under a row lock, and the edit is stamped with `clock_timestamp()`, so edits made at once are recorded one after the other.
 
-The same `changes`, as `{ field: { from } }`, is stored on the outbox event, so a retried or late delivery sends what was true at the edit.
+The outbox event stores the same fields as `{ field: { from, to } }`, so a retried or late delivery sends what was true at the edit. `from` is GitHub's; `to` is there because the object in the delivery is read later, and may already be another edit further on.
 
 **History is of bodies.** "Edited", `lastEditedAt` and the list of versions count only edits that changed a body, as on GitHub. A rename or a retarget is a timeline event. Label, release and repository edits are stored and sent to webhooks, and shown nowhere.
 
 **A version's text is on the edit after it.** `bodyVersions` turns the rows and the current body into the versions a reader sees, for Ghost's API and GraphQL alike. So the current text has no row and cannot be deleted, and the author of a version is the editor of the edit before the row that holds it, or the object's author for the original.
 
-**Deleting a version** takes having written it, or admin. It nulls every value on the row and keeps the row, so the history still shows that something was there and who removed it.
+**Deleting a version** takes having written it, or admin. It nulls every value on the row and keeps the row, so the history still shows that something was there and who removed it. It does not reach webhook deliveries: every event sent while the text was current carries it too, and receivers have their copies, so the page says to replace a leaked secret.
 
 ## Why
 

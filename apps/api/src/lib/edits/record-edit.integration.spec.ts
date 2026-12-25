@@ -59,7 +59,7 @@ describe.skipIf(!CONNECTION)('recordEdit', () => {
       before: { title: 'Old', body: 'same' },
       after: { title: 'New', body: 'same' },
     });
-    expect(changes).toEqual({ title: { from: 'Old' } });
+    expect(changes).toEqual({ title: { from: 'Old', to: 'New' } });
     const rows = await stored();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -96,6 +96,6 @@ describe.skipIf(!CONNECTION)('recordEdit', () => {
         before: { body: null },
         after: { body: 'now written' },
       }),
-    ).toEqual({ body: { from: null } });
+    ).toEqual({ body: { from: null, to: 'now written' } });
   });
 });

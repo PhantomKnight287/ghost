@@ -169,7 +169,7 @@ describe.skipIf(!hasBackends)('Pull request base changes', () => {
           sql`${schema.outboxEvent.payload}->>'issueId' = ${issueId}`,
         ),
       );
-    expect(edited).toEqual([{ changes: { base: { from: 'a' } } }]);
+    expect(edited).toEqual([{ changes: { base: { from: 'a', to: 'main' } } }]);
   });
 
   it('refuses a base that is not a branch of the repository', async () => {

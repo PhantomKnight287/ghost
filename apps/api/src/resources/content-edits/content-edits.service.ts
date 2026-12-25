@@ -6,6 +6,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import type { Executor } from '../../lib/db/executor.js';
 import {
+  bodyEditColumns,
   bodyVersions,
   editsBody,
   newestEditFirst,
@@ -144,7 +145,7 @@ export class ContentEditsService {
     { targetType, targetId }: { targetType: HistoryTarget; targetId: string },
   ) {
     const edits = await db
-      .select()
+      .select(bodyEditColumns)
       .from(schema.contentEdit)
       .where(
         and(
@@ -155,17 +156,12 @@ export class ContentEditsService {
         ),
       )
       .orderBy(...newestEditFirst);
-    // The current text is read only once the target is known to be this repository's and announced: a pending comment has no edits.
     if (edits.length === 0) return [];
     const target = TARGETS[targetType];
-    const [current] = await db
-      .select({
-        body: target.body,
-        authorId: target.authorId,
-        createdAt: target.createdAt,
-      })
+    const [original] = await db
+      .select({ authorId: target.authorId, createdAt: target.createdAt })
       .from(target)
       .where(eq(target.id, targetId));
-    return current ? bodyVersions(edits, current) : [];
+    return original ? bodyVersions(edits, original) : [];
   }
 }

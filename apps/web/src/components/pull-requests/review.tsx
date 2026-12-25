@@ -15,6 +15,7 @@ import { cn } from "cn";
 
 import { DiffHunk } from "@/components/diffs/diff-hunk";
 import { FromNowHoverCard } from "@/components/from-now-card";
+import { EditHistory } from "@/components/issues/edit-history";
 import { CommentItem, commentAnchor } from "@/components/issues/comments";
 import { UserLink } from "@/components/users/user-link";
 import {
@@ -91,6 +92,16 @@ export function ReviewItem({
           via={review.viaApp}
         />
         {text} <FromNowHoverCard date={review.createdAt} />
+        {/* a cleared summary has no card below to say it was edited */}
+        {!review.body && (
+          <EditHistory
+            username={username}
+            repo={repo}
+            targetType="review"
+            targetId={review.id}
+            lastEdit={review.lastEdit}
+          />
+        )}
         {review.dismissalMessage && <Badge variant="outline">Dismissed</Badge>}
         {dismissable && <DismissReview {...viewing} reviewId={review.id} />}
       </div>

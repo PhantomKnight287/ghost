@@ -1,4 +1,5 @@
 import type { WebhookFormat } from './index.js';
+import { DIFF_MARKS, moreDiffLines } from './message.js';
 
 /** Microsoft Teams, through a Workflows webhook or a legacy incoming webhook connector; both take an Adaptive Card: https://learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook */
 export const teams: WebhookFormat = {
@@ -13,6 +14,8 @@ export const teams: WebhookFormat = {
     action,
     url,
     excerpt,
+    diff,
+    moreDiff,
     commits,
     moreCommits,
     timestamp,
@@ -99,6 +102,31 @@ export const teams: WebhookFormat = {
                 : []),
               ...(excerpt
                 ? [{ type: 'TextBlock', text: excerpt, wrap: true }]
+                : []),
+              // Rich text, since a TextBlock reads `- ` as a list.
+              ...diff.map(({ kind, text }) => ({
+                type: 'RichTextBlock',
+                spacing: 'None',
+                inlines: [
+                  {
+                    type: 'TextRun',
+                    text: `${DIFF_MARKS[kind]} ${text}`,
+                    fontType: 'Monospace',
+                    ...(kind !== 'same' && {
+                      color: kind === 'added' ? 'Good' : 'Attention',
+                    }),
+                  },
+                ],
+              })),
+              ...(moreDiff > 0
+                ? [
+                    {
+                      type: 'TextBlock',
+                      text: moreDiffLines(moreDiff),
+                      isSubtle: true,
+                      wrap: true,
+                    },
+                  ]
                 : []),
             ],
             actions: url

@@ -1,7 +1,11 @@
 "use client";
 
 import { File, MultiFileDiff } from "@pierre/diffs/react";
-import { useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { useAction } from "next-safe-action/hooks";
 import { useState } from "react";
@@ -76,11 +80,16 @@ export function EditHistory({
   lastEdit: components["schemas"]["LastEditDTO"] | null;
 }) {
   const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<number | null>(null);
+  // The version by when it was written, which nothing changes: another edit moves its place in the list, and gives the current text an id.
+  const [selected, setSelected] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  // a new edit is a new history
+  const queryKey = ["revisions", targetType, targetId, lastEdit?.editedAt];
   const history = useQuery({
-    // a new edit is a new history
-    queryKey: ["revisions", targetType, targetId, lastEdit?.editedAt],
-    enabled: open,
+    queryKey,
+    // an open version keeps its history while the page learns of a newer edit
+    enabled: open || selected !== null,
+    placeholderData: keepPreviousData,
     queryFn: () =>
       unwrap(
         apiClient.GET(
@@ -93,6 +102,7 @@ export function EditHistory({
   if (!lastEdit) return null;
   const revisions = history.data?.revisions ?? [];
   const edits = revisions.length - 1;
+  const index = revisions.findIndex(({ editedAt }) => editedAt === selected);
   return (
     <>
       <span aria-hidden>·</span>
@@ -148,7 +158,7 @@ export function EditHistory({
           {revisions.map((revision, index) => (
             <DropdownMenuItem
               key={revision.id ?? "current"}
-              onSelect={() => setSelected(index)}
+              onSelect={() => setSelected(revision.editedAt)}
             >
               <span className="min-w-0 truncate font-medium">
                 <Editor username={revision.editorUsername} />
@@ -175,19 +185,38 @@ export function EditHistory({
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog
-        open={selected !== null}
+        open={index !== -1}
         onOpenChange={(shown) => {
           if (!shown) setSelected(null);
         }}
       >
-        {selected !== null && revisions[selected] && (
+        {index !== -1 && (
           <RevisionDialog
             username={username}
             repo={repo}
             revisions={revisions}
-            index={selected}
-            onIndexChange={setSelected}
-            onDeleted={() => history.refetch()}
+            index={index}
+            onIndexChange={(at) => setSelected(revisions[at].editedAt)}
+            onDeleted={(id) => {
+              // gone from the page at once, whether or not the refresh gets through
+              queryClient.setQueryData<typeof history.data>(
+                queryKey,
+                (data) =>
+                  data && {
+                    revisions: data.revisions.map((revision) =>
+                      revision.id === id
+                        ? {
+                            ...revision,
+                            body: null,
+                            deletedAt: new Date().toISOString(),
+                            viewerCanDelete: false,
+                          }
+                        : revision,
+                    ),
+                  },
+              );
+              void history.refetch();
+            }}
           />
         )}
       </Dialog>
@@ -214,7 +243,7 @@ function RevisionDialog({
   revisions: Revision[];
   index: number;
   onIndexChange: (index: number) => void;
-  onDeleted: () => Promise<unknown>;
+  onDeleted: (id: string) => void;
 }) {
   const revision = revisions[index];
   const previous: Revision | undefined = revisions[index + 1];
@@ -249,8 +278,14 @@ function RevisionDialog({
         {revision.body === null ? (
           <p className="grid h-full place-items-center p-4 text-center text-muted-foreground">
             <span>
-              <Editor username={revision.deletedByUsername} /> deleted this
-              version
+              {revision.deletedByUsername ? (
+                <>
+                  <Editor username={revision.deletedByUsername} /> deleted this
+                  version
+                </>
+              ) : (
+                "This version was deleted"
+              )}
               {revision.deletedAt && (
                 <>
                   {" "}
@@ -323,13 +358,13 @@ function DeleteRevision({
   username: string;
   repo: string;
   revisionId: string;
-  onDeleted: () => Promise<unknown>;
+  onDeleted: (id: string) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const remove = useAction(deleteRevision, {
-    onSuccess: async () => {
-      await onDeleted();
+    onSuccess: () => {
       toast.success("Version deleted.");
+      onDeleted(revisionId);
     },
     onError: ({ error }) =>
       toast.error(error.serverError ?? "Could not delete this version."),
@@ -347,9 +382,9 @@ function DeleteRevision({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this version?</AlertDialogTitle>
           <AlertDialogDescription>
-            Its text is removed for everyone and cannot be brought back. The
-            history still shows that a version was here, and that you deleted
-            it.
+            Its text is removed from the history for everyone and cannot be
+            brought back. Webhooks that already received it keep their copy, so
+            replace a leaked secret as well.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

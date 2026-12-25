@@ -3,7 +3,12 @@ import DataLoader from 'dataloader';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import type { GithubRequest } from '../../github/auth/github-request.js';
-import { editsBody, newestEditFirst } from '../edits/body-edits.js';
+import {
+  type BodyEdit,
+  bodyEditColumns,
+  editsBody,
+  newestEditFirst,
+} from '../edits/body-edits.js';
 import { rulesetColumns } from '../rulesets/ruleset-columns.js';
 import type { Ruleset } from '../rulesets/rulesets.types.js';
 import { reviewsOf, usersByEmailOf } from './node-lookup.js';
@@ -84,16 +89,14 @@ export function createLoaders(db: Database) {
       },
     ),
     /** Edits of the body of whatever has this id, newest first; ids are unique across every kind of target. */
-    bodyEditsByTargetId: new DataLoader<string, ContentEditRow[]>(
-      async (ids) => {
-        const rows = await db
-          .select()
-          .from(schema.contentEdit)
-          .where(and(inArray(schema.contentEdit.targetId, [...ids]), editsBody))
-          .orderBy(...newestEditFirst);
-        return ids.map((id) => rows.filter((row) => row.targetId === id));
-      },
-    ),
+    bodyEditsByTargetId: new DataLoader<string, BodyEdit[]>(async (ids) => {
+      const rows = await db
+        .select(bodyEditColumns)
+        .from(schema.contentEdit)
+        .where(and(inArray(schema.contentEdit.targetId, [...ids]), editsBody))
+        .orderBy(...newestEditFirst);
+      return ids.map((id) => rows.filter((row) => row.targetId === id));
+    }),
     /** Submitted reviews per pull_request id, oldest first; pending ones are their author's alone. */
     reviewsByPullRequestId: new DataLoader<string, ReviewRow[]>(async (ids) => {
       const rows = await reviewsOf(db, [...ids]);
@@ -112,8 +115,6 @@ export async function loadFound<Key, Row>(
   if (failure) throw failure;
   return rows.filter((row): row is Row => row !== null);
 }
-
-type ContentEditRow = typeof schema.contentEdit.$inferSelect;
 
 export type ReviewRow = Awaited<ReturnType<typeof reviewsOf>>[number];
 

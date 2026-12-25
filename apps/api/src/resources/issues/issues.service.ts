@@ -52,7 +52,10 @@ import {
   pendingReviewRequestFor,
   type ReviewRequested,
 } from '../../lib/pull-requests/review-requested.js';
-import { selectReviews } from '../../lib/pull-requests/reviews.js';
+import {
+  notReplyOnly,
+  selectReviews,
+} from '../../lib/pull-requests/reviews.js';
 import {
   ownerNameOf,
   readableRepositoryIds,
@@ -1088,6 +1091,7 @@ export class IssuesService {
         and(
           eq(schema.pullRequest.issueId, issue.id),
           isNotNull(schema.pullRequestReview.submittedAt),
+          notReplyOnly,
         ),
       ),
       this.references.mentionsOf(
@@ -1477,8 +1481,9 @@ export class IssuesService {
       );
     if (!label) throw new LabelNotFoundError(params.labelId);
     await this.db.transaction(async (tx) => {
-      await forgetEdits(tx, 'label', [label.id]);
       await tx.delete(schema.label).where(eq(schema.label.id, label.id));
+      // after the delete, which waits for an edit in flight to record itself
+      await forgetEdits(tx, 'label', [label.id]);
       await publishEvent(tx, {
         type: 'label.deleted',
         repositoryId: repository.id,

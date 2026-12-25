@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WebhookBody } from '../webhooks.js';
-import { renderWebhookBody as render } from './index.js';
+import { webhookBodyRenderer } from './index.js';
 import { messageOf, summaryOf } from './message.js';
 
 const repository = {
@@ -50,8 +50,8 @@ const sender = {
   name: 'Ghost',
   iconUrl: 'https://ghost.test/icons/icon-192.png',
 };
-const send = (url: string, sent: Parameters<typeof render>[1]) =>
-  render(url, sent, sender);
+const send = (url: string, sent: Parameters<typeof webhookBodyRenderer>[0]) =>
+  webhookBodyRenderer(sent, sender)(url);
 
 describe('render', () => {
   it.each([
@@ -304,6 +304,61 @@ describe('messageOf', () => {
       'ada edited issue #7: Bell count',
       thread.htmlUrl,
       null,
+    ],
+    [
+      {
+        event: 'issue.edited',
+        issue: thread,
+        changes: { title: { from: 'Bell', to: 'Bell count' } },
+      },
+      'ada renamed issue #7 from “Bell” to “Bell count”',
+      thread.htmlUrl,
+      null,
+    ],
+    [
+      {
+        event: 'pull_request.edited',
+        pullRequest: pull,
+        changes: { base: { from: 'dev', to: 'main' } },
+      },
+      'ada changed the base from dev to main on pull request #7: Bell count',
+      pull.htmlUrl,
+      null,
+    ],
+    [
+      {
+        event: 'pull_request.edited',
+        pullRequest: pull,
+        changes: {
+          title: { from: 'Bell', to: 'Bell count' },
+          base: { from: 'dev', to: 'main' },
+        },
+      },
+      'ada renamed pull request #7 from “Bell” to “Bell count” and changed the base from dev to main',
+      pull.htmlUrl,
+      null,
+    ],
+    [
+      {
+        event: 'label.edited',
+        label,
+        changes: {
+          name: { from: 'defect', to: 'bug' },
+          description: { from: null, to: 'Broken' },
+        },
+      },
+      'ada renamed the label defect to bug',
+      `${repository.htmlUrl}/labels`,
+      'Description: none → Broken',
+    ],
+    [
+      {
+        event: 'repository.edited',
+        changes: { visibility: { from: 'private', to: 'public' } },
+      },
+      'ada edited the settings of ada/app',
+      repository.htmlUrl,
+      'Visibility: private → public',
     ],
     [
       { event: 'issue.closed', pullRequest: pull },
@@ -745,6 +800,145 @@ describe('messageOf', () => {
       author: 'Ada',
     });
     expect(moreCommits).toBe(2);
+  });
+
+  it('shows an edited text as a diff in place of an excerpt, falling back to it without `changes`', () => {
+    const edited = {
+      event: 'issue.comment_edited' as const,
+      issue: thread,
+      comment: { id: 'ic_1', body: 'On it now' },
+    };
+    expect(
+      messageOf(
+        body({
+          ...edited,
+          changes: { body: { from: 'On it', to: 'On it now' } },
+        }),
+      ),
+    ).toMatchObject({
+      excerpt: null,
+      diff: [
+        { kind: 'removed', text: 'On it' },
+        { kind: 'added', text: 'On it now' },
+      ],
+      moreDiff: 0,
+    });
+    expect(messageOf(body(edited))).toMatchObject({
+      excerpt: 'On it now',
+      diff: [],
+    });
+  });
+
+  it('shows what else a release edit changed beside its notes', () => {
+    const sent = body({
+      event: 'release.edited',
+      release: {
+        id: 'rel_1',
+        tagName: 'v1',
+        name: 'One',
+        body: 'New notes',
+        isDraft: false,
+        isPrerelease: false,
+        publishedAt: null,
+        htmlUrl: `${repository.htmlUrl}/releases/tag/v1`,
+      },
+      changes: {
+        body: { from: 'Notes', to: 'New notes' },
+        isDraft: { from: true, to: false },
+      },
+    });
+    expect(messageOf(sent)).toMatchObject({
+      excerpt: 'Draft: yes → no',
+      diff: [
+        { kind: 'removed', text: 'Notes' },
+        { kind: 'added', text: 'New notes' },
+      ],
+    });
+    expect(
+      JSON.parse(send('https://discord.com/api/webhooks/1/x', sent)).embeds[0]
+        .description,
+    ).toBe('Draft: yes → no\n```diff\n- Notes\n+ New notes\n```');
+  });
+
+  it('stays within what Discord accepts and closes any fence above the diff', () => {
+    const ticks = '`'.repeat(200);
+    const described = (lines: number) =>
+      JSON.parse(
+        send(
+          'https://discord.com/api/webhooks/1/x',
+          body({
+            event: 'release.edited',
+            changes: {
+              name: { from: ticks, to: ticks.slice(1) },
+              body: {
+                from: '',
+                to: Array.from({ length: lines }, () => ticks).join('\n'),
+              },
+            },
+          }),
+        ),
+      ).embeds[0].description;
+    expect(described(12).length).toBeLessThanOrEqual(4096);
+    expect(described(1)).toContain('Name: ');
+    expect(described(1).match(/```/g)).toHaveLength(2);
+  });
+
+  it("keeps both titles of a rename within Discord's limit", () => {
+    const { action } = messageOf(
+      body({
+        event: 'issue.edited',
+        issue: thread,
+        changes: { title: { from: 'a'.repeat(200), to: 'b'.repeat(200) } },
+      }),
+    );
+    expect(action.length).toBeLessThan(200);
+    expect(action).toContain(`“${'b'.repeat(79)}…”`);
+  });
+
+  describe('a diff in each service', () => {
+    const sent = body({
+      event: 'issue.edited',
+      issue: thread,
+      changes: { body: { from: 'old', to: '````` <!channel> <users/all>' } },
+    });
+    const fence = '`\u200b`\u200b`\u200b`\u200b`';
+
+    it('is a coloured block in Discord that the text cannot close', () => {
+      expect(
+        JSON.parse(send('https://discord.com/api/webhooks/1/x', sent)).embeds[0]
+          .description,
+      ).toBe(`\`\`\`diff\n- old\n+ ${fence} <!channel> <users/all>\n\`\`\``);
+    });
+
+    it('pings nobody in Slack or Google Chat', () => {
+      expect(
+        JSON.parse(send('https://hooks.slack.com/services/T0/B0/x', sent)).text,
+      ).toContain(
+        `\`\`\`\n- old\n+ ${fence} &lt;!channel&gt; &lt;users/all&gt;\n\`\`\``,
+      );
+      expect(
+        JSON.parse(
+          send('https://chat.googleapis.com/v1/spaces/x/messages', sent),
+        ).text,
+      ).toContain(`+ ${fence} ‹!channel› ‹users/all›`);
+    });
+
+    it('is coloured lines in Teams', () => {
+      const card = JSON.parse(
+        send('https://ghost.webhook.office.com/webhookb2/x', sent),
+      ).attachments[0].content;
+      expect(
+        card.body
+          .filter((block: { type: string }) => block.type === 'RichTextBlock')
+          .map(
+            (block: { inlines: { text: string; color: string }[] }) =>
+              block.inlines[0],
+          ),
+      ).toMatchObject([
+        { text: '- old', color: 'Attention' },
+        { text: '+ ````` <!channel> <users/all>', color: 'Good' },
+      ]);
+    });
   });
 
   it('cuts a long excerpt short', () => {

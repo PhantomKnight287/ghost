@@ -55,13 +55,13 @@ export const visibleReview = (viewerId?: string) =>
     viewerId ? eq(schema.pullRequestReview.authorId, viewerId) : undefined,
   );
 
-// A reply's own review says nothing beyond the reply, which its thread already shows.
-const notReplyOnly = sql`(${schema.pullRequestReview.state} is distinct from 'commented' or ${schema.pullRequestReview.body} is not null or exists (select 1 from ${schema.pullRequestReviewComment} where ${schema.pullRequestReviewComment.reviewId} = ${schema.pullRequestReview.id} and ${schema.pullRequestReviewComment.inReplyToId} is null))`;
+/** Leaves out a reply's own review, which says nothing beyond the reply its thread already shows. One whose summary was cleared stays, since that is where its history is read. */
+export const notReplyOnly = sql`(${schema.pullRequestReview.state} is distinct from 'commented' or ${schema.pullRequestReview.body} is not null or ${lastBodyEditOf('review', schema.pullRequestReview.id)} is not null or exists (select 1 from ${schema.pullRequestReviewComment} where ${schema.pullRequestReviewComment.reviewId} = ${schema.pullRequestReview.id} and ${schema.pullRequestReviewComment.inReplyToId} is null))`;
 
 // A pending review has not been submitted, so it is dated by when it was started.
 const submittedAt = sql`coalesce(${schema.pullRequestReview.submittedAt}, ${schema.pullRequestReview.createdAt})`;
 
-/** Reviews exactly as the conversation renders them, oldest first: each line comment is a thread carrying its replies, and a reply's own review is left out. */
+/** Reviews exactly as the conversation renders them, oldest first: each line comment is a thread carrying its replies. A list of them wants `notReplyOnly`. */
 export function selectReviews(db: Executor, where: SQL | undefined) {
   return db
     .select({
@@ -92,7 +92,7 @@ export function selectReviews(db: Executor, where: SQL | undefined) {
       dismisser,
       eq(dismisser.id, schema.pullRequestReview.dismissedById),
     )
-    .where(and(where, notReplyOnly))
+    .where(where)
     .orderBy(submittedAt, schema.pullRequestReview.id);
 }
 

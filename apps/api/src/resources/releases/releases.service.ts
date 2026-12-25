@@ -383,8 +383,9 @@ export class ReleasesService {
     // storage first: the rows go with the release, and an object nothing points at could never be found again
     await this.assets.removeAll(repository, release.id);
     await this.db.transaction(async (tx) => {
-      await forgetEdits(tx, 'release', [release.id]);
       await tx.delete(schema.release).where(eq(schema.release.id, release.id));
+      // after the delete, which waits for an edit in flight to record itself
+      await forgetEdits(tx, 'release', [release.id]);
       await publishEvent(tx, {
         type: 'release.deleted',
         repositoryId: repository.id,
