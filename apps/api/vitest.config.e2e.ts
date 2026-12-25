@@ -9,5 +9,7 @@ export default defineConfig({
     root: './',
     include: ['**/*.e2e-spec.ts'],
     globalSetup: ['./test/global-setup.ts'],
+    // As in the unit config: a personal config that signs commits and tags would fail or stall them.
+    env: { GIT_CONFIG_GLOBAL: '/dev/null' },
   },
 });
