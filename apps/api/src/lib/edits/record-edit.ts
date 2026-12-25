@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import type { Executor } from '../db/executor.js';
 import type { ContentEditTarget } from './body-edits.js';
 
-/** GitHub's `changes`, with `to` beside its `from`: whoever reads the event later sees the object as it is then, which may be another edit further on. */
+/** Each field an edit changed, before and after. `to` is kept as well since whoever reads the event later sees the object as it is then, which may be another edit further on. */
 export type EditChanges = Record<string, { from: unknown; to: unknown }>;
 
 /** Stores what an edit replaced and returns it as the `changes` an edit event carries, or null when no field differs. Fields left undefined in `after` were not part of the edit. `before` must be read under a lock, or two edits at once would record the same previous value. */

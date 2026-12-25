@@ -8,7 +8,7 @@
 
 `recordEdit` is the one place that decides whether an edit changed anything. A service publishes its `*.edited` event when it returns changes and not otherwise. The value it is given as `before` is read under a row lock, and the edit is stamped with `clock_timestamp()`, so edits made at once are recorded one after the other.
 
-The outbox event stores the same fields as `{ field: { from, to } }`, so a retried or late delivery sends what was true at the edit. `from` is GitHub's; `to` is there because the object in the delivery is read later, and may already be another edit further on.
+The outbox event stores the same fields as `{ field: { from, to } }`, so a retried or late delivery sends what was true at the edit. `to` is there because the object in the delivery is read later, and may already be another edit further on.
 
 **History is of bodies.** "Edited", `lastEditedAt` and the list of versions count only edits that changed a body, as on GitHub. A rename or a retarget is a timeline event. Label, release and repository edits are stored and sent to webhooks, and shown nowhere.
 

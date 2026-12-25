@@ -26,7 +26,7 @@ Every delivery is signed with the webhook's secret. Check the signature before t
 
 ## Edits
 
-Every `*.edited` event except a ruleset's carries `changes`, which holds each field the edit changed: `{ "<field>": { "from": <before>, "to": <after> } }`. `from` is where GitHub puts it, and `to` is Ghost's addition. Read `to` rather than the object beside it when the two must match: the object is read when the delivery is built, so after two quick edits it already shows the second. A field the edit left alone is not in it, and an edit that changed nothing sends no event.
+Every `*.edited` event except a ruleset's carries `changes`, which holds each field the edit changed: `{ "<field>": { "from": <before>, "to": <after> } }`. Read `to` rather than the object beside it when the two must match: the object is read when the delivery is built, so after two quick edits it already shows the second. A field the edit left alone is not in it, and an edit that changed nothing sends no event.
 
 ```json
 {
