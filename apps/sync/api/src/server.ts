@@ -27,6 +27,7 @@ import { syncRoutes } from "./routes/syncs.ts";
 import type { Side } from "./side.ts";
 import { createStore, type SyncRow } from "./store.ts";
 import type { SyncContext } from "./sync/context.ts";
+import type { ReconcileResume } from "./sync/action.ts";
 import { runAction } from "./sync/run.ts";
 import { webhookRoutes } from "./webhooks.ts";
 
@@ -174,8 +175,8 @@ export function createServer(
       },
       sync,
     );
-  const reconcile = (ctx: SyncContext) =>
-    reconcileSync(ctx, () => ownerCanAdmin(ctx.sync));
+  const reconcile = (ctx: SyncContext, resume: ReconcileResume) =>
+    reconcileSync(ctx, () => ownerCanAdmin(ctx.sync), resume);
 
   const queue = createQueue({
     store,
@@ -199,6 +200,18 @@ export function createServer(
             error: message,
           })
           .catch(() => {});
+    },
+    onPostponed: (syncId, error) => {
+      console.warn(`sync job postponed for ${syncId}: ${error.message}`);
+      store
+        .addActivity({
+          syncId,
+          direction: null,
+          kind: "job",
+          summary: `Waiting for a rate limit to reset, until ${new Date(Date.now() + error.waitMs).toISOString()}`,
+          error: null,
+        })
+        .catch(() => {});
     },
   });
 

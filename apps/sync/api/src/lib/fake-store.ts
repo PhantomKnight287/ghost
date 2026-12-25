@@ -210,6 +210,15 @@ export function fakeStore(seed: { syncs?: SyncRow[] } = {}): FakeStore {
       );
       if (found) found.lockedUntil = Date.now() + leaseMs;
     },
+    async postponeJob(held, delayMs, action) {
+      const found = store.jobs.find(
+        (j) => j.id === held.id && j.claimToken === held.claimToken,
+      );
+      if (!found) return;
+      found.action = structuredClone(action);
+      found.claimToken = null;
+      found.lockedUntil = Date.now() + delayMs;
+    },
     async finishJob(held) {
       store.jobs = store.jobs.filter(
         (j) => !(j.id === held.id && j.claimToken === held.claimToken),

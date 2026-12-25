@@ -337,6 +337,38 @@ function contract(make: () => Promise<Subject>) {
     expect(await store.claimJob(60_000)).toBeNull();
   });
 
+  test("a postponed job keeps its place and runs as told once its delay is over", async () => {
+    await store.enqueueJob(sync.id, { kind: "reconcile" });
+    await store.enqueueJob(sync.id, { kind: "refs", refs: [] });
+    const resumed = {
+      kind: "reconcile" as const,
+      resume: { side: "ghost" as const, number: 3, startedAt: "2026-11-01" },
+    };
+    const held = await store.claimJob(60_000);
+    if (!held) throw new Error("nothing to claim");
+    await store.postponeJob({ ...held, claimToken: crypto.randomUUID() }, 0, {
+      kind: "refs",
+      refs: ["stolen"],
+    });
+    await store.postponeJob(held, 60_000, resumed);
+    expect(await store.claimJob(60_000)).toBeNull();
+    // finishing a job already let go of changes nothing
+    await store.finishJob(held);
+    expect(await store.claimJob(60_000)).toBeNull();
+  });
+
+  test("a postponed job is claimed again as its new action", async () => {
+    await store.enqueueJob(sync.id, { kind: "reconcile" });
+    const held = await store.claimJob(60_000);
+    if (!held) throw new Error("nothing to claim");
+    await store.postponeJob(held, 0, { kind: "refs", refs: ["later"] });
+    await Bun.sleep(5);
+    expect(await store.claimJob(60_000)).toMatchObject({
+      id: held.id,
+      action: { kind: "refs", refs: ["later"] },
+    });
+  });
+
   test("prune drops activity after 30 days and deliveries after 7", async () => {
     await store.addActivity({
       syncId: sync.id,

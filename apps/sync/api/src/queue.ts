@@ -1,3 +1,4 @@
+import { RateLimitedError } from "./rest.ts";
 import type { ClaimedJob, Store } from "./store.ts";
 import type { SyncAction } from "./sync/action.ts";
 
@@ -5,12 +6,13 @@ export type Queue = ReturnType<typeof createQueue>;
 
 /**
  * Jobs live in Postgres, so a restart or a second instance loses nothing. Jobs on one sync run in order, one at a time, across every instance; different syncs run side by side.
- * A failed job is reported and dropped: the next reconcile brings that item into agreement anyway.
+ * A job a rate limit stopped is put back until the limit resets. Any other failed job is reported and dropped: the next reconcile brings that item into agreement anyway.
  */
 export function createQueue({
   store,
   run,
   onError,
+  onPostponed,
   concurrency = 4,
   leaseMs = 60_000,
   pollMs = 1_000,
@@ -19,11 +21,13 @@ export function createQueue({
   run: (syncId: string, action: SyncAction) => Promise<void>;
   /** `syncId` is null when the queue itself failed, such as the database being unreachable. */
   onError: (syncId: string | null, error: unknown) => void;
+  onPostponed: (syncId: string, error: RateLimitedError) => void;
   concurrency?: number;
   leaseMs?: number;
   pollMs?: number;
 }) {
   const running = new Set<Promise<void>>();
+  let finished = 0;
   let filling = Promise.resolve();
   let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -36,13 +40,26 @@ export function createQueue({
           .catch((error) => onError(held.syncId, error)),
       leaseMs / 3,
     );
+    let limited: RateLimitedError | null = null;
     try {
       await run(held.syncId, held.action);
     } catch (error) {
-      onError(held.syncId, error);
+      if (error instanceof RateLimitedError) limited = error;
+      else onError(held.syncId, error);
     } finally {
       clearInterval(heartbeat);
-      await store.finishJob(held).catch((error) => onError(held.syncId, error));
+    }
+    try {
+      if (limited) {
+        await store.postponeJob(
+          held,
+          limited.waitMs,
+          limited.resume ?? held.action,
+        );
+        onPostponed(held.syncId, limited);
+      } else await store.finishJob(held);
+    } catch (error) {
+      onError(held.syncId, error);
     }
   };
 
@@ -55,6 +72,7 @@ export function createQueue({
           if (!held) return;
           const task = execute(held).finally(() => {
             running.delete(task);
+            finished++;
             if (timer) fill();
           });
           running.add(task);
@@ -83,9 +101,11 @@ export function createQueue({
     /** Runs jobs until none is left or claimable, including jobs queued by running jobs. */
     async idle() {
       for (;;) {
+        const before = finished;
         await fill();
-        if (running.size === 0) return;
-        await Promise.race(running);
+        if (running.size > 0) await Promise.race(running);
+        // A job that finished while `fill` was claiming may have freed the one behind it.
+        else if (finished === before) return;
       }
     },
   };

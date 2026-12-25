@@ -42,4 +42,13 @@ export type SyncAction =
   | { kind: "sync_check"; sha: string }
   /** Someone re-ran a check on Ghost: sync again, then copy whatever runs and statuses `sha` already has, since their events may have been missed. */
   | { kind: "rerun"; sha: string }
-  | { kind: "reconcile" };
+  /** `resume` continues a run a rate limit stopped: `side`'s items from `number` down are left, and what changed since `startedAt` belongs to the next run. */
+  | {
+      kind: "reconcile";
+      resume?: { side: Side; number: number; startedAt: string };
+    };
+
+export type ReconcileResume = Extract<
+  SyncAction,
+  { kind: "reconcile" }
+>["resume"];
