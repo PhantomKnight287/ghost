@@ -182,6 +182,11 @@ export async function listDiffFiles({
     runGit({ args: ['diff', '--raw', '--no-abbrev', ...range], gitDir, env }),
   ]);
 
+  return countedFiles(raw, numstat);
+}
+
+/** The paths of `--raw -z --no-renames` output with the line counts of the matching `--numstat -z`. */
+export function countedFiles(raw: string, numstat: string): DiffFile[] {
   // git writes "-\t-" for the counts of a binary file
   const counts = new Map<string, Omit<DiffFile, keyof ChangedPath>>();
   for (const record of numstat.split('\0').filter(Boolean)) {
@@ -310,6 +315,41 @@ export async function fileHunks({
     env: alternatesEnv(alternates),
   });
   return parseHunks(patch);
+}
+
+/** The hunks of several files from one diff, keyed by path. A path the diff does not touch is absent, as is one git has to quote. */
+export async function hunksByPath({
+  gitDir,
+  alternates,
+  from,
+  to,
+  paths,
+}: DiffRange & { paths: string[] }): Promise<Map<string, Hunk[]>> {
+  const patch = await runGit({
+    args: [
+      '-c',
+      'core.quotePath=false',
+      'diff',
+      '--no-renames',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+      '--end-of-options',
+      from,
+      to,
+      '--',
+      ...paths.map((only) => `:(literal)${only}`),
+    ],
+    gitDir,
+    env: alternatesEnv(alternates),
+  });
+  const byHeader = new Map(paths.map((only) => [`a/${only} b/${only}`, only]));
+  const hunks = new Map<string, Hunk[]>();
+  // Every row of a hunk starts with a space, a sign or a backslash, so this only ever splits between files.
+  for (const section of patch.split(/^diff --git /m).slice(1)) {
+    const only = byHeader.get(section.slice(0, section.indexOf('\n')));
+    if (only) hunks.set(only, parseHunks(section));
+  }
+  return hunks;
 }
 
 /** Hunk bodies are read by their header's counts rather than by prefix, since a removed line reading `-- x` looks like a file header. */

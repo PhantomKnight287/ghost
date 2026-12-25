@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -406,7 +406,7 @@ describe.skipIf(!hasBackends)('review threads', () => {
     });
 
     // Last: moves the head twice, first past another file and then past the commented one.
-    it('outdates a thread only once a push changes its file', async () => {
+    it('outdates a thread only once a push changes its line', async () => {
       const id = await thread();
       const text = `thread ${counter}`;
       const outdatedIds = async () =>
@@ -427,6 +427,22 @@ describe.skipIf(!hasBackends)('review threads', () => {
         isOutdated: false,
       });
 
+      const before = readFileSync(path.join(work, 'notes.txt'), 'utf8');
+      writeFileSync(path.join(work, 'notes.txt'), `zero\n${before}`);
+      git('commit', '-q', '-am', 'add a line above');
+      await push('notes');
+      const moved = (
+        await api()
+          .get(pull(number, '/outdated-threads'))
+          .set('cookie', author.cookie)
+          .expect(200)
+      ).body;
+      expect(moved.ids).not.toContain(id);
+      expect(moved.lines).toContainEqual({ id, line: 2, fileChanged: true });
+      expect(await threadNode(author, text)).toMatchObject({
+        isOutdated: false,
+      });
+
       writeFileSync(path.join(work, 'notes.txt'), 'one rewritten\ntwo\n');
       git('commit', '-q', '-am', 'rewrite line one');
       await push('notes');
@@ -434,6 +450,67 @@ describe.skipIf(!hasBackends)('review threads', () => {
       expect(await threadNode(author, text)).toMatchObject({
         isOutdated: true,
       });
+    });
+
+    it("takes a comment on one commit's own diff, and keeps taking them once merged", async () => {
+      git('checkout', '-q', '-B', 'by-commit', 'main');
+      writeFileSync(path.join(work, 'steps.txt'), 'first\n');
+      git('add', '.');
+      git('commit', '-q', '-m', 'first step');
+      const first = git('rev-parse', 'HEAD');
+      writeFileSync(path.join(work, 'steps.txt'), 'second\nafter\n');
+      git('commit', '-q', '-am', 'second step');
+      const second = git('rev-parse', 'HEAD');
+      await push('by-commit');
+      const stepped = (
+        await api()
+          .post(`/api/repositories/${repo}/pulls`)
+          .set('cookie', author.cookie)
+          .send({ title: 'steps', base: 'main', head: 'by-commit' })
+          .expect(201)
+      ).body.number as number;
+      const comment = async (body: object, status = 201) =>
+        (
+          await api()
+            .post(pull(stepped, '/reviews'))
+            .set('cookie', commenter.cookie)
+            .send({ state: 'commented', comments: [body] })
+            .expect(status)
+        ).body.comments?.[0]?.id as string;
+      const removed = {
+        path: 'steps.txt',
+        side: 'deletions',
+        line: 1,
+        body: 'why drop this?',
+      };
+      const linesOf = async (commit: string) =>
+        (
+          await api()
+            .get(pull(stepped, `/outdated-threads?commit=${commit}`))
+            .set('cookie', author.cookie)
+            .expect(200)
+        ).body.lines.map(({ id }: { id: string }) => id);
+
+      // The whole request never shows the line its second commit removes.
+      await comment(removed, 400);
+      const id = await comment({ ...removed, onCommit: second });
+      expect(await linesOf(second)).toEqual([id]);
+      expect(await linesOf(first)).toEqual([]);
+      const main = git('rev-parse', 'main');
+      await comment({ ...removed, onCommit: main }, 422);
+
+      await api()
+        .post(pull(stepped, '/merge'))
+        .set('cookie', owner.cookie)
+        .send({ method: 'merge' })
+        .expect(201);
+      const late = await comment({
+        path: 'steps.txt',
+        side: 'additions',
+        line: 2,
+        body: 'after the merge',
+      });
+      expect((await linesOf(second)).sort()).toEqual([id, late].sort());
     });
 
     it('still lists the threads of a closed request whose base branch is gone', async () => {

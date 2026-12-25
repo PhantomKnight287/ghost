@@ -44,6 +44,7 @@ const LFS_TRANSFER = /\/info\/lfs\/objects\/(?!batch$)[^/]+$/;
 export class GitBasicAuthMiddleware implements NestMiddleware {
   private readonly secret: string;
   private readonly budget: Budget;
+  private readonly tokensUrl: string;
 
   constructor(
     private readonly auth: AuthService<Auth>,
@@ -56,6 +57,7 @@ export class GitBasicAuthMiddleware implements NestMiddleware {
   ) {
     this.secret = config.getOrThrow<string>('BETTER_AUTH_SECRET');
     this.budget = rateLimitBudgets(config).git;
+    this.tokensUrl = `${config.get<string>('WEB_APP_URL') ?? 'http://localhost:3000'}/settings/tokens`;
   }
 
   async use(
@@ -137,7 +139,13 @@ export class GitBasicAuthMiddleware implements NestMiddleware {
       if (!(error instanceof AuthenticationRequiredError)) return next(error);
       // Git only sends credentials once challenged, so this is not a dead end.
       res.setHeader('WWW-Authenticate', 'Basic realm="Ghost"');
-      res.status(401).end();
+      res.status(401).type('text/plain');
+      // Git prints a plain-text body only once the credentials it sent are refused, where it otherwise says just "Authentication failed".
+      res.send(
+        req.headers.authorization
+          ? `Not a valid personal access token. It may be mistyped, expired or deleted, and a login password does not work here. Create one at ${this.tokensUrl}\n`
+          : 'Authentication required\n',
+      );
     }
   }
 

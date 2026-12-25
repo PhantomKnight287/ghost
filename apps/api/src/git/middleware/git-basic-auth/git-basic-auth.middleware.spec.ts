@@ -66,7 +66,8 @@ function harness({
     set: vi.fn().mockReturnThis(),
     setHeader: vi.fn(),
     status: vi.fn().mockReturnThis(),
-    end: vi.fn(),
+    type: vi.fn().mockReturnThis(),
+    send: vi.fn(),
   };
   const next = vi.fn();
 
@@ -122,6 +123,22 @@ describe('GitBasicAuthMiddleware', () => {
     );
     expect(res.status).toHaveBeenCalledWith(401);
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it('says to use a token when the credentials sent are refused', async () => {
+    const { run, res } = harness({
+      authorize: vi.fn().mockRejectedValue(new AuthenticationRequiredError()),
+    });
+
+    await run({
+      headers: { authorization: basic('owner', 'login-password') },
+    });
+
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.type).toHaveBeenCalledWith('text/plain');
+    expect(res.send).toHaveBeenCalledWith(
+      expect.stringContaining('/settings/tokens'),
+    );
   });
 
   it('forwards every other failure to the error filter', async () => {

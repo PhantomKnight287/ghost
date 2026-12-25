@@ -103,9 +103,11 @@ export class ReviewsService {
       commitSha?: string;
     },
   ) {
-    const git = await this.openForReview(params);
-    const { pullRequest, base } = git;
     const { state, comments = [] } = params.body;
+    const git = await this.openForReview(params, {
+      closed: state === 'commented',
+    });
+    const { pullRequest, base } = git;
     if (state !== 'commented' && pullRequest.authorId === params.requesterId) {
       throw new OwnPullRequestReviewError();
     }
@@ -783,9 +785,10 @@ export class ReviewsService {
     return { commitSha };
   }
 
-  private async openForReview(params: PullRequestRef) {
+  /** `closed` lets a closed or merged request through, which can still be commented on but takes no verdict. */
+  private async openForReview(params: PullRequestRef, { closed = false } = {}) {
     const git = await this.pullRequests.open(params);
-    if (git.pullRequest.state !== 'open') {
+    if (!closed && git.pullRequest.state !== 'open') {
       throw new PullRequestNotOpenError(git.pullRequest.state);
     }
     return git;
@@ -813,22 +816,25 @@ export class ReviewsService {
     commit: { sha: string; from: string },
     comments: ReviewCommentRequestDTO[],
   ) {
-    const byPath = new Map<string, Hunk[]>();
+    const byFile = new Map<string, Hunk[]>();
     const located = [];
-    for (const comment of comments) {
-      if (!byPath.has(comment.path)) {
-        byPath.set(
-          comment.path,
+    for (const { onCommit, ...comment } of comments) {
+      const range = onCommit
+        ? await this.pullRequests.commitRange(git, onCommit)
+        : { from: commit.from, to: commit.sha };
+      const key = `${range.to}:${comment.path}`;
+      if (!byFile.has(key)) {
+        byFile.set(
+          key,
           await fileHunks({
             gitDir: git.baseDirectory,
             alternates: git.alternates,
-            from: commit.from,
-            to: commit.sha,
+            ...range,
             path: comment.path,
           }),
         );
       }
-      const hunks = byPath.get(comment.path) ?? [];
+      const hunks = byFile.get(key) ?? [];
       const startSide = comment.startSide ?? comment.side;
       const startLine = comment.startLine ?? comment.line;
       const covers = (hunk: Hunk, side: typeof startSide, line: number) =>
@@ -844,8 +850,8 @@ export class ReviewsService {
       }
       located.push({
         ...comment,
-        commitSha: commit.sha,
-        baseSha: commit.from,
+        commitSha: range.to,
+        baseSha: range.from,
         diffHunk: diffHunkFor(hunks, comment),
       });
     }

@@ -53,6 +53,7 @@ import {
   MergeRequirementsDTO,
   MergeRequirementsQueryDTO,
   MarkFileViewedRequestDTO,
+  OutdatedThreadsQueryDTO,
   OutdatedThreadsResponseDTO,
   UnmarkFileViewedQueryDTO,
 } from './dto/pull-request-changes.dto.js';
@@ -237,19 +238,24 @@ export class PullRequestsController {
 
   @Get(':number/outdated-threads')
   @SignInOptional()
-  @ApiOperation({ summary: 'The review threads a later push has outdated' })
+  @ApiOperation({
+    summary:
+      'The line each review thread sits on now, and the threads a later push has outdated',
+  })
   @ApiOkResponse({ type: OutdatedThreadsResponseDTO })
   @ApiNotFoundResponse({ type: ErrorResponseDTO })
   getOutdatedThreads(
     @Param('username', TransformToLowercasePipe) username: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
     @Param('number', ParseIntPipe) number: number,
+    @Query() query: OutdatedThreadsQueryDTO,
     @Session() session: UserSession,
   ): Promise<OutdatedThreadsResponseDTO> {
     return this.pullRequests.getOutdatedThreads({
       username,
       repo,
       number,
+      commit: query.commit,
       requesterId: session?.user?.id,
     });
   }

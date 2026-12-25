@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsISO8601,
+  IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -230,6 +232,18 @@ export class CommitFileDTO {
   @Type(() => SubmoduleChangeDTO)
   @IsOptional()
   submodule: SubmoduleChangeDTO | null;
+
+  @ApiProperty({ description: 'Lines added.' })
+  @IsInt()
+  additions: number;
+
+  @ApiProperty({ description: 'Lines removed.' })
+  @IsInt()
+  deletions: number;
+
+  @ApiProperty({ description: 'Line counts are meaningless when true.' })
+  @IsBoolean()
+  binary: boolean;
 }
 
 export class GetRepositoryCommitResponseDTO extends CommitDTO {
@@ -248,4 +262,13 @@ export class GetCommitPatchQueryDTO {
   @IsOptional()
   @MaxLength(4096)
   path?: string;
+
+  @ApiPropertyOptional({
+    enum: ['ignore'],
+    description:
+      'ignore leaves out changes that only touch whitespace, as git diff -w does.',
+  })
+  @IsIn(['ignore'])
+  @IsOptional()
+  whitespace?: 'ignore';
 }

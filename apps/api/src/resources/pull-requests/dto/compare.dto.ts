@@ -7,7 +7,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { PullRequestFileDTO } from './pull-request-changes.dto.js';
+import { CommitFileDTO } from '../../repositories/dto/get-repository-commits.dto.js';
 
 export class CompareQueryDTO {
   @ApiProperty({ description: 'Branch the changes would merge into.' })
@@ -40,8 +40,8 @@ export class CompareResponseDTO {
   @IsString()
   to: string;
 
-  @ApiProperty({ type: [PullRequestFileDTO] })
+  @ApiProperty({ type: [CommitFileDTO] })
   @ValidateNested({ each: true })
-  @Type(() => PullRequestFileDTO)
-  files: PullRequestFileDTO[];
+  @Type(() => CommitFileDTO)
+  files: CommitFileDTO[];
 }

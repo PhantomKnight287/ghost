@@ -462,6 +462,10 @@ export function createAuth(db: Database, config: AuthConfig) {
         },
       },
     },
+    // An OAuth failure whose state is lost has no page of its own to go back to; the default is a bare page on the API's origin.
+    onAPIError: config.webAppUrl
+      ? { errorURL: `${config.webAppUrl}/auth/error` }
+      : undefined,
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: Boolean(config.sendVerificationEmail),

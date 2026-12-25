@@ -345,7 +345,7 @@ export interface paths {
         };
         /**
          * Read a commit as a patch
-         * @description The commit as a git patch file, unparsed.
+         * @description The commit as a git patch file, unparsed. With `path`, that file's diff alone.
          */
         get: operations["RepositoriesController_getCommitPatch"];
         put?: never;
@@ -1711,7 +1711,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The review threads a later push has outdated */
+        /** The line each review thread sits on now, and the threads a later push has outdated */
         get: operations["PullRequestsController_getOutdatedThreads"];
         put?: never;
         post?: never;
@@ -6192,6 +6192,12 @@ export interface components {
             path: string;
             /** @description The pinned commits when either side is a submodule, whose diff is the `Subproject commit` line and nothing else. `null` for any other path. */
             submodule: components["schemas"]["SubmoduleChangeDTO"] | null;
+            /** @description Lines added. */
+            additions: number;
+            /** @description Lines removed. */
+            deletions: number;
+            /** @description Line counts are meaningless when true. */
+            binary: boolean;
         };
         GetRepositoryCommitResponseDTO: {
             /** @description Full 40-character commit sha. */
@@ -6961,23 +6967,12 @@ export interface components {
             nextCursor: string | null;
             hasMore: boolean;
         };
-        PullRequestFileDTO: {
-            /** @description `A` added, `M` modified, `D` deleted, `T` changed type, such as a directory replaced by a submodule. */
-            status: string;
-            path: string;
-            /** @description The pinned commits when either side is a submodule, whose diff is the `Subproject commit` line and nothing else. `null` for any other path. */
-            submodule: components["schemas"]["SubmoduleChangeDTO"] | null;
-            additions: number;
-            deletions: number;
-            /** @description Line counts are meaningless when true. */
-            binary: boolean;
-        };
         CompareResponseDTO: {
             /** @description Merge base of the two branches. */
             from: string;
             /** @description Head tip the diff is taken to. */
             to: string;
-            files: components["schemas"]["PullRequestFileDTO"][];
+            files: components["schemas"]["CommitFileDTO"][];
         };
         LastEditDTO: {
             /** Format: date-time */
@@ -7068,7 +7063,9 @@ export interface components {
             path: string;
             /** @description The pinned commits when either side is a submodule, whose diff is the `Subproject commit` line and nothing else. `null` for any other path. */
             submodule: components["schemas"]["SubmoduleChangeDTO"] | null;
+            /** @description Lines added. */
             additions: number;
+            /** @description Lines removed. */
             deletions: number;
             /** @description Line counts are meaningless when true. */
             binary: boolean;
@@ -7087,13 +7084,23 @@ export interface components {
             to: string;
             files: components["schemas"]["PullRequestChangedFileDTO"][];
         };
+        ThreadLineDTO: {
+            /** @description Id of the review thread. */
+            id: string;
+            /** @description The line it sits on now, on the thread's side of the diff. */
+            line: number;
+            /** @description Whether its file has changed since it was left, in which case its suggestion no longer applies. */
+            fileChanged: boolean;
+        };
         OutdatedThreadsResponseDTO: {
-            /** @description The merge base the threads were placed against, as the file list reports it. */
+            /** @description The base of the diff the threads were placed on: the merge base as the file list reports it, or the parent of `commit`. */
             from: string;
             /** @description The head the threads were placed against; a page listing its files at another head must not use these ids. */
             to: string;
-            /** @description Ids of the review threads whose file has changed since the commit each was left on. A thread on a file the head has not touched since stays current, whatever commit it was left on. */
+            /** @description Ids of the review threads whose line was changed since, or is no longer part of the pull request diff. A thread whose line only moved stays current. */
             ids: string[];
+            /** @description The threads the diff shows a line for. */
+            lines: components["schemas"]["ThreadLineDTO"][];
         };
         MarkFileViewedRequestDTO: {
             /** @description Path of the file in the diff. */
@@ -7224,6 +7231,8 @@ export interface components {
             startSide?: components["schemas"]["DiffSide"];
             /** @description First line of a range, for a comment on several lines. */
             startLine?: number;
+            /** @description A commit of the pull request, when the lines are those of that commit's own diff against its parent rather than of the whole request. */
+            onCommit?: string;
             body: string;
         };
         CreateReviewRequestDTO: {
@@ -11254,6 +11263,8 @@ export interface operations {
             query?: {
                 /** @description Limit the patch to one path. */
                 path?: string;
+                /** @description ignore leaves out changes that only touch whitespace, as git diff -w does. */
+                whitespace?: "ignore";
             };
             header?: never;
             path: {
@@ -14434,7 +14445,10 @@ export interface operations {
     };
     PullRequestsController_getOutdatedThreads: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A commit of the pull request, to place the threads on its own diff instead of the whole request. */
+                commit?: string;
+            };
             header?: never;
             path: {
                 username: string;

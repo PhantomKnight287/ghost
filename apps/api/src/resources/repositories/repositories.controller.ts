@@ -679,7 +679,8 @@ export class RepositoriesController {
   @SignInOptional()
   @ApiOperation({
     summary: 'Read a commit as a patch',
-    description: 'The commit as a git patch file, unparsed.',
+    description:
+      "The commit as a git patch file, unparsed. With `path`, that file's diff alone.",
   })
   @ApiOkResponse({
     content: {
@@ -704,6 +705,7 @@ export class RepositoriesController {
       repo: slug,
       sha,
       path: query.path,
+      ignoreWhitespace: query.whitespace === 'ignore',
       requesterId: session?.user?.id,
     });
 

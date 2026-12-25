@@ -32,6 +32,7 @@ import {
 } from '../../lib/git/commits/list-commits.js';
 import { CommitVerificationService } from '../../services/gpg/commit-verification.service.js';
 import {
+  alternatesEnv,
   diffBlobs,
   listDiffFiles,
   mergeBase,
@@ -46,7 +47,10 @@ import {
   toBranchRef,
 } from '../../lib/git/tree/resolve-ref.js';
 import { IssuesService } from '../issues/issues.service.js';
-import { FileNotInPullRequestError } from '../../lib/pull-requests/pull-requests.errors.js';
+import {
+  FileNotInPullRequestError,
+  ReviewCommitNotInPullRequestError,
+} from '../../lib/pull-requests/pull-requests.errors.js';
 import { lockBaseBranch } from '../../lib/pull-requests/base-branch-lock.js';
 import { viewedState } from '../../lib/pull-requests/viewed-state.js';
 import { ViewedFilesService } from './viewed-files.service.js';
@@ -73,6 +77,7 @@ import {
   outdatedThreads,
   type ThreadAnchor,
 } from '../../lib/pull-requests/outdated-threads.js';
+import { threadLines } from '../../lib/pull-requests/thread-lines.js';
 import { pullMergeRef } from '../../lib/git/refs/pull-refs.js';
 import type { RefTransition } from '../../lib/git/wal/wal.types.js';
 import { UsersService } from '../../services/users/users.service.js';
@@ -620,8 +625,8 @@ export class PullRequestsService {
     };
   }
 
-  /** The request's threads, of those the requester can see, whose file has changed since they were left, so their lines no longer point at what was commented. */
-  async getOutdatedThreads(params: PullRequestRef) {
+  /** Where the request's threads, of those the requester can see, stand now: the line each still sits on in the diff shown, and which of them a push has left without one. The diff is the request's own, or that of its commit `commit`. */
+  async getOutdatedThreads(params: PullRequestRef & { commit?: string }) {
     const git = await this.open(params).catch(async (error: unknown) => {
       // A closed request can lose its base branch; its threads then have no diff left to sit in and read as its last head left them.
       if (!(error instanceof BranchNotFoundError)) throw error;
@@ -635,6 +640,8 @@ export class PullRequestsService {
       .select({
         id: comment.id,
         path: comment.path,
+        side: comment.side,
+        line: comment.line,
         commitSha: comment.commitSha,
         baseSha: comment.baseSha,
       })
@@ -655,11 +662,53 @@ export class PullRequestsService {
           ),
         ),
       );
-    return {
+    const request = {
       from: git.mergeBase ?? git.baseSha,
       to: git.headSha,
-      ids: [...(await this.outdatedOf(git, threads))],
     };
+    const shown = params.commit
+      ? await this.commitRange(git, params.commit)
+      : request;
+    const store = { gitDir: git.baseDirectory, alternates: git.alternates };
+    const [changed, onRequest, onCommit] = await Promise.all([
+      this.outdatedOf(git, threads),
+      threadLines({ ...store, ...request, threads }),
+      params.commit ? threadLines({ ...store, ...shown, threads }) : null,
+    ]);
+    return {
+      ...shown,
+      ids: [...changed].filter((id) => !onRequest.has(id)),
+      lines: [...(onCommit ?? onRequest)].map(([id, line]) => ({
+        id,
+        line,
+        fileChanged: changed.has(id),
+      })),
+    };
+  }
+
+  /** A commit of the request and its first parent, the diff its own page shows. A commit the head does not reach, or that the base already had, is refused, and so is a root, which has no parent to be read against. */
+  async commitRange(
+    git: {
+      baseDirectory: string;
+      alternates: string[];
+      baseSha: string;
+      headSha: string;
+    },
+    sha: string,
+  ) {
+    const store = { gitDir: git.baseDirectory, alternates: git.alternates };
+    const [reached, shared, from] = await Promise.all([
+      mergeBase({ ...store, a: sha, b: git.headSha }),
+      mergeBase({ ...store, a: sha, b: git.baseSha }),
+      resolveCommit(
+        git.baseDirectory,
+        `${sha}^1`,
+        alternatesEnv(git.alternates),
+      ),
+    ]);
+    if (reached !== sha || shared === sha || !from)
+      throw new ReviewCommitNotInPullRequestError(sha);
+    return { from, to: sha };
   }
 
   /** Which of `threads` the head has moved past: one rule for the conversation, the diff, and whether a suggestion still applies. */
