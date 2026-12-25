@@ -63,7 +63,6 @@ export function MembershipActions({
         <Button
           size="sm"
           variant="outline"
-          className="flex-1"
           disabled={pending !== null}
           onClick={toggleVisibility}
         >
@@ -73,7 +72,7 @@ export function MembershipActions({
         <Button
           size="sm"
           variant="ghost"
-          className="text-destructive"
+          className="text-muted-foreground hover:text-destructive"
           disabled={pending !== null}
           onClick={() => {
             if (

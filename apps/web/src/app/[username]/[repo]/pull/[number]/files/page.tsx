@@ -1,4 +1,5 @@
 import { OwnersBadge } from "@/components/codeowners/owners-badge";
+import { ReviewDiff } from "@/components/pull-requests/review-diff";
 import {
   createServerClient,
   getCodeOwners,
@@ -9,8 +10,6 @@ import {
 import { API_URL } from "@/lib/env";
 import type { PullRequestReview } from "@/types/pull-request";
 import { atLeast } from "@ghost/permissions";
-
-import { ReviewDiff } from "./review-diff";
 
 export default async function PullRequestFilesPage({
   params,
@@ -26,7 +25,7 @@ export default async function PullRequestFilesPage({
     getViewerRole(username, repo),
   ]);
   const path = { username, repo, number: Number(number) };
-  const [summary, pull, timeline, pending, outdated] = await Promise.all([
+  const [summary, pull, timeline, pending, threads] = await Promise.all([
     client.GET("/api/repositories/{username}/{repo}/pulls/{number}/files", {
       params: { path },
     }),
@@ -127,15 +126,15 @@ export default async function PullRequestFilesPage({
         (item): item is PullRequestReview => item.kind === "review",
       )}
       pending={pending?.data?.review ?? null}
-      // ids classified at another head would place threads on the wrong lines, so a mismatch places none
-      outdatedThreads={
-        outdated.data?.from === summary.data.from &&
-        outdated.data.to === summary.data.to
-          ? outdated.data.ids
+      // lines placed at another head would put threads on the wrong ones, so a mismatch places none
+      lines={
+        threads.data?.from === summary.data.from &&
+        threads.data.to === summary.data.to
+          ? threads.data.lines
           : null
       }
       checkAnnotations={checkAnnotations}
-      canReview={viewer !== null && pull.data.state === "open"}
+      open={pull.data.state === "open"}
       isAuthor={viewer === pull.data.authorUsername}
       baseBlobUrl={`${API_URL}/api/repositories/${username}/${repo}/blob`}
       blobUrl={

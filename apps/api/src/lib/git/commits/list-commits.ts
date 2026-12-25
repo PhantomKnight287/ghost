@@ -1,4 +1,4 @@
-import { type ChangedPath, parseRawChanges } from '../diff/diff.js';
+import { countedFiles, type DiffFile } from '../diff/diff.js';
 import { runGit } from '../exec/run-git.js';
 
 const RECORD = '\x1e';
@@ -128,7 +128,7 @@ export async function readCommit({
 }: {
   gitDir: string;
   sha: string;
-}): Promise<(Commit & { files: ChangedPath[] }) | null> {
+}): Promise<(Commit & { files: DiffFile[] }) | null> {
   const raw = await runGit({
     args: ['show', '-s', FORMAT, '--end-of-options', sha],
     gitDir,
@@ -137,23 +137,55 @@ export async function readCommit({
   const commit = parse(raw.split(RECORD)[1] ?? '');
   if (!commit) return null;
 
-  const changes = await runGit({
+  const [raws, numstat] = await Promise.all(
+    [['--raw', '--no-abbrev'], ['--numstat']].map((form) =>
+      runGit({
+        args: [
+          'show',
+          ...form,
+          '--format=',
+          '-z',
+          '--no-renames',
+          // a merge shows nothing without this, and its first-parent diff is what a reader expects to see
+          '--first-parent',
+          '--end-of-options',
+          commit.sha,
+        ],
+        gitDir,
+      }),
+    ),
+  );
+
+  return { ...commit, files: countedFiles(raws!, numstat!) };
+}
+
+/** One file's diff in a commit, against its first parent as `readCommit` lists it, or null when the sha is unknown. Empty when only whitespace changed and that is ignored. */
+export function readCommitFileDiff({
+  gitDir,
+  sha,
+  path,
+  ignoreWhitespace,
+}: {
+  gitDir: string;
+  sha: string;
+  path: string;
+  ignoreWhitespace?: boolean;
+}): Promise<string | null> {
+  return runGit({
     args: [
       'show',
-      '--raw',
-      '--no-abbrev',
       '--format=',
-      '-z',
+      '--patch',
       '--no-renames',
-      // a merge shows nothing without this, and its first-parent diff is what a reader expects to see
       '--first-parent',
+      ...(ignoreWhitespace ? ['-w'] : []),
       '--end-of-options',
-      commit.sha,
+      sha,
+      '--',
+      `:(literal)${path}`,
     ],
     gitDir,
-  });
-
-  return { ...commit, files: parseRawChanges(changes) };
+  }).catch(() => null);
 }
 
 /** The newest commit touching `path`, or the tip of `ref` when no path is given. Null when the ref has no history. */

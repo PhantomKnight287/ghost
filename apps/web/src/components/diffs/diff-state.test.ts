@@ -10,7 +10,7 @@ import {
   selectionOf,
   topmostFile,
   viewedToggleFailed,
-} from "./review-state";
+} from "./diff-state";
 
 describe("nextViewedState", () => {
   test("flips a viewed file to unviewed", () => {

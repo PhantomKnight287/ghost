@@ -5,7 +5,7 @@ import {
   getAuthResultMessage,
   parseAuthResult,
 } from "@better-auth-ui/core";
-import { useAuth } from "@better-auth-ui/react";
+import { useAuth, useSession } from "@better-auth-ui/react";
 import { CircleCheckIcon, CircleXIcon, TriangleAlertIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { DEFAULT_REDIRECT } from "@/lib/auth/use-redirect-to";
 import { useIsHydrated } from "./use-is-hydrated";
 
 type AuthResultProps = {
@@ -25,7 +26,9 @@ type AuthResultProps = {
 };
 
 function AuthResultView({ className, fallbackIntent }: AuthResultProps) {
-  const { basePaths, localization, navigate, viewPaths } = useAuth();
+  const { authClient, basePaths, localization, navigate, viewPaths } =
+    useAuth();
+  const { data: session } = useSession(authClient);
   const isHydrated = useIsHydrated();
   const result: AuthResult = parseAuthResult(
     isHydrated ? window.location.search : "",
@@ -33,7 +36,14 @@ function AuthResultView({ className, fallbackIntent }: AuthResultProps) {
   );
 
   const message = getAuthResultMessage(result, localization);
+  // Connecting an account can fail for someone already signed in, who has nothing to sign in to.
+  const staysSignedIn = Boolean(session) && result.action === "signIn";
   const action = (() => {
+    if (staysSignedIn)
+      return {
+        label: localization.auth.callbackContinue,
+        to: DEFAULT_REDIRECT,
+      };
     switch (result.action) {
       case "accountSettings":
         return {
@@ -89,7 +99,11 @@ function AuthResultView({ className, fallbackIntent }: AuthResultProps) {
           )}
         />
         <CardTitle className="text-xl">{message.title}</CardTitle>
-        <CardDescription>{message.description}</CardDescription>
+        <CardDescription>
+          {staysSignedIn
+            ? "You are still signed in. Go back to where you started and try again."
+            : message.description}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Button className="w-full" onClick={() => navigate({ to: action.to })}>

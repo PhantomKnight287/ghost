@@ -90,21 +90,7 @@ export class PullRequestCommitPositionDTO {
   nextSha: string | null;
 }
 
-export class PullRequestFileDTO extends CommitFileDTO {
-  @ApiProperty()
-  @IsInt()
-  additions: number;
-
-  @ApiProperty()
-  @IsInt()
-  deletions: number;
-
-  @ApiProperty({ description: 'Line counts are meaningless when true.' })
-  @IsBoolean()
-  binary: boolean;
-}
-
-export class PullRequestChangedFileDTO extends PullRequestFileDTO {
+export class PullRequestChangedFileDTO extends CommitFileDTO {
   @ApiProperty({
     description:
       'Mode and blob id of the file at the merge base and at the head, `<mode>:<blob>..<mode>:<blob>`; a mark made against other blobs reads as dismissed.',
@@ -139,10 +125,37 @@ export class GetPullRequestFilesResponseDTO {
   files: PullRequestChangedFileDTO[];
 }
 
+export class OutdatedThreadsQueryDTO {
+  @ApiPropertyOptional({
+    description:
+      'A commit of the pull request, to place the threads on its own diff instead of the whole request.',
+  })
+  @IsString()
+  @Matches(/^[0-9a-f]{40,64}$/)
+  @IsOptional()
+  commit?: string;
+}
+
+export class ThreadLineDTO {
+  @ApiProperty({ description: 'Id of the review thread.' })
+  id: string;
+
+  @ApiProperty({
+    description: "The line it sits on now, on the thread's side of the diff.",
+  })
+  line: number;
+
+  @ApiProperty({
+    description:
+      'Whether its file has changed since it was left, in which case its suggestion no longer applies.',
+  })
+  fileChanged: boolean;
+}
+
 export class OutdatedThreadsResponseDTO {
   @ApiProperty({
     description:
-      'The merge base the threads were placed against, as the file list reports it.',
+      'The base of the diff the threads were placed on: the merge base as the file list reports it, or the parent of `commit`.',
   })
   from: string;
 
@@ -155,9 +168,15 @@ export class OutdatedThreadsResponseDTO {
   @ApiProperty({
     type: [String],
     description:
-      'Ids of the review threads whose file has changed since the commit each was left on. A thread on a file the head has not touched since stays current, whatever commit it was left on.',
+      'Ids of the review threads whose line was changed since, or is no longer part of the pull request diff. A thread whose line only moved stays current.',
   })
   ids: string[];
+
+  @ApiProperty({
+    type: [ThreadLineDTO],
+    description: 'The threads the diff shows a line for.',
+  })
+  lines: ThreadLineDTO[];
 }
 
 export class MarkFileViewedRequestDTO {

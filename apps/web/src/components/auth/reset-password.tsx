@@ -10,19 +10,14 @@ import { toast } from "sonner";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldDescription, FieldGroup } from "@/components/ui/field";
+import { useRedirectTo } from "@/lib/auth/use-redirect-to";
 import { useAuthForm, usePasswordValidator } from "./auth-form";
 import { PasswordStrengthMeter } from "./password-strength-meter";
 
 export function ResetPassword() {
-  const {
-    authClient,
-    basePaths,
-    localization,
-    navigate,
-    redirectTo,
-    viewPaths,
-    Link,
-  } = useAuth();
+  const { authClient, basePaths, localization, navigate, viewPaths, Link } =
+    useAuth();
+  const redirectTo = useRedirectTo();
   const signInURL = getAuthLinkURL(
     `${basePaths.auth}/${viewPaths.auth.signIn}`,
     redirectTo,

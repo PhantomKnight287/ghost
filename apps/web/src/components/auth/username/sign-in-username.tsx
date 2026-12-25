@@ -1,6 +1,10 @@
 "use client";
 
-import { authMutationKeys, validateStringLength } from "@better-auth-ui/core";
+import {
+  authMutationKeys,
+  getAuthLinkURL,
+  validateStringLength,
+} from "@better-auth-ui/core";
 import type { UsernameAuthClient } from "@better-auth-ui/core/plugins/username";
 import {
   AuthPrompts,
@@ -20,6 +24,7 @@ import {
 } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { useSignInContinuation } from "@/lib/auth/use-sign-in-continuation";
+import { useRedirectTo } from "@/lib/auth/use-redirect-to";
 import { usernamePlugin } from "@/lib/auth/username-plugin";
 import { useAuthForm, usePasswordValidator } from "../auth-form";
 import { LastUsedBadge } from "../last-login-method/last-used-badge";
@@ -34,13 +39,13 @@ export function SignInUsername() {
     authClient,
     basePaths,
     localization,
-    redirectTo,
     socialProviders,
     viewPaths,
     navigate,
     plugins,
     Link,
   } = useAuth<UsernameAuthClient>();
+  const redirectTo = useRedirectTo();
 
   const { fetchOptions, resetFetchOptions } = useFetchOptions();
   const passwordValidator = usePasswordValidator();
@@ -57,7 +62,12 @@ export function SignInUsername() {
     if (error.error?.code === "EMAIL_NOT_VERIFIED") {
       if (email) sessionStorage.setItem("better-auth-ui.verify-email", email);
       else sessionStorage.removeItem("better-auth-ui.verify-email");
-      navigate({ to: `${basePaths.auth}/${viewPaths.auth.verifyEmail}` });
+      navigate({
+        to: getAuthLinkURL(
+          `${basePaths.auth}/${viewPaths.auth.verifyEmail}`,
+          redirectTo,
+        ),
+      });
     }
     resetFetchOptions();
   };
@@ -133,12 +143,9 @@ export function SignInUsername() {
                   {(field) => (
                     <field.AuthFormTextField
                       id="email"
-                      label={usernameLocalization.username}
+                      label={usernameLocalization.usernameOrEmailPlaceholder}
                       type="text"
                       autoComplete="username webauthn"
-                      placeholder={
-                        usernameLocalization.usernameOrEmailPlaceholder
-                      }
                       required
                       disabled={isPending}
                     />
@@ -193,7 +200,10 @@ export function SignInUsername() {
 
         <div className="flex flex-col gap-3 items-center w-full mt-4">
           <Link
-            href={`${basePaths.auth}/${viewPaths.auth.forgotPassword}`}
+            href={getAuthLinkURL(
+              `${basePaths.auth}/${viewPaths.auth.forgotPassword}`,
+              redirectTo,
+            )}
             className="self-center text-sm underline-offset-4 hover:underline"
           >
             {localization.auth.forgotPasswordLink}
@@ -202,7 +212,10 @@ export function SignInUsername() {
           <FieldDescription className="text-center">
             {localization.auth.needToCreateAnAccount}{" "}
             <Link
-              href={`${basePaths.auth}/${viewPaths.auth.signUp}`}
+              href={getAuthLinkURL(
+                `${basePaths.auth}/${viewPaths.auth.signUp}`,
+                redirectTo,
+              )}
               className="underline underline-offset-4"
             >
               {localization.auth.signUp}

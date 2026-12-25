@@ -61,11 +61,28 @@ export function ProfileTabs({
 
   return (
     <Tabs value={tab} onValueChange={setTab}>
-      <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="repositories">Repositories</TabsTrigger>
+      <TabsList
+        variant="line"
+        className="w-full justify-start overflow-x-auto rounded-none border-b group-data-horizontal/tabs:h-10"
+      >
+        <TabsTrigger
+          className="flex-none px-3 font-normal group-data-horizontal/tabs:after:bottom-0 data-active:font-medium"
+          value="overview"
+        >
+          Overview
+        </TabsTrigger>
+        <TabsTrigger
+          className="flex-none px-3 font-normal group-data-horizontal/tabs:after:bottom-0 data-active:font-medium"
+          value="repositories"
+        >
+          Repositories
+        </TabsTrigger>
         {extraTabs.map(({ value, label }) => (
-          <TabsTrigger key={value} value={value}>
+          <TabsTrigger
+            key={value}
+            className="flex-none px-3 font-normal group-data-horizontal/tabs:after:bottom-0 data-active:font-medium"
+            value={value}
+          >
             {label}
           </TabsTrigger>
         ))}

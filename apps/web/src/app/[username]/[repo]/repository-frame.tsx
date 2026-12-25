@@ -2,7 +2,6 @@
 
 import {
   BookMarked,
-  ChevronRight,
   CircleDot,
   Code2,
   GitBranch,
@@ -29,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { API_URL, sshCloneUrlFor } from "@/lib/env";
 import { splitRevision } from "@/lib/revision";
+import { useScrollToCurrent } from "@/lib/use-scroll-to-current";
 import { cn } from "@/lib/utils";
 import { atLeast } from "@ghost/permissions";
 import type { RepositoryFrameProps } from "@/types/repository";
@@ -38,7 +38,13 @@ import { FileTree } from "./file-tree";
 import { FILE_TREE_COLLAPSED_COOKIE } from "./file-tree-cookie";
 
 // pages under the code tab that are not a view of the tree, and so have no branch to pick
-const OWN_HEADER_VIEWS = new Set(["search", "releases", "tags", "branches"]);
+const OWN_HEADER_VIEWS = new Set([
+  "search",
+  "releases",
+  "tags",
+  "branches",
+  "commit",
+]);
 
 export function RepositoryFrame({
   viewer,
@@ -114,6 +120,7 @@ export function RepositoryFrame({
       : view === "pulls" || view === "issues" || view === "settings"
         ? view
         : "code";
+  const tabsNav = useScrollToCurrent(activeTab);
   // the root of the repository only: a file or a subdirectory has nothing to say about the repository as a whole
   const showSidebar = activeTab === "code" && view === undefined;
   const showTree = isFile && rev != null;
@@ -122,41 +129,40 @@ export function RepositoryFrame({
   const [treeShown, setTreeShown] = useState(false);
 
   return (
-    <div className="flex min-h-full flex-col">
+    // a diff widens the headers along with the page, so their edges always line up
+    <div className="flex min-h-full flex-col [--page-width:72rem] has-[[data-full-width]]:[--page-width:90rem]">
       <AppHeader username={viewer} repository={{ owner: username, slug }} />
 
       <div className="border-b bg-muted/30">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-6 md:px-6">
+        <div className="mx-auto flex w-full max-w-(--page-width) flex-col gap-4 px-4 pt-6 md:px-6">
           {/* On a phone this is one column: the icon stays beside the name, and the actions get a full-width row under the description. */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
             <div className="flex min-w-0 flex-1 gap-3">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-background">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-background max-sm:hidden">
                 <BookMarked className="size-4.5 text-muted-foreground" />
               </div>
 
               {/* at least as tall as the icon and centred on it, so the name alone, or the name with its fork line, lines up with it */}
               <div className="flex min-h-9 min-w-0 flex-col justify-center gap-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="flex min-w-0 flex-wrap items-center gap-1.5 text-lg leading-none">
-                    <Link
-                      href={`/${username}`}
-                      className="truncate text-muted-foreground hover:text-foreground hover:underline"
-                    >
-                      {username}
-                    </Link>
-                    <span className="text-muted-foreground/60">/</span>
-                    <Link
-                      href={base}
-                      className="truncate font-semibold hover:underline"
-                    >
-                      {name}
-                    </Link>
-                  </h1>
-
-                  <Badge variant="outline" className="capitalize">
+                {/* one run of text, so a long name wraps like a sentence and the badge follows its last word */}
+                <h1 className="text-lg leading-6 wrap-anywhere">
+                  <Link
+                    href={`/${username}`}
+                    className="text-muted-foreground hover:text-foreground hover:underline"
+                  >
+                    {username}
+                  </Link>{" "}
+                  <span className="text-muted-foreground/60">/</span>{" "}
+                  <Link href={base} className="font-semibold hover:underline">
+                    {name}
+                  </Link>{" "}
+                  <Badge
+                    variant="outline"
+                    className="ml-1 align-middle capitalize"
+                  >
                     {visibility}
                   </Badge>
-                </div>
+                </h1>
 
                 {parent && (
                   <p className="text-xs text-muted-foreground">
@@ -207,10 +213,10 @@ export function RepositoryFrame({
             </div>
           </div>
 
-          <nav className="-mb-px flex gap-1 overflow-x-auto">
+          <nav ref={tabsNav} className="-mb-px flex gap-1 overflow-x-auto">
             {tabs.map(({ value, label, icon: Icon, href, count }) => (
               <TabLink key={value} href={href} active={activeTab === value}>
-                <Icon className="size-4" />
+                <Icon className="size-4 max-sm:hidden" />
                 {label}
                 {count !== null && (
                   <Suspense
@@ -225,7 +231,7 @@ export function RepositoryFrame({
         </div>
       </div>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 has-[[data-full-width]]:max-w-[90rem] md:px-6">
+      <main className="mx-auto w-full max-w-(--page-width) flex-1 px-4 py-6 md:px-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             {activeTab === "code" && !OWN_HEADER_VIEWS.has(view) && rev && (
@@ -276,7 +282,7 @@ export function RepositoryFrame({
               </div>
             )}
             {segments.length > 0 && (
-              <nav className="flex flex-wrap items-center gap-1 text-sm">
+              <nav className="flex items-start gap-1 text-sm">
                 {showTree && (
                   <>
                     <Button
@@ -304,32 +310,39 @@ export function RepositoryFrame({
                     </Button>
                   </>
                 )}
-                <Link href={treeBase} className="text-primary hover:underline">
-                  {name}
-                </Link>
-                {segments.map((segment, index) => {
-                  const isLast = index === segments.length - 1;
-                  const href = `${treeBase}/${segments
-                    .slice(0, index + 1)
-                    .map(encodeURIComponent)
-                    .join("/")}`;
+                {/* one run of text, so a long path wraps like a sentence */}
+                <div className="min-w-0 leading-7 wrap-anywhere">
+                  <Link
+                    href={treeBase}
+                    className="text-primary hover:underline"
+                  >
+                    {name}
+                  </Link>
+                  {segments.map((segment, index) => {
+                    const isLast = index === segments.length - 1;
+                    const href = `${treeBase}/${segments
+                      .slice(0, index + 1)
+                      .map(encodeURIComponent)
+                      .join("/")}`;
 
-                  return (
-                    <span key={href} className="flex items-center gap-1">
-                      <ChevronRight className="size-3.5 text-muted-foreground" />
-                      {isLast ? (
-                        <span className="font-semibold">{segment}</span>
-                      ) : (
-                        <Link
-                          href={href}
-                          className="text-primary hover:underline"
-                        >
-                          {segment}
-                        </Link>
-                      )}
-                    </span>
-                  );
-                })}
+                    return (
+                      <span key={href}>
+                        {" "}
+                        <span className="text-muted-foreground">/</span>{" "}
+                        {isLast ? (
+                          <span className="font-semibold">{segment}</span>
+                        ) : (
+                          <Link
+                            href={href}
+                            className="text-primary hover:underline"
+                          >
+                            {segment}
+                          </Link>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
               </nav>
             )}
 

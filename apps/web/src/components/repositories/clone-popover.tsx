@@ -156,7 +156,7 @@ export function CommandsField({ commands }: { commands: string[] }) {
         variant="ghost"
         size="icon-xs"
         aria-label="Copy commands"
-        className="absolute top-2 right-2"
+        className="absolute top-2 right-2 bg-card"
         onClick={copy}
       >
         {copied ? <Check /> : <Copy />}

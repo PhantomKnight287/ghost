@@ -2,6 +2,7 @@
 
 import { useAuth } from "@better-auth-ui/react";
 import { useCallback } from "react";
+import { useRedirectTo } from "./use-redirect-to";
 import {
   isTwoFactorRedirect,
   storeTwoFactorMethods,
@@ -28,7 +29,8 @@ import {
  * @returns A callback taking the resolved data of a sign-in mutation.
  */
 export function useSignInContinuation() {
-  const { basePaths, navigate, plugins, redirectTo } = useAuth();
+  const { basePaths, navigate, plugins } = useAuth();
+  const redirectTo = useRedirectTo();
 
   const twoFactorPath = plugins.find(
     (plugin) => plugin.id === TWO_FACTOR_PLUGIN_ID,

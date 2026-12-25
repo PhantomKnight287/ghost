@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldDescription } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { OpenEmailButton } from "./open-email-button";
+import { useRedirectTo } from "@/lib/auth/use-redirect-to";
 import { useIsHydrated } from "./use-is-hydrated";
 
 /** `sessionStorage` key the forgot-password form stores the submitted email under. */
@@ -16,7 +17,8 @@ export type ResetLinkSentProps = {
 };
 
 export function ResetLinkSent({ className }: ResetLinkSentProps) {
-  const { basePaths, localization, redirectTo, viewPaths, Link } = useAuth();
+  const { basePaths, localization, viewPaths, Link } = useAuth();
+  const redirectTo = useRedirectTo();
 
   const isHydrated = useIsHydrated();
   const email =

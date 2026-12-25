@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { listCommitShas, listCommits, readCommit } from './list-commits.js';
+import {
+  listCommitShas,
+  listCommits,
+  readCommit,
+  readCommitFileDiff,
+} from './list-commits.js';
 
 describe('listCommits', () => {
   let root: string;
@@ -90,8 +95,58 @@ describe('listCommits', () => {
 
     expect(commit?.subject).toBe('third');
     expect(commit?.files).toEqual([
-      { status: 'M', path: 'README.md', submodule: null },
+      {
+        status: 'M',
+        path: 'README.md',
+        submodule: null,
+        additions: 1,
+        deletions: 1,
+        binary: false,
+      },
     ]);
+  });
+
+  it("reads one file's diff of a merge, and leaves whitespace out when asked", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'ghost-merge-'));
+    const git = (...args: string[]) =>
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=T',
+          '-c',
+          'user.email=t@example.com',
+          '-c',
+          'commit.gpgsign=false',
+          ...args,
+        ],
+        { cwd: root, encoding: 'utf8' },
+      ).trim();
+    const write = (content: string) => {
+      writeFileSync(path.join(root, 'a.txt'), content);
+      git('add', '.');
+      git('commit', '-q', '-m', 'change');
+    };
+    git('init', '-q', '-b', 'main');
+    write('one\n');
+    git('checkout', '-q', '-b', 'side');
+    write('one\ntwo\n');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--no-ff', '-m', 'merge', 'side');
+    const file = { gitDir: path.join(root, '.git'), path: 'a.txt' };
+    const merge = git('rev-parse', 'HEAD');
+    expect(await readCommitFileDiff({ ...file, sha: merge })).toContain('+two');
+
+    write('  one\ntwo\n');
+    const sha = git('rev-parse', 'HEAD');
+    expect(await readCommitFileDiff({ ...file, sha })).toContain('+  one');
+    expect(
+      await readCommitFileDiff({ ...file, sha, ignoreWhitespace: true }),
+    ).toBe('');
+    expect(
+      await readCommitFileDiff({ ...file, sha: 'f'.repeat(40) }),
+    ).toBeNull();
+    rmSync(root, { recursive: true, force: true });
   });
 
   it('returns null for an unknown sha', async () => {

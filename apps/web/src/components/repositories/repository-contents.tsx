@@ -70,19 +70,20 @@ export function RepositoryContents({
               repository={{ username: owner, repo: slug }}
             />
           )}
-          <code className="ml-auto shrink-0 text-xs text-muted-foreground">
+          <code className="ml-auto shrink-0 text-xs text-muted-foreground max-sm:hidden">
             {contents.commit.sha.slice(0, 7)}
           </code>
           <FromNowHoverCard
             date={contents.commit.committedAt}
-            className="shrink-0 whitespace-nowrap text-xs text-muted-foreground"
+            className="shrink-0 whitespace-nowrap text-xs text-muted-foreground max-sm:ml-auto"
           />
           <Link
             href={`/${owner}/${slug}/commits/${encodeURIComponent(branch)}`}
             className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground hover:text-foreground"
           >
             <RotateCcwClock className="size-3.5" />
-            {contents.commitCount} Commits
+            {contents.commitCount}
+            <span className="max-sm:sr-only">Commits</span>
           </Link>
         </div>
       )}

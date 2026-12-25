@@ -41,7 +41,8 @@ export function CreateOrganizationDialog({
   onOpenChange,
   hideSlug: hideSlugProp,
 }: CreateOrganizationDialogProps) {
-  const { authClient, localization } = useAuth<OrganizationAuthClient>();
+  const { authClient, localization, navigate } =
+    useAuth<OrganizationAuthClient>();
   const {
     additionalFields,
     localization: organizationLocalization,
@@ -72,7 +73,9 @@ export function CreateOrganizationDialog({
         name: value.name,
         slug: hideSlug ? undefined : value.slug,
       });
-      if (generation === submissionGeneration.current) onOpenChange(false);
+      if (generation !== submissionGeneration.current) return;
+      onOpenChange(false);
+      if (!hideSlug) navigate({ to: `/${value.slug}?tab=repositories` });
     },
   });
 

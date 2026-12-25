@@ -21,7 +21,7 @@ export function FileCommitBar({
       >
         {commit.subject}
       </Link>
-      <code className="shrink-0 text-xs text-muted-foreground">
+      <code className="shrink-0 text-xs text-muted-foreground max-sm:hidden">
         {commit.sha.slice(0, 7)}
       </code>
       <FromNowHoverCard

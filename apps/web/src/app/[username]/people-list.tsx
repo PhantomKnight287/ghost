@@ -17,7 +17,7 @@ export function PeopleList({
     return <p className="text-sm text-muted-foreground">{empty}</p>;
   }
 
-  return <ul className="grid gap-2 sm:grid-cols-2">{children}</ul>;
+  return <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">{children}</ul>;
 }
 
 export function PersonCard({
@@ -55,7 +55,7 @@ export function PersonCard({
 
 export function PeopleListSkeleton() {
   return (
-    <ul className="grid gap-2 sm:grid-cols-2">
+    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {Array.from({ length: 4 }).map((_, index) => (
         <li key={index}>
           <Skeleton className="h-[66px] rounded-lg" />

@@ -1,5 +1,5 @@
-import { CodeSkeleton } from "@/components/code-skeleton";
+import { DiffWorkspaceSkeleton } from "@/components/diffs/diff-workspace";
 
 export default function Loading() {
-  return <CodeSkeleton files={3} />;
+  return <DiffWorkspaceSkeleton />;
 }

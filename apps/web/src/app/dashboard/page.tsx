@@ -55,7 +55,12 @@ export default function DashboardPage() {
   });
 
   // Owned and shared alike, most recently pushed first.
-  const { data: repositories = [], isPending } = useQuery({
+  const {
+    data: repositories = [],
+    isPending,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["viewer-repositories", search, context],
     enabled: Boolean(username),
     placeholderData: keepPreviousData,
@@ -72,11 +77,16 @@ export default function DashboardPage() {
     },
   });
 
+  const { data: github } = useQuery({
+    queryKey: ["github-import"],
+    queryFn: () => unwrap(apiClient.GET("/api/imports/github")),
+  });
+
   return (
     <div className="flex min-h-full flex-col">
       <AppHeader username={username} />
 
-      <main className="mx-auto grid w-full max-w-6xl flex-1 gap-8 px-4 py-8 md:px-6 lg:grid-cols-[300px_1fr]">
+      <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-[minmax(0,1fr)] gap-8 px-4 py-8 md:px-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">Repositories</h2>
@@ -134,11 +144,18 @@ export default function DashboardPage() {
                 </li>
               ))}
             </ul>
+          ) : error ? (
+            <div className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
+              <p>Your repositories could not be loaded: {error.message}.</p>
+              <Button size="sm" variant="outline" onClick={() => refetch()}>
+                Try again
+              </Button>
+            </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {search
+              {search || context !== ALL
                 ? "No repositories match."
-                : "You don't have any repositories yet."}
+                : "Repositories you create or are invited to show up here."}
             </p>
           )}
 
@@ -152,35 +169,40 @@ export default function DashboardPage() {
           </Link>
         </aside>
 
-        <section className="flex flex-col gap-6">
+        <section className="flex min-w-0 flex-col gap-6">
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-tight">
-              {username ? `Welcome back, ${username}` : "Welcome back"}
+              {username ? `Hello, ${username}` : "Hello"}
             </h1>
             <p className="text-muted-foreground">
-              Push your first commit or start a new project.
+              Start a repository, or pick up where you left off.
             </p>
           </div>
 
           <Invitations />
 
-          <ReviewRequests />
-
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <NewRepositoryDialog owners={owners} defaultOwner={username}>
               <StartCard
                 icon={<BookMarked className="size-5" />}
                 title="Create a repository"
-                description="Host code, track changes, and collaborate."
+                description="Start a project here, or push one you already have."
               />
             </NewRepositoryDialog>
-            <NewRepositoryDialog owners={owners} defaultOwner={username}>
-              <StartCard
-                icon={<GitBranch className="size-5" />}
-                title="Import a repository"
-                description="Bring an existing project over with its history."
-              />
-            </NewRepositoryDialog>
+            {/* Shown until the instance says it has no GitHub import, so the cards do not shift on every load. */}
+            {github?.enabled !== false && (
+              <NewRepositoryDialog
+                owners={owners}
+                defaultOwner={username}
+                importing
+              >
+                <StartCard
+                  icon={<GitBranch className="size-5" />}
+                  title="Import from GitHub"
+                  description="Copy a repository with its issues and pull requests."
+                />
+              </NewRepositoryDialog>
+            )}
             <StartCard
               icon={<Users className="size-5" />}
               title="Start an organization"
@@ -192,6 +214,8 @@ export default function DashboardPage() {
               onOpenChange={setCreatingOrganization}
             />
           </div>
+
+          <ReviewRequests />
         </section>
       </main>
     </div>

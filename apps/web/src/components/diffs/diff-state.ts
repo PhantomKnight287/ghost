@@ -1,6 +1,6 @@
 import type { FileViewedState } from "@/types/pull-request";
 
-import type { DiffStyle } from "./review-bar";
+import type { DiffStyle } from "./diff-bar";
 
 export const nextViewedState = (before: FileViewedState): FileViewedState =>
   before === "VIEWED" ? "UNVIEWED" : "VIEWED";

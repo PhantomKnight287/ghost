@@ -41,7 +41,14 @@ export const initialFilesSchema = z.object({
 
 // The new repository form imports when a source is given and creates a repository, empty unless initialFilesSchema asks for files, when it is left blank.
 export const newRepositorySchema = createRepositorySchema
-  .extend({ source: githubSource.or(z.literal("")) })
+  .extend({
+    source: githubSource.or(z.literal("")),
+    // Spaces are typed as often as hyphens; the form says what they become.
+    name: z
+      .string()
+      .transform((name) => name.trim().replace(/\s+/g, "-"))
+      .pipe(createRepositorySchema.shape.name),
+  })
   .extend(initialFilesSchema.shape);
 
 export type NewRepositoryInput = z.infer<typeof newRepositorySchema>;

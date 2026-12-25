@@ -34,6 +34,7 @@ import {
   readTwoFactorMethods,
   type TwoFactorMethod,
 } from "@/lib/auth/two-factor-methods";
+import { useRedirectTo } from "@/lib/auth/use-redirect-to";
 import { twoFactorPlugin } from "@/lib/auth/two-factor-plugin";
 import {
   RESEND_COOLDOWN_SECONDS,
@@ -62,15 +63,9 @@ export type TwoFactorChallengeProps = {
  * @param className - Additional CSS classes applied to the card.
  */
 export function TwoFactorChallenge({ className }: TwoFactorChallengeProps) {
-  const {
-    authClient,
-    basePaths,
-    localization,
-    navigate,
-    redirectTo,
-    viewPaths,
-    Link,
-  } = useAuth();
+  const { authClient, basePaths, localization, navigate, viewPaths, Link } =
+    useAuth();
+  const redirectTo = useRedirectTo();
   const {
     backupCodes: backupCodesEnabled,
     codeLength,

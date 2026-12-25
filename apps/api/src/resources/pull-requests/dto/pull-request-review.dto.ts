@@ -16,6 +16,7 @@ import {
   IsISO8601,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
   MinLength,
@@ -65,6 +66,15 @@ export class ReviewCommentRequestDTO {
   @Min(1)
   @IsOptional()
   startLine?: number;
+
+  @ApiPropertyOptional({
+    description:
+      "A commit of the pull request, when the lines are those of that commit's own diff against its parent rather than of the whole request.",
+  })
+  @IsString()
+  @Matches(/^[0-9a-f]{40,64}$/)
+  @IsOptional()
+  onCommit?: string;
 
   @ApiProperty()
   @IsString()

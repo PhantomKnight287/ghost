@@ -1,4 +1,4 @@
-import { FileDiffs } from "@/components/diffs/file-diffs";
+import { DiffWorkspace } from "@/components/diffs/diff-workspace";
 import { CommitChecks } from "@/components/repositories/commit-checks";
 import { CommitHeader } from "@/components/repositories/commit-header";
 import { atLeast } from "@ghost/permissions";
@@ -8,12 +8,13 @@ import {
   notFoundIfHidden,
 } from "@/lib/api/server";
 import { API_URL } from "@/lib/env";
-import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 
 export default async function RepositoryCommitPage({
   params,
+  searchParams,
 }: PageProps<"/[username]/[repo]/commit/[hash]">) {
   const { username, repo, hash } = await params;
+  const { w } = await searchParams;
 
   const [client, role] = await Promise.all([
     createServerClient(),
@@ -41,20 +42,12 @@ export default async function RepositoryCommitPage({
         canRerun={atLeast(role, "write")}
       />
 
-      {commit.data.files.length === 0 ? (
-        <Empty className="border border-dashed">
-          <EmptyHeader>
-            <EmptyDescription>
-              This commit has no textual changes.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <FileDiffs
-          patchUrl={`${API_URL}/api/repositories/${username}/${repo}/commits/${hash}/patch`}
-          files={commit.data.files}
-        />
-      )}
+      <DiffWorkspace
+        patchUrl={`${API_URL}/api/repositories/${username}/${repo}/commits/${hash}/patch`}
+        files={commit.data.files}
+        ignoreWhitespace={w === "1"}
+        empty="This commit has no textual changes."
+      />
     </div>
   );
 }

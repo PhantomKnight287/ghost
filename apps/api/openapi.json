@@ -1471,7 +1471,7 @@
     },
     "/api/repositories/{username}/{slug}/commits/{sha}/patch": {
       "get": {
-        "description": "The commit as a git patch file, unparsed.",
+        "description": "The commit as a git patch file, unparsed. With `path`, that file's diff alone.",
         "operationId": "RepositoriesController_getCommitPatch",
         "parameters": [
           {
@@ -1505,6 +1505,18 @@
             "description": "Limit the patch to one path.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "whitespace",
+            "required": false,
+            "in": "query",
+            "description": "ignore leaves out changes that only touch whitespace, as git diff -w does.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ignore"
+              ]
             }
           }
         ],
@@ -6949,6 +6961,15 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "commit",
+            "required": false,
+            "in": "query",
+            "description": "A commit of the pull request, to place the threads on its own diff instead of the whole request.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6982,7 +7003,7 @@
             "session": []
           }
         ],
-        "summary": "The review threads a later push has outdated",
+        "summary": "The line each review thread sits on now, and the threads a later push has outdated",
         "tags": [
           "Pull requests"
         ]
@@ -28233,12 +28254,27 @@
                 "$ref": "#/components/schemas/SubmoduleChangeDTO"
               }
             ]
+          },
+          "additions": {
+            "type": "number",
+            "description": "Lines added."
+          },
+          "deletions": {
+            "type": "number",
+            "description": "Lines removed."
+          },
+          "binary": {
+            "type": "boolean",
+            "description": "Line counts are meaningless when true."
           }
         },
         "required": [
           "status",
           "path",
-          "submodule"
+          "submodule",
+          "additions",
+          "deletions",
+          "binary"
         ]
       },
       "GetRepositoryCommitResponseDTO": {
@@ -30753,46 +30789,6 @@
           "hasMore"
         ]
       },
-      "PullRequestFileDTO": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "description": "`A` added, `M` modified, `D` deleted, `T` changed type, such as a directory replaced by a submodule."
-          },
-          "path": {
-            "type": "string"
-          },
-          "submodule": {
-            "nullable": true,
-            "description": "The pinned commits when either side is a submodule, whose diff is the `Subproject commit` line and nothing else. `null` for any other path.",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SubmoduleChangeDTO"
-              }
-            ]
-          },
-          "additions": {
-            "type": "number"
-          },
-          "deletions": {
-            "type": "number"
-          },
-          "binary": {
-            "type": "boolean",
-            "description": "Line counts are meaningless when true."
-          }
-        },
-        "required": [
-          "status",
-          "path",
-          "submodule",
-          "additions",
-          "deletions",
-          "binary"
-        ]
-      },
       "CompareResponseDTO": {
         "type": "object",
         "properties": {
@@ -30807,7 +30803,7 @@
           "files": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PullRequestFileDTO"
+              "$ref": "#/components/schemas/CommitFileDTO"
             }
           }
         },
@@ -31128,10 +31124,12 @@
             ]
           },
           "additions": {
-            "type": "number"
+            "type": "number",
+            "description": "Lines added."
           },
           "deletions": {
-            "type": "number"
+            "type": "number",
+            "description": "Lines removed."
           },
           "binary": {
             "type": "boolean",
@@ -31186,29 +31184,59 @@
           "files"
         ]
       },
+      "ThreadLineDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id of the review thread."
+          },
+          "line": {
+            "type": "number",
+            "description": "The line it sits on now, on the thread's side of the diff."
+          },
+          "fileChanged": {
+            "type": "boolean",
+            "description": "Whether its file has changed since it was left, in which case its suggestion no longer applies."
+          }
+        },
+        "required": [
+          "id",
+          "line",
+          "fileChanged"
+        ]
+      },
       "OutdatedThreadsResponseDTO": {
         "type": "object",
         "properties": {
           "from": {
             "type": "string",
-            "description": "The merge base the threads were placed against, as the file list reports it."
+            "description": "The base of the diff the threads were placed on: the merge base as the file list reports it, or the parent of `commit`."
           },
           "to": {
             "type": "string",
             "description": "The head the threads were placed against; a page listing its files at another head must not use these ids."
           },
           "ids": {
-            "description": "Ids of the review threads whose file has changed since the commit each was left on. A thread on a file the head has not touched since stays current, whatever commit it was left on.",
+            "description": "Ids of the review threads whose line was changed since, or is no longer part of the pull request diff. A thread whose line only moved stays current.",
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "lines": {
+            "description": "The threads the diff shows a line for.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadLineDTO"
             }
           }
         },
         "required": [
           "from",
           "to",
-          "ids"
+          "ids",
+          "lines"
         ]
       },
       "MarkFileViewedRequestDTO": {
@@ -31573,6 +31601,10 @@
           "startLine": {
             "type": "number",
             "description": "First line of a range, for a comment on several lines."
+          },
+          "onCommit": {
+            "type": "string",
+            "description": "A commit of the pull request, when the lines are those of that commit's own diff against its parent rather than of the whole request."
           },
           "body": {
             "type": "string"

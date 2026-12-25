@@ -10,6 +10,16 @@ export const CHANGELOG: {
 }[] = [
   {
     date: "2026-12-25",
+    title: "Reviews that keep their place",
+    body: "A review comment now follows its line. It stays on Files changed when a push moves the line, after the pull request is merged too, and comments whose line was rewritten are listed above the diff. A commit's page has the file tree, the split and unified views and Hide whitespace, and you can comment on its lines. Merged and closed pull requests still take comments.",
+  },
+  {
+    date: "2026-12-25",
+    title: "An easier start",
+    body: "Signing up says which usernames work and where the verification link went. A new repository shows how to push to it and which token git needs. Importing from GitHub has its own form, and signing in from another site returns you to it. Pages fit on a phone, and one that loads too often says how long to wait.",
+  },
+  {
+    date: "2026-12-25",
     title: "Edit history",
     body: 'Descriptions, comments, reviews and line comments say when they were edited. Click "edited" to see every version, who wrote it and what it changed. Whoever wrote a version, or an admin, can delete its text, such as a pasted secret. Webhooks for edits now carry `changes` with each field before and after, editing a review or a line comment sends an event too, and Slack, Discord, Google Chat and Teams messages show what an edit changed.',
   },

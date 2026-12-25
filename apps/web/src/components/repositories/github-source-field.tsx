@@ -27,16 +27,19 @@ import { authClient } from "@/lib/auth-client";
 
 type GitHubRepository = components["schemas"]["GitHubRepositoryDTO"];
 
-/** The optional GitHub repository to import. Until a GitHub account is linked it offers to link one instead, since the import reads with that account's token. */
+/** The GitHub repository to import. Until a GitHub account is linked it offers to link one instead, since the import reads with that account's token. */
 export function GitHubSourceField({
   id,
   connected,
+  owner,
   error,
   value,
   onChange,
 }: {
   id: string;
   connected: boolean;
+  /** Whose repository the import was going to make, kept across the trip to GitHub. */
+  owner: string;
   error?: { message?: string };
   value: string;
   onChange: (source: string) => void;
@@ -45,10 +48,7 @@ export function GitHubSourceField({
 
   return (
     <Field>
-      <FieldLabel htmlFor={id}>
-        Import from GitHub
-        <span className="font-normal text-muted-foreground">(optional)</span>
-      </FieldLabel>
+      <FieldLabel htmlFor={id}>GitHub repository</FieldLabel>
       {connected ? (
         <RepositoryPicker
           id={id}
@@ -58,18 +58,25 @@ export function GitHubSourceField({
         />
       ) : (
         <Button
+          id={id}
           type="button"
-          variant="outline"
           className="w-fit"
           disabled={linking}
           onClick={() => {
             setLinking(true);
+            // Either way back lands on this page with the import open, to pick a repository or to retry.
+            const back = new URL(window.location.href);
+            back.searchParams.delete("error");
+            back.searchParams.delete("error_description");
+            back.searchParams.set("import", "github");
+            back.searchParams.set("owner", owner);
             // `repo` lets the import read private repositories as well as public ones.
             void authClient
               .linkSocial({
                 provider: "github",
                 scopes: ["repo"],
-                callbackURL: window.location.href,
+                callbackURL: back.href,
+                errorCallbackURL: back.href,
               })
               .then(({ error }) => {
                 if (!error) return;
@@ -79,12 +86,13 @@ export function GitHubSourceField({
           }}
         >
           {linking && <Spinner />}
-          Connect GitHub to import
+          Connect GitHub
         </Button>
       )}
       <FieldDescription>
-        Brings over the code, releases, issues and pull requests. Leave empty
-        for an empty repository.
+        {connected
+          ? "Private repositories of yours are listed too."
+          : "You'll approve access on GitHub, then come back here to choose a repository."}
       </FieldDescription>
       <FieldError errors={[error]} />
     </Field>

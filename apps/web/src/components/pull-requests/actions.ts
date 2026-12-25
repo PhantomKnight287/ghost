@@ -110,6 +110,7 @@ const lineComment = z.object({
   line: z.number().int().min(1),
   startSide: z.enum(["deletions", "additions"]).optional(),
   startLine: z.number().int().min(1).optional(),
+  onCommit: z.string().optional(),
   body: z
     .string()
     .trim()
@@ -166,7 +167,7 @@ export const addPendingComment = actionClient
       ),
     );
 
-    revalidatePath(`/${username}/${repo}/pull/${number}/files`);
+    revalidatePath(`/${username}/${repo}/pull/${number}`, "layout");
   });
 
 export const discardPendingReview = actionClient
@@ -181,7 +182,7 @@ export const discardPendingReview = actionClient
       ),
     );
 
-    revalidatePath(`/${username}/${repo}/pull/${number}/files`);
+    revalidatePath(`/${username}/${repo}/pull/${number}`, "layout");
   });
 
 // No revalidatePath: the tab keeps its own viewed state, and a refresh would refetch every file's diff.

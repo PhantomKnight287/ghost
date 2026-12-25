@@ -223,6 +223,9 @@ describe.skipIf(!hasBackends)('repositories with submodules', () => {
         status: 'M',
         path: 'vendor/lib',
         submodule: { from: libFirst, to: libSecond },
+        additions: 1,
+        deletions: 1,
+        binary: false,
       },
     ]);
   });

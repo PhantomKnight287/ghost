@@ -41,9 +41,9 @@ export function CommitVerificationBadge({
             {verification.verified ? "Verified" : "Unverified"}
           </Badge>
         </TooltipTrigger>
-        <TooltipContent>
+        <TooltipContent className="max-w-sm flex-col items-start gap-0.5">
           {verification.reason}
-          <span className="block font-mono text-[10px] opacity-70">
+          <span className="font-mono text-[10px] break-all opacity-70">
             {verification.keyId}
           </span>
         </TooltipContent>

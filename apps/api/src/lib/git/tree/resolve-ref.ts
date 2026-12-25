@@ -64,7 +64,11 @@ export async function resolveRevision({
   return sha.trim() ? { ref: sha.trim(), detached: true } : null;
 }
 
-export async function resolveCommit(gitDir: string, ref: string) {
+export async function resolveCommit(
+  gitDir: string,
+  ref: string,
+  env?: Record<string, string>,
+) {
   const oid = await runGit({
     args: [
       'rev-parse',
@@ -74,6 +78,7 @@ export async function resolveCommit(gitDir: string, ref: string) {
       `${ref}^{commit}`,
     ],
     gitDir,
+    env,
   }).catch(() => '');
   return oid.trim() || null;
 }

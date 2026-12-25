@@ -53,6 +53,7 @@ import {
   isSha,
   listCommits,
   readCommit,
+  readCommitFileDiff,
   readCommitSummary,
 } from '../../lib/git/commits/list-commits.js';
 import { runGit, runGitBuffer } from '../../lib/git/exec/run-git.js';
@@ -2007,12 +2008,14 @@ export class RepositoriesService {
     repo,
     sha,
     path,
+    ignoreWhitespace,
     requesterId,
   }: {
     username: string;
     repo: string;
     sha: string;
     path?: string;
+    ignoreWhitespace?: boolean;
     requesterId?: string;
   }) {
     if (!isSha(sha)) throw new CommitNotFoundError(sha);
@@ -2023,18 +2026,25 @@ export class RepositoriesService {
       requesterId,
     });
 
-    // -1 keeps it to this commit; a merge legitimately produces no patch
-    const patch = await runGit({
-      args: [
-        'format-patch',
-        '-1',
-        '--stdout',
-        '--end-of-options',
-        sha,
-        ...(path ? ['--', `:(literal)${path}`] : []),
-      ],
-      gitDir: directory,
-    }).catch(() => null);
+    const patch = path
+      ? await readCommitFileDiff({
+          gitDir: directory,
+          sha,
+          path,
+          ignoreWhitespace,
+        })
+      : // -1 keeps it to this commit; a merge legitimately produces no patch
+        await runGit({
+          args: [
+            'format-patch',
+            '-1',
+            '--stdout',
+            ...(ignoreWhitespace ? ['-w'] : []),
+            '--end-of-options',
+            sha,
+          ],
+          gitDir: directory,
+        }).catch(() => null);
     if (patch === null) throw new CommitNotFoundError(sha);
 
     return patch;

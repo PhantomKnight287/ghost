@@ -23,6 +23,7 @@ import {
   FieldGroup,
   FieldSeparator,
 } from "@/components/ui/field";
+import { useRedirectTo } from "@/lib/auth/use-redirect-to";
 import {
   getAuthAdditionalFieldValidators,
   useAuthForm,
@@ -36,13 +37,14 @@ export function SignUp() {
     additionalFields,
     authClient,
     basePaths,
+    baseURL,
     localization,
-    redirectTo,
     socialProviders,
     viewPaths,
     navigate,
     Link,
   } = useAuth();
+  const redirectTo = useRedirectTo();
 
   const { fetchOptions, resetFetchOptions } = useFetchOptions();
   const passwordValidator = usePasswordValidator();
@@ -52,12 +54,26 @@ export function SignUp() {
       // The haveIBeenPwned plugin rejects on the password itself, so it belongs against the field rather than in a toast.
       if (isPasswordCompromisedError(error)) {
         setIsCompromised(true);
+        form.setFieldValue("password", "");
       }
 
-      form.setFieldValue("password", "");
       resetFetchOptions();
     },
-    onSuccess: () => navigate({ to: redirectTo }),
+    onSuccess: ({ token }, { email }) => {
+      if (token) {
+        navigate({ to: redirectTo });
+        return;
+      }
+
+      // No session means the address has to be verified before the account can be used.
+      sessionStorage.setItem("better-auth-ui.verify-email", email);
+      navigate({
+        to: getAuthLinkURL(
+          `${basePaths.auth}/${viewPaths.auth.verifyEmail}`,
+          redirectTo,
+        ),
+      });
+    },
   });
 
   const signInMutating = useIsMutating({
@@ -86,6 +102,8 @@ export function SignUp() {
           name: value.name,
           email: value.email.trim(),
           password: value.password,
+          // Where the link in the verification email leads.
+          callbackURL: `${baseURL}${redirectTo}`,
           ...getAdditionalFieldSubmitValues(
             signUpFields,
             value.additionalFields,
