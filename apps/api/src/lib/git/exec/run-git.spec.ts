@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
+import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 
 import { runGit, runGitReadable, runGitStream } from './run-git.js';
@@ -23,6 +24,40 @@ describe('git exiting before it reads its input', () => {
     let output = '';
     for await (const chunk of runGitStream(unread)) output += chunk;
     expect(output).toContain('git version');
+  });
+});
+
+describe('input that breaks off before its end', () => {
+  // git reads its input to the end before answering, so it would wait for the rest forever.
+  const cutOff = () => ({
+    args: ['hash-object', '--stdin'],
+    gitDir: tmpdir(),
+    input: Readable.from(
+      (function* () {
+        yield Buffer.from('the first half');
+        throw new Error('the connection dropped');
+      })(),
+    ),
+  });
+
+  it('fails runGit with what broke it', async () => {
+    await expect(runGit(cutOff())).rejects.toThrow('the connection dropped');
+  });
+
+  it('fails runGitStream with what broke it', async () => {
+    await expect(async () => {
+      for await (const _ of runGitStream(cutOff()));
+    }).rejects.toThrow('the connection dropped');
+  });
+
+  it('fails when the source closes without a word', async () => {
+    const input = new Readable({ read() {} });
+    input.push('the first half');
+    setTimeout(() => input.destroy(), 20);
+
+    await expect(runGit({ ...cutOff(), input })).rejects.toThrow(
+      'Premature close',
+    );
   });
 });
 

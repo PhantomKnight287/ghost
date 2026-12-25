@@ -26,6 +26,7 @@ export async function installCheckpoint({
     const pack = path.join(staging, 'pack');
     const idx = path.join(staging, 'idx');
     const packHash = createHash('sha256');
+    // Flushed to disk as `index-pack` does: the cache outlives a crash, and is trusted once it is marked current.
     await Promise.all([
       open('pack').then((body) =>
         pipeline(
@@ -36,10 +37,12 @@ export async function installCheckpoint({
               yield chunk;
             }
           },
-          createWriteStream(pack),
+          createWriteStream(pack, { flush: true }),
         ),
       ),
-      open('idx').then((body) => pipeline(body, createWriteStream(idx))),
+      open('idx').then((body) =>
+        pipeline(body, createWriteStream(idx, { flush: true })),
+      ),
     ]);
     if (!packHash.digest().equals(packSha))
       throw new CheckpointDamagedError('the pack is not the one named');

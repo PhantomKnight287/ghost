@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { PassThrough, type Readable } from 'node:stream';
+import { PassThrough, pipeline, type Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 
 import { GitCommandFailedError } from './exec.errors.js';
@@ -29,7 +29,8 @@ function feed(
 ) {
   if (input === undefined) child.stdin.end();
   else if (Buffer.isBuffer(input)) child.stdin.end(input);
-  else input.pipe(child.stdin);
+  // Not `pipe`, which leaves stdin open when the source breaks off, and git waiting for the rest forever. The failure reaches the caller through stdin's own `error`, so the callback has nothing to add.
+  else pipeline(input, child.stdin, () => {});
 }
 
 export async function runGitBuffer({
