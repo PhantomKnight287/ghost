@@ -1279,7 +1279,7 @@ export class RepositoriesService {
   private async erase(repositoryId: string) {
     await this.wal.tombstone(repositoryId);
     await Promise.all([
-      this.wal.purgeEntries(repositoryId),
+      this.wal.purgeLog(repositoryId),
       this.materializer
         .settle(repositoryId)
         .then(() => this.storage.remove(repositoryId)),

@@ -1,14 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { text } from 'node:stream/consumers';
 import type { Readable } from 'node:stream';
 
 import { S3Service } from '../../s3/s3.service.js';
 import {
+  decodeIndex,
   ENTRY_HEADER_PROBE_BYTES,
   encodeEntryHeader,
 } from '../../../lib/git/wal/wal-codec.js';
+import { bufferBody } from '../../../lib/git/protocol/git-request-body.js';
 import { createUlid } from '../../../lib/git/wal/ulid.js';
+import { emptyIndex, type WalIndex } from '../../../lib/git/wal/wal.types.js';
 import { WalStoreService } from './wal-store.service.js';
 
 /** Serves one stored object, honouring `Range: bytes=start-end` the way S3 does. */
@@ -57,5 +60,112 @@ describe('WalStoreService', () => {
 
     expect(read?.transitions).toHaveLength(2000);
     expect(await text(pack as Readable)).toBe('PACKDATA');
+  });
+
+  describe('checkpoints', () => {
+    const checkpoint = { seq: 3, packSha: Buffer.alloc(32, 0x22) };
+    const checkpointKey = (repoId: string, extension: string) =>
+      `repos/${repoId}/checkpoints/3-${'22'.repeat(32)}.${extension}`;
+    const index: WalIndex = {
+      ...emptyIndex(),
+      seq: 3,
+      layers: [
+        { ulid: createUlid(), packSha: Buffer.alloc(32, 0x11), size: 10 },
+      ],
+      checkpoint,
+    };
+
+    /** Records writes in order; `copyObject` fails for keys matching `failing`. */
+    function recordingS3(failing?: { key: RegExp; error: Error }) {
+      const calls: { type: string; key: string; input: object }[] = [];
+      return {
+        calls,
+        bucket: 'test',
+        putObject: async (input: { Key: string }) => {
+          calls.push({ type: 'put', key: input.Key, input });
+        },
+        copyObject: async (input: { Key: string }) => {
+          if (failing?.key.test(input.Key)) throw failing.error;
+          calls.push({ type: 'copy', key: input.Key, input });
+        },
+        deleteUnder: vi.fn().mockResolvedValue(undefined),
+      };
+    }
+    const storeOn = (s3: object) =>
+      new WalStoreService(s3 as unknown as S3Service);
+
+    it('uploads the pack before its idx', async () => {
+      const s3 = recordingS3();
+
+      await storeOn(s3).putCheckpoint('repo', checkpoint, {
+        pack: bufferBody(Buffer.from('PACK')),
+        idx: bufferBody(Buffer.from('INDEX')),
+      });
+
+      expect(s3.calls).toEqual([
+        {
+          type: 'put',
+          key: checkpointKey('repo', 'pack'),
+          input: expect.objectContaining({ ContentLength: 4 }),
+        },
+        {
+          type: 'put',
+          key: checkpointKey('repo', 'idx'),
+          input: expect.objectContaining({ ContentLength: 5 }),
+        },
+      ]);
+    });
+
+    it('a fork copies the checkpoint before the index that names it', async () => {
+      const s3 = recordingS3();
+
+      await storeOn(s3).copyLog('parent', index, 'fork');
+
+      const keys = s3.calls.map(({ key }) => key);
+      expect(keys).toHaveLength(4);
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          checkpointKey('fork', 'pack'),
+          checkpointKey('fork', 'idx'),
+        ]),
+      );
+      expect(keys.at(-1)).toBe('repos/fork/index');
+      const { Body } = s3.calls.at(-1)!.input as { Body: Buffer };
+      expect(decodeIndex(Body).checkpoint).toEqual(checkpoint);
+    });
+
+    it('a fork of a log whose checkpoint is missing does without one', async () => {
+      const s3 = recordingS3({
+        key: /checkpoints/,
+        error: Object.assign(new Error('gone'), { name: 'NoSuchKey' }),
+      });
+
+      await storeOn(s3).copyLog('parent', index, 'fork');
+
+      const { Body } = s3.calls.at(-1)!.input as { Body: Buffer };
+      expect(decodeIndex(Body)).toEqual({ ...index, checkpoint: null });
+    });
+
+    it('a fork fails when its checkpoint cannot be copied for another reason', async () => {
+      const s3 = recordingS3({
+        key: /checkpoints/,
+        error: new Error('object storage is unavailable'),
+      });
+
+      await expect(
+        storeOn(s3).copyLog('parent', index, 'fork'),
+      ).rejects.toThrow('object storage is unavailable');
+      expect(s3.calls.map(({ key }) => key)).not.toContain('repos/fork/index');
+    });
+
+    it('purging a log keeps only the tombstone', async () => {
+      const s3 = recordingS3();
+
+      await storeOn(s3).purgeLog('repo');
+
+      expect(s3.deleteUnder).toHaveBeenCalledWith('repos/repo/', [
+        'repos/repo/index',
+      ]);
+    });
   });
 });
