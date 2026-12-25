@@ -27,6 +27,16 @@ The purge covers this process's cache only. That is one reason the API runs as o
 2. Check every ref; rescue missing objects from the cache, or drop refs that can never replay.
 3. Commit the repair through `commitPush`, like any push, so every cache reconciles.
 
+## Compacting long logs
+
+<Source path="apps/api/src/scripts/compact-repositories.ts" /> (`node dist/scripts/compact-repositories.js [--dry-run] [<owner>/<slug>]`) uses <Source path="apps/api/src/services/git/compaction/repository-compaction.service.ts" /> to build [checkpoints](/storage/the-log#checkpoints-a-faster-way-in):
+
+1. Take the layers more than an hour old, once 20 have gathered since the last checkpoint. Younger ones may belong to a push still retrying.
+2. Replay them into an **empty scratch repository** and repack it into one pack, unreachable objects included. Refuse if any object went missing.
+3. Upload the pack and its `.idx`, then name them in the index by compare-and-swap. A push that lands first only means another try; a repair that replaced a covered layer means the checkpoint is thrown away.
+
+`--revert <owner>/<slug>` takes the checkpoint out again.
+
 ## Not built yet
 
 From <Adr file="0011-deferred" />:

@@ -108,11 +108,26 @@ is dropped and verification has to stay off.
 | `RELEASE_ASSET_MAX_BYTES` | Largest release asset. `2gb` unless set, never above `5gb` |
 | `PULL_REF_MAX_BYTES` | Most one update of a pull request's `refs/pull/<n>/head` may copy into the base repository. Empty is unlimited |
 | `PULL_REF_UNMERGED_MAX_BYTES` | Most one author's unmerged pull requests may hold in base repositories altogether. Empty is unlimited |
+| `COMPACT_MIN_LAYERS` | Pushes a repository gathers before [compaction](#compaction) packs them. 20 unless set |
 
 The bucket is the source of truth for git data. Repository working copies in
 the API container are a cache rebuilt from it, so the API needs no volume.
 Ghost uses path-style addressing and region `auto`; any provider that accepts
 those works.
+
+### Compaction
+
+When the API starts with an empty cache, the first visit to a repository replays every push it ever had. Compaction packs them into one file, so that visit stays fast however long the history is. It is optional, removes nothing, and is safe while Ghost is running.
+
+Run it every day from the host's cron:
+
+```sh
+0 4 * * * cd /path/to/ghost/docker && docker compose exec -T api node apps/api/dist/scripts/compact-repositories.js
+```
+
+Add `--dry-run` to see what it would do, or `<owner>/<repository>` to compact one repository.
+
+A version of Ghost from before compaction cannot open a compacted repository. Before going back to one, run the script with `--revert <owner>/<repository>` for each repository it compacted.
 
 ## Secrets
 
