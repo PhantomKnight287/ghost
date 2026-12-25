@@ -9,14 +9,84 @@ export const CHANGELOG: {
   body: string;
 }[] = [
   {
-    date: "2026-12-23",
+    date: "2026-12-25",
     title: "Edit history",
-    body: 'Descriptions, comments, reviews and line comments say when they were edited. Click "edited" to see every version, who wrote it and what it changed. Whoever wrote a version, or an admin, can delete its text, such as a pasted secret. Webhooks for edits now carry `changes` with the previous value of each field, and editing a review or a line comment sends an event too.',
+    body: 'Descriptions, comments, reviews and line comments say when they were edited. Click "edited" to see every version, who wrote it and what it changed. Whoever wrote a version, or an admin, can delete its text, such as a pasted secret. Webhooks for edits now carry `changes` with each field before and after, editing a review or a line comment sends an event too, and Slack, Discord, Google Chat and Teams messages show what an edit changed.',
+  },
+  {
+    date: "2026-12-24",
+    title: "MIT license",
+    body: "Ghost is now licensed under MIT, so you can use, change and redistribute it.",
+  },
+  {
+    date: "2026-12-20",
+    title: "Stacked pull requests",
+    body: `Split a large change into a chain of small pull requests, each based on the one below it. Create a stack in the browser or with GitHub's \`gh stack\` extension. Every pull request shows its whole stack and its place in it, and lists carry the position too. Merging one also merges every open pull request below it, all or nothing, in a single push, and Ghost points the next one at the base branch. GraphQL and pull request webhooks carry the stack, and \`pull_request.stacked\` fires when one joins. See [Stacked pull requests](${DOCS_URL}/github-cli#stacked-pull-requests).`,
+  },
+  {
+    date: "2026-12-20",
+    title: "GitHub's timeline API",
+    body: "Issues and pull requests answer GitHub's timeline: `timelineItems` in GraphQL, and `GET /repos/{owner}/{repo}/issues/{number}/timeline`, `/issues/{number}/events` and `/issues/events` over REST. Comments, reviews, commits, labels, assignments, cross references, merges and stack changes come back as the types GitHub uses.",
+  },
+  {
+    date: "2026-12-13",
+    title: "A new Files changed tab",
+    body: "The Files changed tab has a foldable, searchable file tree beside the diff, and a Viewed checkbox on every file. A file folds away once you tick it, and unticks itself when a push changes it. A bar that stays in view counts what you have viewed, switches between split and unified, hides whitespace changes and opens your review. Unchanged lines can be opened in place, and on a phone the tree moves into a drawer. GraphQL serves `viewerViewedState`, `markFileAsViewed` and `unmarkFileAsViewed`.",
+  },
+  {
+    date: "2026-12-13",
+    title: "Pull requests that follow their branches",
+    body: "A closed pull request keeps the diff it closed on, whatever happens to its branches afterwards. Pushing a merge yourself marks the pull request merged, as on GitHub. Deleting a head branch closes its pull request, and restoring the branch lets you reopen it.",
+  },
+  {
+    date: "2026-12-11",
+    title: "Task lists you can tick",
+    body: "Tick a task list box right in a description or comment you can edit, and Ghost saves the change to the Markdown.",
   },
   {
     date: "2026-12-05",
     title: "App marketplace",
     body: `Owners can list a Ghost App on a public marketplace at \`/apps\`, with a logo, descriptions, screenshots, categories and policy links. Anyone can search it by name and filter it by category. Listing takes effect at once, with no review, and unlisting keeps the draft. A listed app's page shows its description, screenshots, links, permissions and events. Bots now show as their slug with a bot badge and link to the app's page. See [Listing an app on the marketplace](${DOCS_URL}/apps/listing).`,
+  },
+  {
+    date: "2026-12-05",
+    title: "Self-host Ghost Sync",
+    body: `The setup scripts can now run Ghost Sync next to your own Ghost, as an optional \`sync\` profile that is off by default. It needs a domain, a Ghost App and a GitHub App. See [Ghost Sync](${DOCS_URL}/self-hosting/configuration#ghost-sync).`,
+  },
+  {
+    date: "2026-11-30",
+    title: "Issue and pull request templates",
+    body: "Ghost reads issue and pull request templates from `.github` or `.ghost`, YAML issue forms included, with required fields, defaults, contact links and the blank issue setting. Pick a template when you open an issue or pull request, or prefill one from the URL. A template with a mistake shows the error on its line in the file browser, and `gh` sees the templates too.",
+  },
+  {
+    date: "2026-11-29",
+    title: "Blame and file history",
+    body: "Text files have a Blame view that shows who last changed each line and how long ago, and can step back to before a change, following renames. History lists the commits that touched the file. Blame is also in the REST API and in GraphQL as `Commit.blame`.",
+  },
+  {
+    date: "2026-11-29",
+    title: "Ghost Sync: conversations, statuses and authors",
+    body: "Resolving or reopening a review conversation carries over in both directions, and so do commit statuses such as deploy checks. A copied pull request is opened as its author when they have linked both accounts and may open it there, and by the app otherwise. Issues and pull requests that already exist on both sides are paired instead of duplicated, and a new sync can skip history and copy only what comes next.",
+  },
+  {
+    date: "2026-11-25",
+    title: "Search issues across repositories",
+    body: `\`gh search issues\` and \`gh search prs\` search every repository your token can read, through \`GET /search/issues\` or GraphQL. Narrow it with \`repo:\`, \`user:\`, \`org:\`, \`is:public\` or \`is:private\`. \`gh repo edit\` and \`gh repo rename\` work too. See [GitHub CLI](${DOCS_URL}/github-cli).`,
+  },
+  {
+    date: "2026-11-23",
+    title: "Checks at a glance",
+    body: "A repository's home page shows whether its latest commit passed, and the commit list shows how many checks did. Hover over the tick to see each one.",
+  },
+  {
+    date: "2026-11-22",
+    title: "Ghost Sync",
+    body: "Pair a Ghost repository with a GitHub one and keep them in step both ways: branches, tags, issues, pull requests, comments and reviews, credited to their authors, plus labels and check runs. A branch whose two sides have diverged is flagged, never overwritten. Sign in with Ghost, link GitHub, and preview the first sync before it runs.",
+  },
+  {
+    date: "2026-11-11",
+    title: "Delete issues",
+    body: "Repository admins can delete an issue for good from its sidebar, with `gh issue delete`, or through the API. Its number is never used again, and webhooks hear `issue.deleted`.",
   },
   {
     date: "2026-11-06",

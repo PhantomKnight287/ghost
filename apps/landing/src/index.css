@@ -130,6 +130,7 @@ footer nav a:hover {
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem;
 }
@@ -146,6 +147,19 @@ footer nav a:hover {
   background: var(--card);
   text-align: center;
   box-shadow: 0 1px 2px oklch(0 0 0 / 0.04);
+}
+
+.announcement {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid color-mix(in oklch, var(--primary) 30%, transparent);
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.85rem;
+}
+
+.announcement:hover {
+  border-color: var(--primary);
 }
 
 .hero h1 {
@@ -228,6 +242,7 @@ footer nav a:hover {
 }
 
 .block {
+  scroll-margin-top: 1rem;
   padding: 6rem 1.5rem 0;
 }
 
@@ -291,7 +306,11 @@ footer nav a:hover {
 }
 
 .pr-row {
-  grid-template-columns: 1fr 3.5rem 3.5rem 4rem;
+  grid-template-columns: 1fr 3.5rem 4.25rem 4rem;
+}
+
+.stack-row {
+  grid-template-columns: 1fr 4rem 4rem;
 }
 
 .check-row {
@@ -375,6 +394,50 @@ footer nav a:hover {
   margin: 1.25rem 0 0;
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+.sync {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.sync div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1.25rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.sync div + div {
+  border-left: 1px solid var(--border);
+}
+
+.sync strong {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.sync span {
+  color: var(--muted);
+}
+
+.note {
+  max-width: 32rem;
+  margin: 1.5rem auto;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.note a {
+  color: var(--primary);
+}
+
+.note a:hover {
+  text-decoration: underline;
 }
 
 .dark {
@@ -545,6 +608,7 @@ footer nav {
 
   .strip,
   .panels,
+  .sync,
   .steps {
     grid-template-columns: 1fr;
   }
@@ -552,6 +616,11 @@ footer nav {
   .strip div + div {
     border-left: 0;
     border-top: 1px solid var(--rail);
+  }
+
+  .sync div + div {
+    border-left: 0;
+    border-top: 1px solid var(--border);
   }
 
   .steps ol {

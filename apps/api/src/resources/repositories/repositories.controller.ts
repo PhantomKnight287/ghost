@@ -11,6 +11,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   Res,
   Session,
   StreamableFile,
@@ -30,7 +31,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { SignInOptional } from '../../auth/api-key-auth.guard.js';
 import { ErrorResponseDTO } from '../../domain/http.js';
 import { sendArchive } from '../../lib/http/send-archive.js';
@@ -535,7 +536,7 @@ export class RepositoriesController {
   @ApiOperation({
     summary: 'Download a file',
     description:
-      'The raw bytes of a file. Images, audio, video and PDFs are served inline for the browser to render; everything else downloads.',
+      'The raw bytes of a file. Images, audio, video and PDFs are served inline for the browser to render; everything else downloads. The ETag is the content, so a conditional request for an unchanged file is answered with 304.',
   })
   @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
   @ApiNotFoundResponse({
@@ -546,8 +547,9 @@ export class RepositoriesController {
     @Param('slug') slug: string,
     @Session() session: UserSession | undefined,
     @Query() query: GetRepositoryBlobQueryDTO,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<StreamableFile> {
+  ): Promise<StreamableFile | undefined> {
     const blob = await this.repositoriesService.getRawBlob({
       username,
       repo: slug,
@@ -556,6 +558,19 @@ export class RepositoriesController {
       requesterId: session?.user?.id,
     });
 
+    response.set('ETag', `"${blob.oid}"`);
+    // opened before the cache header is set, so a failure is never marked cacheable
+    const stream = request.fresh ? undefined : await blob.open();
+    response.set(
+      'Cache-Control',
+      // a branch or tag moves, so its file is revalidated; the ETag makes that a 304
+      blob.immutable
+        ? 'private, max-age=31536000, immutable'
+        : 'private, no-cache',
+    );
+    // with no body, express answers a matching If-None-Match with 304 by itself
+    if (!stream) return;
+
     response.set({
       'Content-Type': blob.type,
       'Content-Length': String(blob.size),
@@ -563,12 +578,9 @@ export class RepositoriesController {
       // the bytes are user-controlled: never sniffed, never scripted
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
-      // content is addressed by commit-stable oid, so a hit can never be stale
-      'Cache-Control': 'private, max-age=31536000, immutable',
-      ETag: `"${blob.oid}"`,
     });
 
-    return new StreamableFile(blob.stream);
+    return new StreamableFile(stream);
   }
 
   @Get(':username/:slug/archive')

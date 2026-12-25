@@ -104,11 +104,11 @@ export default async function RepositoryBlobPage({
 
   const base = `/${username}/${repo}`;
   const filename = segments.at(-1) ?? "";
+  const { oid, commit, size, encoding, content, lfs } = blob.data;
+  // `v` is ignored by the route; it leaves behind the year-long copies browsers hold of the bare URL
   const rawUrl = `${base}/raw/${encodeURIComponent(revision)}/${segments
     .map(encodeURIComponent)
-    .join("/")}`;
-
-  const { commit, size, encoding, content, lfs } = blob.data;
+    .join("/")}?v=${oid}`;
 
   const text =
     encoding === "utf-8" && content !== null

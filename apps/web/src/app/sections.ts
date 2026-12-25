@@ -4,6 +4,7 @@ export const SECTIONS = [
   { id: "github", label: "Using it with GitHub" },
   { id: "tools", label: "Your tools" },
   { id: "review", label: "Code review" },
+  { id: "stacks", label: "Stacked pull requests" },
   { id: "issues", label: "Issues" },
   { id: "security", label: "Security" },
   { id: "search", label: "Search" },
