@@ -319,7 +319,7 @@ describe('messageOf', () => {
       {
         event: 'pull_request.edited',
         pullRequest: pull,
-        changes: { base: { ref: { from: 'dev', to: 'main' } } },
+        changes: { base: { from: 'dev', to: 'main' } },
       },
       'ada changed the base from dev to main on pull request #7: Bell count',
       pull.htmlUrl,
@@ -331,7 +331,7 @@ describe('messageOf', () => {
         pullRequest: pull,
         changes: {
           title: { from: 'Bell', to: 'Bell count' },
-          base: { ref: { from: 'dev', to: 'main' } },
+          base: { from: 'dev', to: 'main' },
         },
       },
       'ada renamed pull request #7 from “Bell” to “Bell count” and changed the base from dev to main',

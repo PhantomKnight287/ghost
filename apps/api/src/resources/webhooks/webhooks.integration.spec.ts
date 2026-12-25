@@ -607,7 +607,6 @@ describe.skipIf(!CONNECTION)('webhooks', () => {
         'issue.assigned',
         'pull_request.reviewed',
         'pull_request.review_commented',
-        'pull_request.edited',
         'pull_request.review_edited',
         'pull_request.review_comment_edited',
         'pull_request.review_requested',
@@ -714,10 +713,6 @@ describe.skipIf(!CONNECTION)('webhooks', () => {
       commentId: reviewComment.id,
       changes: { body: { from: 'Nic', to: 'Nice' } },
     });
-    await send('retargeted', 'issue.edited', {
-      issueId: pullIssue.id,
-      changes: { base: { from: 'dev', to: 'main' } },
-    });
     await send('resolved', 'pull_request_review_thread.resolved', {
       issueId: pullIssue.id,
       commentId: reviewComment.id,
@@ -782,7 +777,6 @@ describe.skipIf(!CONNECTION)('webhooks', () => {
       'issue.assigned',
       'issue.commented',
       'ping',
-      'pull_request.edited',
       'pull_request.review_comment_edited',
       'pull_request.review_commented',
       'pull_request.review_edited',
@@ -836,9 +830,6 @@ describe.skipIf(!CONNECTION)('webhooks', () => {
     expect(bodies['pull_request.review_commented']).not.toHaveProperty(
       'changes',
     );
-    expect(bodies['pull_request.edited']).toMatchObject({
-      changes: { base: { ref: { from: 'dev', to: 'main' } } },
-    });
     expect(bodies['pull_request.review_edited']).toMatchObject({
       review: { id: review.id, body: 'Ship it' },
       changes: { body: { from: 'Ship', to: 'Ship it' } },

@@ -1,4 +1,4 @@
-import type { WebhookBody, WebhookChanges, WebhookPing } from '../webhooks.js';
+import type { WebhookBody, WebhookPing } from '../webhooks.js';
 import { type DiffLine, textDiff } from './text-diff.js';
 
 /** Who did it, linked to their profile where they have one. */
@@ -190,10 +190,8 @@ export function messageOf(body: WebhookBody | WebhookPing): WebhookMessage {
         };
   };
   /** `Description: old → new` for each named field the edit changed. */
-  const fields = (
-    names: Partial<Record<Exclude<keyof WebhookChanges, 'base'>, string>>,
-  ) =>
-    (Object.entries(names) as [Exclude<keyof WebhookChanges, 'base'>, string][])
+  const fields = (names: Record<string, string>) =>
+    Object.entries(names)
       .flatMap(([field, name]) =>
         changes?.[field]
           ? [
@@ -471,7 +469,7 @@ function editOf({ changes, issue, pullRequest }: WebhookBody, about: string) {
   const thread = issue ?? pullRequest;
   const base =
     changes?.base &&
-    `the base from ${asText(changes.base.ref.from)} to ${asText(changes.base.ref.to)}`;
+    `the base from ${asText(changes.base.from)} to ${asText(changes.base.to)}`;
   if (changes?.title)
     return `renamed ${pullRequest ? 'pull request' : 'issue'} #${thread?.number} from “${shortTitle(changes.title.from)}” to “${shortTitle(changes.title.to)}”${base ? ` and changed ${base}` : ''}`;
   return base ? `changed ${base} on ${about}` : `edited ${about}`;
