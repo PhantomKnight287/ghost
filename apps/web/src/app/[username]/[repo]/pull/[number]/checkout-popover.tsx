@@ -28,7 +28,7 @@ export function CheckoutPopover({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="sm">
+        <Button size="sm" variant="outline">
           <Code2 data-icon="inline-start" />
           Code
         </Button>

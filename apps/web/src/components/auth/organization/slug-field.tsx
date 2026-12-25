@@ -80,7 +80,9 @@ export function SlugField({
 
       <InputGroup>
         {slugPrefix && (
-          <InputGroupAddon align="inline-start">{slugPrefix}</InputGroupAddon>
+          <InputGroupAddon align="inline-start" className="max-sm:hidden">
+            {slugPrefix}
+          </InputGroupAddon>
         )}
 
         <InputGroupInput

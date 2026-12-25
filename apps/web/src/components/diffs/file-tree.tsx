@@ -10,7 +10,10 @@ import {
   buildFileTree,
   type FileTreeNode,
 } from "@/lib/pull-requests/file-tree";
-import type { FileViewedState, PullRequestFile } from "@/types/pull-request";
+import type { CountedDiffFile } from "@/types/diffs";
+import type { FileViewedState } from "@/types/pull-request";
+
+import { DiffStat } from "./diff-stat";
 
 type TreeActions = {
   viewed: Record<string, FileViewedState>;
@@ -24,7 +27,7 @@ export function FileTree({
   filterRef,
   ...actions
 }: TreeActions & {
-  files: PullRequestFile[];
+  files: CountedDiffFile[];
   filterRef?: Ref<HTMLInputElement>;
 }) {
   const [filter, setFilter] = useState("");
@@ -157,10 +160,7 @@ export function FileTreeNodes({
             <span className="sr-only">Changed since last view</span>
           </span>
         )}
-        <span className="font-mono text-xs">
-          <span className="text-emerald-500">+{node.additions}</span>{" "}
-          <span className="text-red-500">−{node.deletions}</span>
-        </span>
+        <DiffStat additions={node.additions} deletions={node.deletions} />
       </li>
     );
   });

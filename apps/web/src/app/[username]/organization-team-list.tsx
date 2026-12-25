@@ -15,7 +15,7 @@ export async function OrganizationTeamList({ slug }: { slug: string }) {
     return <p className="text-sm text-muted-foreground">No teams yet.</p>;
   }
   return (
-    <ul className="grid gap-2 sm:grid-cols-2">
+    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {teams.map((team) => (
         <li key={team.id}>
           <Link
@@ -36,7 +36,7 @@ export async function OrganizationTeamList({ slug }: { slug: string }) {
 
 export function OrganizationTeamListSkeleton() {
   return (
-    <ul className="grid gap-2 sm:grid-cols-2">
+    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {Array.from({ length: 4 }).map((_, index) => (
         <li key={index}>
           <Skeleton className="h-[58px] rounded-lg" />

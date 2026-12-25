@@ -1,39 +1,50 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ReviewBar, whitespaceHref } from "./review-bar";
+import { ReviewPopover } from "@/components/pull-requests/review-popover";
 
-const render = (props: Partial<React.ComponentProps<typeof ReviewBar>> = {}) =>
+import { DiffBar, whitespaceHref } from "./diff-bar";
+
+const files = Array.from({ length: 13 }, (_, index) => ({
+  path: `${index}.ts`,
+  status: "M",
+  additions: 2,
+  deletions: 1,
+}));
+
+const render = (props: Partial<React.ComponentProps<typeof DiffBar>> = {}) =>
   renderToStaticMarkup(
-    <ReviewBar
+    <DiffBar
       viewedCount={3}
-      total={13}
+      files={files}
       diffStyle="split"
       onDiffStyle={() => {}}
       ignoreWhitespace={false}
-      review={<form />}
-      pendingCount={0}
       {...props}
     />,
   );
 
-describe("ReviewBar", () => {
+describe("DiffBar", () => {
   test("shows how many files are viewed", () => {
     expect(render()).toContain("3 / 13 viewed");
   });
 
   test("hides the count with no files or when signed out", () => {
-    expect(render({ total: 0 })).not.toContain("viewed");
+    expect(render({ files: [] })).not.toContain("viewed");
     expect(render({ viewedCount: null })).not.toContain("viewed");
   });
 
-  test("counts pending comments on the review button", () => {
-    expect(render()).toContain("Review changes");
-    expect(render({ pendingCount: 2 })).toContain("Review changes (2)");
+  test("counts what changed where files are not marked as viewed", () => {
+    const html = render({ viewedCount: null });
+    expect(html).toContain("13 changed files");
+    expect(html).toContain("+26");
+    expect(html).toContain("−13");
   });
 
-  test("has no review button when the viewer cannot review", () => {
-    expect(render({ review: null })).not.toContain("Review changes");
+  test("has no whitespace toggle where whitespace cannot be left out", () => {
+    expect(render({ ignoreWhitespace: undefined })).not.toContain(
+      "Hide whitespace",
+    );
   });
 
   test("links the whitespace toggle to this page with w=1", () => {
@@ -76,5 +87,18 @@ describe("whitespaceHref", () => {
 
   test("falls back to a bare query without a path", () => {
     expect(whitespaceHref("", new URLSearchParams("w=1"), true)).toBe("?");
+  });
+});
+
+describe("ReviewPopover", () => {
+  test("counts pending comments on its button", () => {
+    const button = (pendingCount: number) =>
+      renderToStaticMarkup(
+        <ReviewPopover pendingCount={pendingCount}>
+          <form />
+        </ReviewPopover>,
+      );
+    expect(button(0)).toContain("Review changes");
+    expect(button(2)).toContain("Review changes (2)");
   });
 });

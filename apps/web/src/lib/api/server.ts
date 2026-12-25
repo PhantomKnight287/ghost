@@ -10,6 +10,7 @@ import { INTERNAL_API_URL, WEB_API_SECRET } from "@/lib/env";
 import { splitRevision } from "@/lib/revision";
 import { codeownersBatches } from "@/lib/codeowners";
 
+import { RateLimitedError } from "@/lib/api/rate-limited";
 import type { paths } from "@/lib/api/v1";
 
 /** What the API needs from the browser's request: its cookies, and the client address the proxy set (x-real-ip on Railway, x-forwarded-for behind Caddy), which the API rate-limits by; and the secret that puts the request on the web app's own budget. */
@@ -66,9 +67,17 @@ export async function createServerClient() {
     headers: await forwardedHeaders(),
     fetch: fetchApi,
   });
-  client.use(logFailures);
+  // Middleware reads answers last to first, so a refusal is logged before it is thrown.
+  client.use(throwRateLimited, logFailures);
   return client;
 }
+
+/** A refusal fails the whole page, whose error page says how long to wait: read as missing data, it would show an empty list or a signed-out page. */
+const throwRateLimited: Middleware = {
+  onResponse({ response }) {
+    if (response.status === 429) throw RateLimitedError.from(response);
+  },
+};
 
 /** Answers a page handles itself, so logging them would bury the failures. */
 const EXPECTED_STATUSES = new Set([401, 403, 404]);
@@ -119,6 +128,7 @@ export const getServerSession = cache(
       headers: forwarded,
       cache: "no-store",
     });
+    if (res.status === 429) throw RateLimitedError.from(res);
     return res.ok ? res.json() : null;
   },
 );

@@ -1,13 +1,19 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
 import {
   CloneTransports,
   CloneUrlField,
+  CommandsField,
 } from "@/components/repositories/clone-popover";
 
 export function RepositoryEmptyState({
+  name,
   cloneUrl,
   sshCloneUrl,
   defaultBranch,
 }: {
+  name: string;
   cloneUrl: string;
   sshCloneUrl?: string;
   defaultBranch: string;
@@ -22,13 +28,42 @@ export function RepositoryEmptyState({
       </div>
 
       <CloneTransports
-        http={<QuickSetup cloneUrl={cloneUrl} defaultBranch={defaultBranch} />}
+        http={
+          <QuickSetup
+            name={name}
+            cloneUrl={cloneUrl}
+            defaultBranch={defaultBranch}
+            note={
+              <>
+                When git asks for a password, paste a{" "}
+                <Link
+                  href="/settings/tokens"
+                  className="text-primary underline-offset-4 hover:underline"
+                >
+                  personal access token
+                </Link>
+                . Your login password will not work.
+              </>
+            }
+          />
+        }
         ssh={
           sshCloneUrl && (
             <QuickSetup
+              name={name}
               cloneUrl={sshCloneUrl}
               defaultBranch={defaultBranch}
-              note="Add an SSH key under Settings → Security first, or these commands will be refused."
+              note={
+                <>
+                  <Link
+                    href="/settings/keys"
+                    className="text-primary underline-offset-4 hover:underline"
+                  >
+                    Add an SSH key
+                  </Link>{" "}
+                  to your account first, or these commands will be refused.
+                </>
+              }
             />
           )
         }
@@ -38,23 +73,26 @@ export function RepositoryEmptyState({
 }
 
 function QuickSetup({
+  name,
   cloneUrl,
   defaultBranch,
   note,
 }: {
+  name: string;
   cloneUrl: string;
   defaultBranch: string;
-  note?: string;
+  /** What git needs to sign in over this transport. */
+  note: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-6">
       <CloneUrlField cloneUrl={cloneUrl} />
-      {note && <p className="-mt-4 text-xs text-muted-foreground">{note}</p>}
+      <p className="-mt-4 text-sm text-muted-foreground">{note}</p>
 
       <Setup
-        title="Create a new repository on the command line"
+        title="Start a new project"
         commands={[
-          'echo "# repository" >> README.md',
+          `echo "# ${name}" >> README.md`,
           "git init",
           "git add README.md",
           'git commit -m "first commit"',
@@ -65,25 +103,33 @@ function QuickSetup({
       />
 
       <Setup
-        title="Push an existing repository from the command line"
+        title="Push a project you already have"
         commands={[
           `git remote add origin ${cloneUrl}`,
-          `git branch -M ${defaultBranch}`,
-          `git push -u origin ${defaultBranch}`,
+          "git push -u origin --all",
         ]}
+        description="Is origin already taken, by GitHub for example? Put another name in its place, such as ghost."
       />
     </div>
   );
 }
 
-function Setup({ title, commands }: { title: string; commands: string[] }) {
+function Setup({
+  title,
+  description,
+  commands,
+}: {
+  title: string;
+  description?: string;
+  commands: string[];
+}) {
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">{title}</h3>
-      {/* one block, so selecting it copies the whole sequence */}
-      <pre className="overflow-x-auto rounded-md border bg-muted/40 p-3 text-xs leading-relaxed">
-        <code>{commands.join("\n")}</code>
-      </pre>
+      {description && (
+        <p className="text-sm text-muted-foreground">{description}</p>
+      )}
+      <CommandsField commands={commands} />
     </div>
   );
 }

@@ -21,6 +21,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { useScrollToCurrent } from "@/lib/use-scroll-to-current";
 import { cn } from "@/lib/utils";
 
 // Icons are components, which cannot cross from a server layout; the layout names one instead.
@@ -59,11 +60,14 @@ export function SettingsNav({
   links: SettingsLink[];
 }) {
   const pathname = decodeURIComponent(usePathname());
+  const nav = useScrollToCurrent(pathname);
 
   return (
     <nav
+      ref={nav}
       aria-label={label}
-      className="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col"
+      // The faded edge says there is more to scroll to; the padding keeps the last link clear of it.
+      className="-mx-1 flex gap-1 overflow-x-auto max-md:mask-r-from-[calc(100%-2.5rem)] max-md:pr-10 md:mx-0 md:flex-col"
     >
       {links.map(({ href, label, icon, group }) => {
         const Icon = icons[icon];

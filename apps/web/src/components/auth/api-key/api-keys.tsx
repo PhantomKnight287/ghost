@@ -142,10 +142,8 @@ export function ApiKeys({
 
   return (
     <div className={cn("flex flex-col gap-3", className)}>
-      <div className="flex items-end justify-between gap-3">
-        <h2 className="truncate text-sm font-semibold">
-          {apiKeyLocalization.apiKeys}
-        </h2>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="text-sm font-semibold">{apiKeyLocalization.apiKeys}</h2>
         <div className="flex flex-row gap-2 items-center">
           <Select
             value={sort}

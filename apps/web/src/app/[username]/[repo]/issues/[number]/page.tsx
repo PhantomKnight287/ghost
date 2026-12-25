@@ -59,7 +59,7 @@ export default async function IssuePage({
   const canTriage = canEdit || atLeast(role, "triage");
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
       <div className="flex min-w-0 flex-col gap-4">
         <EditableField
           username={username}

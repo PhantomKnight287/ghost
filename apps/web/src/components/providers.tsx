@@ -17,11 +17,15 @@ import { organizationPlugin } from "@/lib/auth/organization-plugin";
 import { passkeyPlugin } from "@/lib/auth/passkey-plugin";
 import { twoFactorPlugin } from "@/lib/auth/two-factor-plugin";
 import { usernamePlugin } from "@/lib/auth/username-plugin";
+import { DEFAULT_REDIRECT } from "@/lib/auth/use-redirect-to";
 import { authClient } from "@/lib/auth-client";
 import { DATABUDDY_CLIENT_ID, GITHUB_SIGN_IN, SITE_URL } from "@/lib/env";
 import { organizationRoleLabels } from "@/lib/organization-role";
 import { getQueryClient } from "@/lib/query-client";
 import { APP_THEME_IDS } from "@/lib/themes";
+
+/** Shown before an organization's URL name, the first part of every address under it. */
+const ORGANIZATION_URL_PREFIX = `${new URL(SITE_URL).host}/`;
 
 export function Providers({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -53,15 +57,17 @@ export function Providers({ children }: { children: ReactNode }) {
           avatar={avatar}
           // Callback URLs go to the API, which resolves a relative one against its own origin.
           baseURL={SITE_URL}
-          redirectTo="/dashboard"
+          redirectTo={DEFAULT_REDIRECT}
           socialProviders={GITHUB_SIGN_IN ? ["github"] : undefined}
           plugins={[
-            usernamePlugin(),
+            usernamePlugin({ isUsernameAvailable: true }),
             apiKeyPlugin(),
             organizationPlugin({
               creatorRole: "owner",
               roles: organizationRoleLabels,
               teams: true,
+              slugPrefix: ORGANIZATION_URL_PREFIX,
+              localization: { slug: "URL name" },
             }),
             deviceAuthorizationPlugin(),
             passkeyPlugin(),

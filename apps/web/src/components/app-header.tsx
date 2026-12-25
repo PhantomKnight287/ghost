@@ -7,6 +7,7 @@ import { CircleUser, Ghost, Plus, Search, Store } from "lucide-react";
 
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { NewRepositoryDialog } from "@/components/repositories/new-repository-dialog";
+import { ResumedImport } from "@/components/repositories/resumed-import";
 import { SearchForm } from "@/components/search/search-form";
 import { CustomThemeDialog, ThemeSubmenu } from "@/components/theme-picker";
 import { UserButton } from "@/components/auth/user/user-button";
@@ -30,7 +31,7 @@ export function AppHeader({
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 md:px-6">
+      <div className="mx-auto flex h-14 w-full max-w-[var(--page-width,72rem)] items-center gap-3 px-4 md:px-6">
         <Link
           href="/dashboard"
           className="flex items-center gap-2 font-semibold tracking-tight"
@@ -74,6 +75,11 @@ export function AppHeader({
               <span className="hidden sm:inline">New</span>
             </Button>
           </NewRepositoryDialog>
+
+          {/* nothing takes its place while it waits: it shows only as a dialog over the page */}
+          <Suspense>
+            <ResumedImport username={username} />
+          </Suspense>
 
           {username && <NotificationBell />}
 

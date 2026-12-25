@@ -1,13 +1,6 @@
-import Link from "next/link";
-
-import { FileDiffs } from "@/components/diffs/file-diffs";
-import {
-  InlineReviewThread,
-  ThreadCard,
-} from "@/components/pull-requests/review";
+import { ReviewDiff } from "@/components/pull-requests/review-diff";
 import { CommitChecks } from "@/components/repositories/commit-checks";
 import { CommitHeader } from "@/components/repositories/commit-header";
-import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import {
   createServerClient,
   getServerSession,
@@ -15,15 +8,17 @@ import {
   notFoundIfHidden,
 } from "@/lib/api/server";
 import { API_URL } from "@/lib/env";
-import { placeThreads } from "@/lib/review-placement";
-import type { LineAnnotations } from "@/types/diffs";
 import type { PullRequestReview } from "@/types/pull-request";
 import { atLeast } from "@ghost/permissions";
 
+import { CommitStepper } from "./commit-stepper";
+
 export default async function PullRequestCommitPage({
   params,
+  searchParams,
 }: PageProps<"/[username]/[repo]/pull/[number]/commits/[sha]">) {
   const { username, repo, number, sha } = await params;
+  const { w } = await searchParams;
 
   const [session, client, role] = await Promise.all([
     getServerSession(),
@@ -31,7 +26,7 @@ export default async function PullRequestCommitPage({
     getViewerRole(username, repo),
   ]);
   const path = { username, repo, number: Number(number) };
-  const [pull, position, timeline, pending, outdated] = await Promise.all([
+  const [pull, position, timeline, pending, threads] = await Promise.all([
     client.GET("/api/repositories/{username}/{repo}/pulls/{number}", {
       params: { path },
     }),
@@ -50,10 +45,9 @@ export default async function PullRequestCommitPage({
       : null,
     client.GET(
       "/api/repositories/{username}/{repo}/pulls/{number}/outdated-threads",
-      { params: { path } },
+      { params: { path, query: { commit: sha } } },
     ),
   ]);
-  const outdatedIds = new Set(outdated.data?.ids);
 
   notFoundIfHidden(pull.response);
   notFoundIfHidden(position.response);
@@ -73,55 +67,8 @@ export default async function PullRequestCommitPage({
   notFoundIfHidden(commit.response);
   if (!commit.data) throw new Error(`Failed to read commit ${sha}`);
 
-  const viewing = {
-    username,
-    repo,
-    number: Number(number),
-    viewer: session?.user.username ?? null,
-    canModerate: atLeast(role, "write"),
-  };
-  const reviews = (timeline.data?.timeline ?? []).filter(
-    (item): item is PullRequestReview => item.kind === "review",
-  );
-  const pendingReview = pending?.data?.review ?? null;
-  const threads = [
-    ...reviews.flatMap((review) => review.comments),
-    ...(pendingReview?.comments ?? []),
-  ].filter((thread) => thread.commitSha === sha);
-  const isPending = (id: string) =>
-    pendingReview?.comments.some((thread) => thread.id === id) ?? false;
-  // Only the files threads sit on: a commit's whole patch can run to megabytes, which is why FileDiffs fetches one file at a time.
-  const patches = await Promise.all(
-    [...new Set(threads.map((thread) => thread.path))].map((file) =>
-      client.GET("/api/repositories/{username}/{slug}/commits/{sha}/patch", {
-        params: { path: commitPath, query: { path: file } },
-        parseAs: "text",
-      }),
-    ),
-  );
-  const { placed, unplaced } = placeThreads(
-    threads,
-    patches.map((patch) => patch.data ?? "").join("\n"),
-  );
-
-  const annotations: Record<string, LineAnnotations> = {};
-  for (const thread of placed) {
-    annotations[thread.path] ??= [];
-    annotations[thread.path].push({
-      side: thread.side,
-      lineNumber: thread.line,
-      metadata: (
-        <InlineReviewThread
-          {...viewing}
-          thread={thread}
-          pending={isPending(thread.id)}
-        />
-      ),
-    });
-  }
-
-  const base = `/${username}/${repo}/pull/${number}/commits`;
-  const { previousSha, nextSha, total } = position.data;
+  const viewer = session?.user.username ?? null;
+  const source = `${API_URL}/api/repositories/${owner}/${slug}`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -129,19 +76,10 @@ export default async function PullRequestCommitPage({
         commit={commit.data}
         browseHref={`/${owner}/${slug}/tree/${sha}`}
       >
-        {previousSha ? (
-          <Link href={`${base}/${previousSha}`} className="hover:underline">
-            ← Previous
-          </Link>
-        ) : null}
-        <span>
-          Commit {position.data.position} of {total}
-        </span>
-        {nextSha ? (
-          <Link href={`${base}/${nextSha}`} className="hover:underline">
-            Next →
-          </Link>
-        ) : null}
+        <CommitStepper
+          base={`/${username}/${repo}/pull/${number}/commits`}
+          {...position.data}
+        />
       </CommitHeader>
 
       <CommitChecks
@@ -150,38 +88,31 @@ export default async function PullRequestCommitPage({
         canRerun={atLeast(role, "write")}
       />
 
-      {unplaced.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-sm font-medium">
-            Comments on lines outside this commit&apos;s changes
-          </h2>
-          {unplaced.map((thread) => (
-            <ThreadCard
-              key={thread.id}
-              {...viewing}
-              thread={thread}
-              outdated={outdatedIds.has(thread.id)}
-              pending={isPending(thread.id)}
-            />
-          ))}
-        </section>
-      )}
-
-      {commit.data.files.length === 0 ? (
-        <Empty className="border border-dashed">
-          <EmptyHeader>
-            <EmptyDescription>
-              This commit has no textual changes.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <FileDiffs
-          patchUrl={`${API_URL}/api/repositories/${owner}/${slug}/commits/${sha}/patch`}
-          files={commit.data.files}
-          annotations={annotations}
-        />
-      )}
+      <ReviewDiff
+        // another commit remounts, so an open comment form never carries over to it
+        key={sha}
+        username={username}
+        repo={repo}
+        number={Number(number)}
+        viewer={viewer}
+        canModerate={atLeast(role, "write")}
+        commit={sha}
+        from={threads.data?.from ?? null}
+        to={sha}
+        files={commit.data.files}
+        ignoreWhitespace={w === "1"}
+        patchUrl={`${source}/commits/${sha}/patch`}
+        reviews={(timeline.data?.timeline ?? []).filter(
+          (item): item is PullRequestReview => item.kind === "review",
+        )}
+        pending={pending?.data?.review ?? null}
+        // a commit with no parent has no range to place threads on
+        lines={threads.data?.lines ?? []}
+        open={pull.data.state === "open"}
+        isAuthor={viewer === pull.data.authorUsername}
+        baseBlobUrl={`${source}/blob`}
+        blobUrl={`${source}/blob`}
+      />
     </div>
   );
 }

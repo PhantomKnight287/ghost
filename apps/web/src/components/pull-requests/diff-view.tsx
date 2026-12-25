@@ -1,23 +1,9 @@
+import { DiffStat } from "@/components/diffs/diff-stat";
 import { FileDiffs } from "@/components/diffs/file-diffs";
 
 import type { DiffViewProps } from "@/types/pull-request";
 
-export function DiffView({
-  from,
-  to,
-  files,
-  patchUrl,
-  annotations,
-  headers,
-  onLineComment,
-  selected,
-  loadContents,
-  diffStyle,
-  collapsed,
-  headerActions,
-  ignoreWhitespace,
-  fileRef,
-}: DiffViewProps) {
+export function DiffView({ from, to, files, patchUrl }: DiffViewProps) {
   const additions = files.reduce((total, file) => total + file.additions, 0);
   const deletions = files.reduce((total, file) => total + file.deletions, 0);
 
@@ -27,10 +13,7 @@ export function DiffView({
         <span className="font-medium">
           {files.length} changed file{files.length === 1 ? "" : "s"}
         </span>
-        <span className="font-mono text-xs tabular-nums">
-          <span className="text-emerald-500">+{additions}</span>{" "}
-          <span className="text-red-500">−{deletions}</span>
-        </span>
+        <DiffStat additions={additions} deletions={deletions} />
         <span className="ml-auto font-mono text-xs text-muted-foreground">
           {from.slice(0, 7)}…{to.slice(0, 7)}
         </span>
@@ -41,20 +24,7 @@ export function DiffView({
           This branch changes nothing against the base.
         </p>
       ) : (
-        <FileDiffs
-          patchUrl={patchUrl}
-          files={files}
-          annotations={annotations}
-          headers={headers}
-          onLineComment={onLineComment}
-          selected={selected}
-          loadContents={loadContents}
-          diffStyle={diffStyle}
-          collapsed={collapsed}
-          headerActions={headerActions}
-          ignoreWhitespace={ignoreWhitespace}
-          fileRef={fileRef}
-        />
+        <FileDiffs patchUrl={patchUrl} files={files} />
       )}
     </div>
   );

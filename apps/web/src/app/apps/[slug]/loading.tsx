@@ -12,7 +12,7 @@ export default function PublicAppLoading() {
         <Skeleton className="h-9 w-20" />
       </div>
       <Skeleton className="h-4 w-full max-w-lg" />
-      <div className="grid gap-8 md:grid-cols-[1fr_16rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="flex flex-col gap-6">
           <Skeleton className="h-64 w-full max-w-md rounded-lg" />
           <Skeleton className="h-4 w-full" />

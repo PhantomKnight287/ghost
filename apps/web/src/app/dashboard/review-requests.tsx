@@ -11,7 +11,7 @@ import { apiClient, unwrap } from "@/lib/api/client";
 
 /** Open pull requests asking the viewer for a review, directly or through one of their teams. */
 export function ReviewRequests() {
-  const { data, isPending } = useQuery({
+  const { data, isPending, error } = useQuery({
     queryKey: ["review-requests"],
     queryFn: () => unwrap(apiClient.GET("/api/user/review-requests")),
   });
@@ -60,7 +60,9 @@ export function ReviewRequests() {
           </ul>
         ) : (
           <p className="text-sm text-muted-foreground">
-            No pull requests are waiting on your review.
+            {error
+              ? `Review requests could not be loaded: ${error.message}.`
+              : "No pull requests are waiting on your review."}
           </p>
         )}
       </CardContent>

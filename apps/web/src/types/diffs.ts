@@ -14,6 +14,12 @@ export type DiffFile = {
   submodule?: { from: string | null; to: string | null } | null;
 };
 
+/** A changed file whose lines are counted, as every list of changed files has them. */
+export type CountedDiffFile = DiffFile & {
+  additions: number;
+  deletions: number;
+};
+
 export type LineAnnotations = DiffLineAnnotation<ReactNode>[];
 
 export type LineCommentHandler = (

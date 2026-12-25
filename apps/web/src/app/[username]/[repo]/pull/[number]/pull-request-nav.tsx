@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { DiffStat } from "@/components/diffs/diff-stat";
 import { TabLink } from "@/components/tab-link";
 
 export function PullRequestNav({
@@ -44,12 +45,11 @@ export function PullRequestNav({
           )}
         </TabLink>
       ))}
-      <div className="ml-auto flex flex-row items-center justify-center gap-1 text-xs">
-        <span className="text-emerald-700 dark:text-emerald-400">
-          +{additions}
-        </span>
-        <span className="text-red-700 dark:text-red-400">−{deletions}</span>
-      </div>
+      <DiffStat
+        additions={additions}
+        deletions={deletions}
+        className="ml-auto"
+      />
     </nav>
   );
 }

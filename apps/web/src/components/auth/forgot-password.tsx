@@ -1,6 +1,10 @@
 "use client";
 
-import { getViewURL, validateEmailAddress } from "@better-auth-ui/core";
+import {
+  getAuthLinkURL,
+  getViewURL,
+  validateEmailAddress,
+} from "@better-auth-ui/core";
 import {
   useAuth,
   useFetchOptions,
@@ -10,6 +14,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldDescription, FieldGroup } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
+import { useRedirectTo } from "@/lib/auth/use-redirect-to";
 import { useAuthForm } from "./auth-form";
 import { RESET_LINK_SENT_STORAGE_KEY } from "./reset-link-sent";
 
@@ -23,6 +28,7 @@ export function ForgotPassword() {
     viewPaths,
     Link,
   } = useAuth();
+  const redirectTo = useRedirectTo();
 
   const { fetchOptions, resetFetchOptions } = useFetchOptions();
 
@@ -34,7 +40,12 @@ export function ForgotPassword() {
       },
       onSuccess: (_data, { email }) => {
         sessionStorage.setItem(RESET_LINK_SENT_STORAGE_KEY, email);
-        navigate({ to: `${basePaths.auth}/${viewPaths.auth.resetLinkSent}` });
+        navigate({
+          to: getAuthLinkURL(
+            `${basePaths.auth}/${viewPaths.auth.resetLinkSent}`,
+            redirectTo,
+          ),
+        });
       },
     },
   );
@@ -44,10 +55,9 @@ export function ForgotPassword() {
     onSubmit: ({ value }) =>
       requestPasswordReset({
         email: value.email,
-        redirectTo: getViewURL(
-          baseURL,
-          basePaths.auth,
-          viewPaths.auth.resetPassword,
+        redirectTo: getAuthLinkURL(
+          getViewURL(baseURL, basePaths.auth, viewPaths.auth.resetPassword),
+          redirectTo,
         ),
         fetchOptions,
       }),
@@ -101,7 +111,10 @@ export function ForgotPassword() {
           <FieldDescription className="text-center">
             {localization.auth.rememberYourPassword}{" "}
             <Link
-              href={`${basePaths.auth}/${viewPaths.auth.signIn}`}
+              href={getAuthLinkURL(
+                `${basePaths.auth}/${viewPaths.auth.signIn}`,
+                redirectTo,
+              )}
               className="underline underline-offset-4"
             >
               {localization.auth.signIn}

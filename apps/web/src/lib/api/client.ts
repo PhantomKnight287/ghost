@@ -22,7 +22,12 @@ export function apiErrorMessage(
   error: unknown,
   fallback = "Something went wrong",
 ) {
-  const message = (error as { message?: unknown } | undefined)?.message;
+  const { message, statusCode } = (error ?? {}) as {
+    message?: unknown;
+    statusCode?: unknown;
+  };
+  if (statusCode === 429)
+    return "Too many requests, wait a minute and try again";
   if (typeof message === "string") return message;
   // ValidationPipe answers with one message per failed constraint.
   if (Array.isArray(message) && message.length > 0) return message.join(", ");

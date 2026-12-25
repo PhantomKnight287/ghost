@@ -16,7 +16,7 @@ export default async function RepositorySettingsLayout({
   const base = `/${username}/${repo}/settings`;
 
   return (
-    <div className="grid gap-6 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10">
       <SettingsNav
         label="Repository settings"
         links={[

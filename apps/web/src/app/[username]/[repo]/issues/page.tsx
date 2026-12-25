@@ -132,18 +132,20 @@ export default async function IssuesPage({
           </Link>
         </div>
 
-        <Button size="sm" variant="ghost" className="ml-auto" asChild>
-          <Link href={`/${username}/${repo}/labels`}>
-            <TagsIcon data-icon="inline-start" />
-            Labels
-          </Link>
-        </Button>
-        <Button size="sm" asChild>
-          <Link href={`${base}/new`}>
-            <PlusIcon data-icon="inline-start" />
-            New issue
-          </Link>
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          <Button size="sm" variant="ghost" asChild>
+            <Link href={`/${username}/${repo}/labels`}>
+              <TagsIcon data-icon="inline-start" />
+              Labels
+            </Link>
+          </Button>
+          <Button size="sm" asChild>
+            <Link href={`${base}/new`}>
+              <PlusIcon data-icon="inline-start" />
+              New issue
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <form action={base} className="flex flex-wrap items-center gap-2">
@@ -152,7 +154,7 @@ export default async function IssuesPage({
           defaultValue={q ?? ""}
           placeholder="Search title and body…"
           autoComplete="off"
-          className="min-w-0 flex-1 sm:max-w-xs"
+          className="min-w-0 basis-full sm:max-w-xs sm:flex-1 sm:basis-0"
         />
         {filter !== "open" && (
           <input type="hidden" name="state" value={filter} />
@@ -195,9 +197,11 @@ export default async function IssuesPage({
       <div className="overflow-hidden rounded-lg border">
         {issues.data.issues.length === 0 ? (
           <p className="py-16 text-center text-sm text-muted-foreground">
-            {filter === "all"
-              ? "This repository has no issues yet."
-              : `There are no ${filter} issues.`}
+            {q || labels || assignee || author
+              ? "No issues match this search."
+              : filter === "all"
+                ? "This repository has no issues yet."
+                : `There are no ${filter} issues.`}
           </p>
         ) : (
           <ul className="divide-y">

@@ -8,7 +8,12 @@ import { useDebouncer } from "@tanstack/react-pacer";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import type { AdditionalFieldProps } from "@/components/auth/additional-field";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import {
   InputGroup,
   InputGroupAddon,
@@ -17,7 +22,13 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { usernamePlugin } from "@/lib/auth/username-plugin";
 
-/** Renderer for the `username` additional field. Owns availability checking, length limits, and visual indicators. `isInvalid` reflects only browser validation (minLength, required, etc.) - availability feedback is shown via the icon and `aria-label` without affecting the field's invalid state. */
+/** What the API accepts in a username. */
+const USERNAME_PATTERN = "[A-Za-z0-9_.]+";
+const USERNAME = new RegExp(`^${USERNAME_PATTERN}$`);
+
+const USERNAME_RULE = "Use letters, numbers, underscores and periods only.";
+
+/** Renderer for the `username` additional field. Owns availability checking, length and character limits, and visual indicators. */
 export function UsernameField({
   name,
   field,
@@ -35,13 +46,13 @@ export function UsernameField({
     minUsernameLength,
     maxUsernameLength,
     isUsernameAvailable: checkAvailability,
-    usernamePrefix,
   } = useAuthPlugin(usernamePlugin);
 
   const currentUsername = String(field.defaultValue ?? "");
   const username = typeof value === "string" ? value : "";
   const [nativeError, setNativeError] = useState<string>();
   const fieldErrors = getFormFieldErrors(errors ?? []);
+  const isMalformed = username !== "" && !USERNAME.test(username);
 
   const {
     mutate: requestAvailability,
@@ -55,7 +66,11 @@ export function UsernameField({
   const debouncer = useDebouncer(
     (next: string) => {
       const trimmed = next.trim();
-      if (!trimmed || trimmed === currentUsername) {
+      if (
+        trimmed.length < minUsernameLength ||
+        !USERNAME.test(trimmed) ||
+        trimmed === currentUsername
+      ) {
         resetAvailability();
         return;
       }
@@ -75,22 +90,27 @@ export function UsernameField({
     }
   }
 
+  const isTaken = availability?.available === false;
+  const errorMessage =
+    nativeError ??
+    (isMalformed
+      ? USERNAME_RULE
+      : isTaken
+        ? localization.usernameTaken
+        : undefined);
+  const showsError = isInvalid || !!errorMessage;
+
   const isCheckingAvailability =
     !!checkAvailability &&
-    !!username.trim() &&
-    username.trim() !== currentUsername;
+    !isMalformed &&
+    username.length >= minUsernameLength &&
+    username !== currentUsername;
 
   return (
-    <Field data-invalid={isInvalid || !!nativeError}>
+    <Field data-invalid={showsError}>
       <FieldLabel htmlFor={name}>{field.label}</FieldLabel>
 
       <InputGroup>
-        {usernamePrefix && (
-          <InputGroupAddon align="inline-start">
-            {usernamePrefix}
-          </InputGroupAddon>
-        )}
-
         <InputGroupInput
           id={name}
           name={name}
@@ -98,6 +118,7 @@ export function UsernameField({
           autoComplete="username"
           minLength={minUsernameLength}
           maxLength={maxUsernameLength}
+          pattern={USERNAME_PATTERN}
           disabled={isPending}
           required={field.required}
           readOnly={field.readOnly}
@@ -109,18 +130,20 @@ export function UsernameField({
             const el = e.target as HTMLInputElement;
             const msg = el.validity.valueMissing
               ? authLocalization.auth.fieldRequired
-              : el.validity.tooShort
-                ? authLocalization.auth.tooShort.replace(
-                    "{{min}}",
-                    String(minUsernameLength),
-                  )
-                : authLocalization.auth.tooLong.replace(
-                    "{{max}}",
-                    String(maxUsernameLength),
-                  );
+              : el.validity.patternMismatch
+                ? USERNAME_RULE
+                : el.validity.tooShort
+                  ? authLocalization.auth.tooShort.replace(
+                      "{{min}}",
+                      String(minUsernameLength),
+                    )
+                  : authLocalization.auth.tooLong.replace(
+                      "{{max}}",
+                      String(maxUsernameLength),
+                    );
             setNativeError(msg);
           }}
-          aria-invalid={isInvalid || !!nativeError}
+          aria-invalid={showsError}
           placeholder={field.placeholder}
         />
 
@@ -130,14 +153,14 @@ export function UsernameField({
             aria-label={
               availability?.available
                 ? localization.usernameAvailable
-                : availability?.available === false
+                : isTaken
                   ? localization.usernameTaken
                   : undefined
             }
           >
             {availability?.available ? (
               <Check className="size-4 text-foreground" />
-            ) : availabilityError || availability?.available === false ? (
+            ) : availabilityError || isTaken ? (
               <X className="size-4 text-destructive" />
             ) : (
               <Spinner />
@@ -146,7 +169,13 @@ export function UsernameField({
         )}
       </InputGroup>
 
-      <FieldError errors={fieldErrors}>{nativeError}</FieldError>
+      <FieldError errors={fieldErrors}>{errorMessage}</FieldError>
+      {!showsError && (
+        <FieldDescription>
+          {minUsernameLength} to {maxUsernameLength} letters, numbers,
+          underscores or periods.
+        </FieldDescription>
+      )}
     </Field>
   );
 }

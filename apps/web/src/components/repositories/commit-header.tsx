@@ -1,9 +1,9 @@
-import { GitCommitHorizontal } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { CommitVerificationBadge } from "@/components/repositories/commit-verification";
+import { Button } from "@/components/ui/button";
 import type { components } from "@/lib/api/v1";
 
 export function CommitHeader({
@@ -13,33 +13,33 @@ export function CommitHeader({
 }: {
   commit: components["schemas"]["GetRepositoryCommitResponseDTO"];
   browseHref: string;
-  /** Shown at the right of the title row. */
+  /** Shown before the link to the files. */
   children?: ReactNode;
 }) {
   return (
     <div className="rounded-lg border">
-      <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2.5 text-sm">
-        <GitCommitHorizontal className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate font-medium">{commit.subject}</span>
-        <CommitVerificationBadge verification={commit.verification} />
-        <div className="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+      <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h2 className="font-semibold wrap-anywhere">{commit.subject}</h2>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <span>
+              {commit.authorName} committed{" "}
+              <FromNowHoverCard date={commit.committedAt} />
+            </span>
+            <code className="text-xs">{commit.sha.slice(0, 7)}</code>
+            <CommitVerificationBadge verification={commit.verification} />
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
           {children}
-          <Link href={browseHref} className="hover:underline">
-            Browse files at {commit.sha.slice(0, 7)}
-          </Link>
+          <Button variant="outline" size="sm" asChild>
+            <Link href={browseHref}>Browse files</Link>
+          </Button>
         </div>
       </div>
 
-      <div className="px-4 py-2.5 text-xs text-muted-foreground">
-        {commit.authorName} committed{" "}
-        <FromNowHoverCard date={commit.committedAt} />
-        {" · "}
-        {commit.files.length} changed file
-        {commit.files.length === 1 ? "" : "s"}
-      </div>
-
       {commit.body && (
-        <pre className="border-t px-4 py-2.5 text-xs whitespace-pre-wrap">
+        <pre className="border-t px-4 py-3 text-xs whitespace-pre-wrap wrap-anywhere">
           {commit.body}
         </pre>
       )}

@@ -16,7 +16,7 @@ const patLocalization: ApiKeyPluginOptions["localization"] = {
   noApiKeys: "No personal access tokens",
   newApiKey: "New personal access token",
   newApiKeyWarning:
-    "This is the only time you'll see this token. Copy and store it somewhere safe.",
+    "Copy it now: you won't see it again. When git asks for a password, paste this token.",
   deleteApiKey: "Delete token",
   deleteApiKeyWarning:
     "This action cannot be undone. Any clone using this token will stop working immediately.",

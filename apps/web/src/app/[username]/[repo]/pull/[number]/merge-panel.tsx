@@ -327,8 +327,8 @@ export function MergePanel({
         )}
 
       {(canMerge || isAuthor) && (
-        <div className="flex flex-wrap items-start gap-2 bg-muted/30 px-4 py-3">
-          <div className="flex min-w-fit flex-1">
+        <div className="flex flex-col gap-2 bg-muted/30 px-4 py-3 sm:flex-row sm:items-start">
+          <div className="flex min-w-0 flex-1">
             {draft
               ? (canMerge || isAuthor) && (
                   <Button
@@ -385,7 +385,7 @@ export function MergePanel({
           </div>
 
           {(canMerge || isAuthor) && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {!draft && (
                 <Button
                   size="sm"

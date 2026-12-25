@@ -38,7 +38,7 @@ export default async function SettingsLayout({
           </div>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-10">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-10">
           <SettingsNav
             label="Account settings"
             links={[

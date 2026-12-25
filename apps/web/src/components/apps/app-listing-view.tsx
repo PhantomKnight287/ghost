@@ -39,7 +39,7 @@ export function AppListingView({
   const support = new URL(listing.supportUrl);
 
   return (
-    <div className="grid gap-8 md:grid-cols-[1fr_16rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-[minmax(0,1fr)_16rem]">
       <div className="flex min-w-0 flex-col gap-6">
         {listing.screenshots.length > 0 && (
           <ul className="flex snap-x gap-3 overflow-x-auto">

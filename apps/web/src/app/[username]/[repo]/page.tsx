@@ -7,7 +7,8 @@ import {
   RepositoryReadmeSkeleton,
 } from "@/components/repositories/repository-readme";
 import { pageLinks } from "@/lib/agent-pages";
-import { createServerClient } from "@/lib/api/server";
+import { createServerClient, getViewerRole } from "@/lib/api/server";
+import { atLeast } from "@ghost/permissions";
 import { API_URL, sshCloneUrlFor } from "@/lib/env";
 import {
   Empty,
@@ -47,8 +48,21 @@ export default async function RepositoryPage({
 
   // nothing pushed yet: no tip commit, so there is no tree to list either
   if (contents.data.commit === null) {
+    if (!atLeast(await getViewerRole(username, repo), "write"))
+      return (
+        <Empty className="border border-dashed">
+          <EmptyHeader>
+            <EmptyTitle>This repository is empty</EmptyTitle>
+            <EmptyDescription>
+              Nothing has been pushed to it yet.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      );
+
     return (
       <RepositoryEmptyState
+        name={repo}
         cloneUrl={`${API_URL}/${username}/${repo}.git`}
         sshCloneUrl={sshCloneUrlFor(username, repo)}
         defaultBranch={

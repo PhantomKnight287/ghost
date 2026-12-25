@@ -72,7 +72,7 @@ export function FileHistoryLink({
       className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
     >
       <History className="size-3.5" />
-      History
+      <span className="max-sm:sr-only">History</span>
     </Link>
   );
 }

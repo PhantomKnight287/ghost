@@ -26,7 +26,7 @@ const diffTheme = { light: "pierre-light", dark: "pierre-dark" } as const;
 const NO_ANNOTATIONS: NonNullable<LazyFileDiffProps["annotations"]> = [];
 
 /** `moved` when the pull request no longer has the range the page listed its files at. */
-type PatchFailure = "moved" | "error";
+type PatchFailure = "moved" | "limited" | "error";
 
 /** A path's entry, never one inherited: a file may be named `__proto__`. */
 export const ownEntry = <T,>(
@@ -191,7 +191,12 @@ function LazyFileDiff({
               return setLoaded({ request, patch: await response.text() });
             setLoaded({
               request,
-              failed: response.status === 409 ? "moved" : "error",
+              failed:
+                response.status === 409
+                  ? "moved"
+                  : response.status === 429
+                    ? "limited"
+                    : "error",
             });
           })
           .catch(() => {
@@ -219,7 +224,8 @@ function LazyFileDiff({
   );
 
   return (
-    <div ref={ref}>
+    // clipped rather than hidden, which would stop the file's header from sticking
+    <div ref={ref} className="overflow-clip rounded-lg border">
       <FileDiff
         file={file}
         patch={patch}
@@ -272,13 +278,13 @@ export function FileDiff({
       )}
     />
   ) : (
-    <div className="flex flex-col gap-2 rounded-lg border p-4">
+    <div className="flex flex-col gap-3 px-4 py-2.5">
       <div className="flex items-center gap-2">
-        <span className="font-mono text-xs text-muted-foreground">
-          {file.path}
+        <span className="min-w-0 truncate font-mono text-xs">{file.path}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {header}
+          {headerActions}
         </span>
-        {header}
-        {headerActions}
       </div>
       {file.submodule ? (
         <SubmoduleChange {...file.submodule} />
@@ -293,6 +299,10 @@ export function FileDiff({
       ) : failed === "moved" ? (
         <span className="text-xs text-muted-foreground">
           This pull request has changed. Reload the page to see the latest diff.
+        </span>
+      ) : failed === "limited" ? (
+        <span className="text-xs text-muted-foreground">
+          Too many requests. Reload the page in a minute to see this diff.
         </span>
       ) : failed ? (
         <span className="text-xs text-muted-foreground">

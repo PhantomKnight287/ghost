@@ -17,6 +17,7 @@ import { useCallback, useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useRedirectTo } from "@/lib/auth/use-redirect-to";
 import { passkeyPlugin } from "@/lib/auth/passkey-plugin";
 import { cn } from "@/lib/utils";
 
@@ -33,8 +34,8 @@ export type PasskeyButtonProps = {
  * @param view - Current auth view. Hides the button on `"signUp"`.
  */
 export function PasskeyButton({ view }: PasskeyButtonProps) {
-  const { authClient, localization, redirectTo, navigate } =
-    useAuth<PasskeyAuthClient>();
+  const { authClient, localization, navigate } = useAuth<PasskeyAuthClient>();
+  const redirectTo = useRedirectTo();
   const { localization: passkeyLocalization } = useAuthPlugin(passkeyPlugin);
   const queryClient = useQueryClient();
 

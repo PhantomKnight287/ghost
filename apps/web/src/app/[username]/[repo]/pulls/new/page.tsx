@@ -2,12 +2,22 @@ import Link from "next/link";
 
 import { CreatePullRequestForm } from "./create-pull-request-form";
 import { DiffView } from "@/components/pull-requests/diff-view";
+import { CommandsField } from "@/components/repositories/clone-popover";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import {
   createServerClient,
   requireViewer,
   notFoundIfHidden,
 } from "@/lib/api/server";
 import { API_URL } from "@/lib/env";
+import { atLeast } from "@ghost/permissions";
 import { initialPullRequestBody } from "@/lib/pull-request-templates";
 import { searchParamsOf } from "@/lib/search-params";
 
@@ -32,6 +42,7 @@ export default async function NewPullRequestPage({
   if (!repository.data) throw new Error(`Failed to load ${username}/${repo}`);
 
   const viewerForkSlug = repository.data.viewerForkSlug;
+  const canPush = atLeast(repository.data.viewerRole, "write");
 
   // Branches of this repository, and of the viewer's fork when they have one - a fork's branch is proposed as `owner:branch`, which is what the API resolves.
   const [branches, forkBranches, template] = await Promise.all([
@@ -108,19 +119,62 @@ export default async function NewPullRequestPage({
         </p>
       )}
 
-      <CreatePullRequestForm
-        username={username}
-        repo={repo}
-        bases={own}
-        heads={heads}
-        defaultBase={base}
-        defaultHead={head}
-        defaultTitle={
-          typeof selected.title === "string" ? selected.title : null
-        }
-        templates={templates}
-        initial={initial}
-      />
+      {!heads.some((branch) => branch !== base) ? (
+        <Empty className="border border-dashed">
+          <EmptyHeader>
+            <EmptyTitle>
+              {own.length === 0
+                ? "This repository is empty"
+                : "There is no other branch to merge"}
+            </EmptyTitle>
+            <EmptyDescription>
+              {own.length === 0
+                ? "There is nothing to propose changes to until a first commit is pushed."
+                : canPush
+                  ? `Push your change on a branch of its own, and it can be proposed for ${base}:`
+                  : "Fork the repository, push your change to the fork, and propose it from there."}
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            {canPush && own.length > 0 && (
+              <div className="w-full text-left">
+                <CommandsField
+                  commands={[
+                    "git switch -c my-change",
+                    "git add -A",
+                    'git commit -m "Describe the change"',
+                    "git push -u origin my-change",
+                  ]}
+                />
+              </div>
+            )}
+            {canPush && own.length === 0 && (
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/${username}/${repo}`}>See how to push</Link>
+              </Button>
+            )}
+            {!canPush && own.length > 0 && (
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/${username}/${repo}/fork`}>Fork</Link>
+              </Button>
+            )}
+          </EmptyContent>
+        </Empty>
+      ) : (
+        <CreatePullRequestForm
+          username={username}
+          repo={repo}
+          bases={own}
+          heads={heads}
+          defaultBase={base}
+          defaultHead={head}
+          defaultTitle={
+            typeof selected.title === "string" ? selected.title : null
+          }
+          templates={templates}
+          initial={initial}
+        />
+      )}
 
       {comparison?.data && (
         <DiffView

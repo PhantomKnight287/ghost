@@ -1,6 +1,5 @@
 "use client";
 
-import { getSafeRedirectTo } from "@better-auth-ui/core";
 import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
 import { useAuth, useAuthPlugin } from "@better-auth-ui/react";
 
@@ -19,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldDescription } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { useRedirectTo } from "@/lib/auth/use-redirect-to";
 import { organizationPlugin } from "@/lib/auth/organization-plugin";
 import { cn } from "@/lib/utils";
 import { useIsHydrated } from "../use-is-hydrated";
@@ -36,7 +36,8 @@ function isPendingInvitation(invitation: UserInvitation | undefined) {
 }
 
 export function AcceptInvitation({ className }: AcceptInvitationProps) {
-  const { authClient, navigate, redirectTo } = useAuth();
+  const { authClient, navigate } = useAuth();
+  const redirectTo = useRedirectTo();
   const { localization, roles } = useAuthPlugin(organizationPlugin);
   const organizationAuthClient = authClient as OrganizationAuthClient;
   const isHydrated = useIsHydrated();
@@ -51,10 +52,7 @@ export function AcceptInvitation({ className }: AcceptInvitationProps) {
   const invitation = invitationQuery.data as UserInvitation | undefined;
 
   const returnToApplication = () => {
-    navigate({
-      to: getSafeRedirectTo(redirectTo, window.location.origin),
-      replace: true,
-    });
+    navigate({ to: redirectTo, replace: true });
   };
 
   const { mutate: acceptInvitation, isPending: isAccepting } =

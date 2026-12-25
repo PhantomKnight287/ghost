@@ -91,9 +91,9 @@ export default async function PullRequestLayout({
           </h1>
         </EditableField>
 
-        <div className="flex flex-col gap-2 text-sm text-muted-foreground sm:flex-row sm:items-start">
-          {/* the text wraps beside the buttons rather than pushing them onto a line of their own */}
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        {/* On a phone the state and the buttons share a row with the sentence under it; wider, the sentence sits between them. */}
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground sm:flex-nowrap">
+          <div className="flex shrink-0 items-center gap-2">
             <Badge className={cn("gap-1.5 rounded-full capitalize", badge)}>
               <Icon className="size-3.5" />
               {state}
@@ -103,28 +103,34 @@ export default async function PullRequestLayout({
                 Draft
               </Badge>
             )}
-
-            <span>
-              <UserLink
-                username={pull.data.authorUsername}
-                image={pull.data.authorImage}
-                avatar="xs"
-                className="align-middle"
-              />{" "}
-              wants to merge {pull.data.commitCount} commit
-              {pull.data.commitCount === 1 ? "" : "s"} into{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5 text-xs wrap-anywhere">
-                {branchLabel(base, head)}
-              </code>{" "}
-              from{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5 text-xs wrap-anywhere">
-                {branchLabel(head, base)}
-              </code>{" "}
-              · opened <FromNowHoverCard date={pull.data.createdAt} />
-            </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <p className="min-w-0 leading-6 max-sm:order-last max-sm:basis-full sm:flex-1">
+            <UserLink
+              username={pull.data.authorUsername}
+              image={pull.data.authorImage}
+              avatar="xs"
+              className="align-middle"
+            />{" "}
+            {state === "merged"
+              ? "had"
+              : state === "open"
+                ? "wants to merge"
+                : "wanted to merge"}{" "}
+            {pull.data.commitCount} commit
+            {pull.data.commitCount === 1 ? "" : "s"}{" "}
+            {state === "merged" && "merged "}into{" "}
+            <code className="rounded bg-muted px-1.5 py-0.5 text-xs wrap-anywhere">
+              {branchLabel(base, head)}
+            </code>{" "}
+            from{" "}
+            <code className="rounded bg-muted px-1.5 py-0.5 text-xs wrap-anywhere">
+              {branchLabel(head, base)}
+            </code>{" "}
+            · opened <FromNowHoverCard date={pull.data.createdAt} />
+          </p>
+
+          <div className="flex shrink-0 items-center gap-2 max-sm:ml-auto">
             <CheckoutPopover
               username={username}
               repo={repo}

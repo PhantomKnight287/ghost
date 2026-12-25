@@ -132,7 +132,7 @@ export function CheckRunRow({
       >
         <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
           <CheckRunIcon run={run} />
-          <span className="shrink-0 font-medium">
+          <span className="min-w-0 truncate font-medium sm:shrink-0">
             <span className="text-muted-foreground">{run.app.slug} / </span>
             {run.name}
           </span>
@@ -144,7 +144,7 @@ export function CheckRunRow({
           {run.output.title && (
             <span
               title={run.output.title}
-              className="min-w-0 truncate text-muted-foreground"
+              className="min-w-0 truncate text-muted-foreground max-sm:hidden"
             >
               {run.output.title}
             </span>

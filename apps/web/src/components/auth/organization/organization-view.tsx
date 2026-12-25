@@ -37,11 +37,7 @@ export function OrganizationView({
   ...props
 }: OrganizationViewProps & ComponentProps<"div">) {
   const { authClient } = useAuth<OrganizationAuthClient>();
-  const {
-    roles,
-    slugPrefix,
-    hideSlug: pluginHideSlug,
-  } = useAuthPlugin(organizationPlugin);
+  const { roles, hideSlug: pluginHideSlug } = useAuthPlugin(organizationPlugin);
   const hideSlug = hideSlugProp ?? pluginHideSlug ?? false;
 
   const { data: session } = useSession(authClient);
@@ -106,7 +102,6 @@ export function OrganizationView({
 
         {!hideSlug && !!resolvedOrganization?.slug && (
           <p className="truncate overflow-x-hidden text-muted-foreground text-xs font-mono leading-tight">
-            {slugPrefix}
             {resolvedOrganization.slug}
           </p>
         )}

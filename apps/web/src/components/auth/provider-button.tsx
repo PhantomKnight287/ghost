@@ -20,6 +20,7 @@ import type { ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useRedirectTo } from "@/lib/auth/use-redirect-to";
 import { cn } from "@/lib/utils";
 import { LastUsedBadge } from "./last-login-method/last-used-badge";
 
@@ -35,14 +36,9 @@ export function ProviderButton({
   className,
   ...props
 }: ProviderButtonProps) {
-  const {
-    authClient,
-    baseURL,
-    localization,
-    navigate,
-    redirectTo,
-    socialSignInMode,
-  } = useAuth();
+  const { authClient, baseURL, localization, navigate, socialSignInMode } =
+    useAuth();
+  const redirectTo = useRedirectTo();
 
   const callbackURL = `${baseURL}${redirectTo}`;
   const { fetchOptions, resetFetchOptions } = useFetchOptions();

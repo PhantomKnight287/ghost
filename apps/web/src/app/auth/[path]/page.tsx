@@ -1,4 +1,6 @@
 import { viewPaths } from "@better-auth-ui/core";
+import { Ghost } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Auth } from "@/components/auth/auth";
@@ -19,7 +21,14 @@ export default async function AuthPage({ params }: PageProps<"/auth/[path]">) {
   }
 
   return (
-    <div className="flex flex-1 items-center justify-center p-4 md:p-6">
+    <div className="flex flex-1 flex-col items-center justify-center gap-6 p-4 md:p-6">
+      <Link
+        href="/"
+        className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+      >
+        <Ghost className="size-6" />
+        Ghost
+      </Link>
       <Auth path={path} />
     </div>
   );

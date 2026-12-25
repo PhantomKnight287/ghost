@@ -1,9 +1,8 @@
 import type { components } from "@/lib/api/v1";
-import type { LazyFileDiffsProps } from "@/types/diffs";
 
 export type PullRequestFile =
   components["schemas"]["PullRequestChangedFileDTO"];
-type ComparedFile = components["schemas"]["PullRequestFileDTO"];
+type ComparedFile = components["schemas"]["CommitFileDTO"];
 export type FileViewedState = PullRequestFile["viewerViewedState"];
 export type PullRequestReview = components["schemas"]["PullRequestReviewDTO"];
 export type ReviewThread = components["schemas"]["ReviewThreadDTO"];
@@ -13,19 +12,7 @@ export type ReviewComment = components["schemas"]["ReviewCommentRequestDTO"];
 export type PullRequestTemplate =
   components["schemas"]["PullRequestTemplateDTO"];
 
-export type DiffViewProps = Pick<
-  LazyFileDiffsProps,
-  | "annotations"
-  | "headers"
-  | "onLineComment"
-  | "selected"
-  | "loadContents"
-  | "diffStyle"
-  | "collapsed"
-  | "headerActions"
-  | "ignoreWhitespace"
-  | "fileRef"
-> & {
+export type DiffViewProps = {
   from: string;
   to: string;
   files: ComparedFile[];
