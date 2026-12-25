@@ -147,6 +147,17 @@ export class WalStoreService {
     return response.Body as Readable;
   }
 
+  async deleteCheckpoint(repoId: string, checkpoint: WalCheckpoint) {
+    await Promise.all(
+      (['pack', 'idx'] as const).map((extension) =>
+        this.s3.deleteObject({
+          Bucket: this.s3.bucket,
+          Key: this.checkpointKey(repoId, checkpoint, extension),
+        }),
+      ),
+    );
+  }
+
   /** The checkpoint the copy may name: null when the source lost its objects, since the layers alone still open the copy. */
   private async copyCheckpoint(
     fromRepoId: string,

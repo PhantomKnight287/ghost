@@ -1,19 +1,65 @@
+import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { buffer as readStream } from 'node:stream/consumers';
 
-import { prefixed, type GitRequestBody } from '../protocol/git-request-body.js';
+import {
+  bufferBody,
+  prefixed,
+  type GitRequestBody,
+} from '../protocol/git-request-body.js';
+import { createUlid } from '../wal/ulid.js';
 import {
   decodeEntryHeader,
   decodeIndex,
+  encodeEntryHeader,
   encodeIndex,
 } from '../wal/wal-codec.js';
-import type { WalCheckpoint, WalIndex } from '../wal/wal.types.js';
+import {
+  applyTransitions,
+  emptyIndex,
+  type RefTransition,
+  type WalCheckpoint,
+  type WalIndex,
+} from '../wal/wal.types.js';
 
 /** In-memory stand-in for object storage that keeps the real codec and CAS semantics. */
 export class InMemoryWalStore {
   private readonly objects = new Map<string, Buffer>();
   private readonly etags = new Map<string, string>();
   private version = 0;
+
+  /** Writes an entry with no check of any kind, as the log did before 0034, which is how a broken one comes to exist. */
+  async append(
+    repoId: string,
+    transitions: RefTransition[],
+    pack: Buffer,
+    ulid = createUlid(),
+  ) {
+    const stored = await this.readIndex(repoId);
+    const index = stored?.index ?? emptyIndex();
+    await this.putEntry(
+      repoId,
+      ulid,
+      encodeEntryHeader({
+        ulid,
+        createdAt: Date.now(),
+        pushedBy: null,
+        transitions,
+      }),
+      bufferBody(pack),
+    );
+    const packSha = createHash('sha256').update(pack).digest();
+    await this.casIndex(
+      repoId,
+      {
+        ...index,
+        seq: index.seq + 1,
+        refs: applyTransitions(index.refs, transitions),
+        layers: [...index.layers, { ulid, packSha, size: pack.length }],
+      },
+      stored?.etag ?? null,
+    );
+  }
 
   async readIndex(repoId: string) {
     const key = this.indexKey(repoId);
@@ -79,6 +125,11 @@ export class InMemoryWalStore {
     const stored = this.objects.get(key);
     if (!stored) throw Object.assign(new Error(key), { name: 'NoSuchKey' });
     return Readable.from([stored]);
+  }
+
+  async deleteCheckpoint(repoId: string, checkpoint: WalCheckpoint) {
+    for (const extension of ['pack', 'idx'] as const)
+      this.objects.delete(this.checkpointKey(repoId, checkpoint, extension));
   }
 
   private checkpointKey(

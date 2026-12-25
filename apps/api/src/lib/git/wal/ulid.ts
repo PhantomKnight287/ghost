@@ -31,6 +31,11 @@ export function ulidToBytes(ulid: string): Buffer {
   return bytes;
 }
 
+/** When a ulid was made, in epoch milliseconds. */
+export function ulidTime(ulid: string) {
+  return ulidToBytes(ulid).readUIntBE(0, 6);
+}
+
 export function bytesToUlid(bytes: Buffer): string {
   if (bytes.length !== ULID_BYTES) {
     throw new TypeError(
