@@ -51,15 +51,7 @@ unhelpful error. Needs a pkt-line status encoder on the response path.
 
 ## Checkpoints and compaction
 
-Reading the whole log on every push is O(history). The plan is
-`checkpoint/<repoId>/<seq>` holding a materialized ref map and live layer list,
-after which readers fetch the newest checkpoint and only the entries beyond it.
-
-Checkpoints are _derived_, immutable, and named by seq, so writing one is
-idempotent, two racing compactors write identical bytes, and a crash mid-write
-leaves nothing to clean up. Compaction must stay off the push critical path.
-`compactedThroughSeq` exists in the index format for this and is currently
-always 0.
+**Partly resolved.** A cache opens from a checkpoint and the layers after it ([0048](0048-a-checkpoint-is-an-optimisation-never-the-truth.md)). Still deferred, and designed in [WAL compaction](superpowers/specs/2026-10-17-wal-compaction-design.md): trimming the layers a checkpoint covers from the index, then deleting their entries. `compactedThroughSeq` exists in the index format for this and is currently always 0.
 
 A compactor that drops layers from the index must first let pull ref accounting recover every layer named in `pull_request_ref_write_pending`; see the known limits in [0033](0033-pull-requests-keep-refs-in-the-base-log.md).
 

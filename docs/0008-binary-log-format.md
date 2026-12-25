@@ -34,7 +34,12 @@ layerCount         u32
   ulid             16 raw bytes
   packSha          32 raw bytes
   size             u64
+checkpoint         version 2 only
+  seq              u64
+  packSha          32 raw bytes
 ```
+
+An index is version 2 when it names a checkpoint ([0048](0048-a-checkpoint-is-an-optimisation-never-the-truth.md)) and version 1 otherwise. Entries are version 1.
 
 ## Entry layout
 

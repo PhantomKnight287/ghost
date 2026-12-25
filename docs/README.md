@@ -58,6 +58,7 @@ rejected, and the consequences — including the bad ones.
 - [0045 — Stacks are rows, and a stack merges as one push](0045-stacks-are-rows-and-merge-as-one-push.md)
 - [0046 — GitHub's timeline translates Ghost's own](0046-the-github-timeline-translates-ghosts-own.md)
 - [0047 — Edits are one table holding what each edit replaced](0047-edits-are-one-table-with-the-previous-values.md)
+- [0048 — A checkpoint is an optimisation, never the truth](0048-a-checkpoint-is-an-optimisation-never-the-truth.md)
 
 ## Open
 

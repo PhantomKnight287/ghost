@@ -3,11 +3,12 @@ title: The log in the bucket
 description: Two kinds of object per repository, and why each holds what it holds.
 ---
 
-Every repository is two kinds of object in the bucket:
+Every repository is two kinds of object in the bucket, and a third once it has been compacted:
 
 ```
 repos/<repositoryId>/index                 the only mutable object
 repos/<repositoryId>/entries/<ulid>.pack   one per push, immutable: a header, then the packfile
+repos/<repositoryId>/checkpoints/<seq>-<sha256>.pack and .idx   derived: every object of layers 1 to seq
 ```
 
 The key is the repository's **row id**, never its name, so renames and transfers move nothing.
@@ -35,6 +36,7 @@ interface WalIndex {
   compactedThroughSeq: number;  // reserved for compaction; always 0 today
   refs: Map<string, Buffer>;    // the complete current ref map
   layers: WalLayer[];           // { ulid, packSha, size } per entry, in order
+  checkpoint: WalCheckpoint | null; // { seq, packSha } of the newest checkpoint
   deleted: boolean;             // a tombstone (see the deletion lesson)
 }
 ```
@@ -46,6 +48,12 @@ interface WalIndex {
 Each entry's header records the push's **transitions** (`ref, oldOid, newOid`), who pushed, and when; then the packfile follows. Replaying transitions reconstructs refs at any point in history, which a snapshot alone cannot (<Adr file="0009-index-holds-a-snapshot" />). Both are kept because they answer different questions.
 
 `applyTransitions` derives the next snapshot from the previous one. A zero new oid deletes the key, so a deleted ref is absent from the snapshot but its deletion stays in history.
+
+## Checkpoints: a faster way in
+
+Opening a layer costs two requests and an `index-pack`, whatever its size, so an empty cache takes longer to fill with every push. A checkpoint is one pack of everything in layers 1 to N, with its `.idx`. A cache behind N installs both without indexing and replays only what came after (<Adr file="0048-a-checkpoint-is-an-optimisation-never-the-truth" />).
+
+It is never the truth. Every layer stays listed, so a checkpoint that is missing or damaged costs time and nothing else.
 
 ## Where each field comes from
 

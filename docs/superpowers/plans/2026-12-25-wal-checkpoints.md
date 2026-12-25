@@ -25,11 +25,11 @@
 
 One stack, submitted with `gh stack`:
 
-| PR | Tasks | Effect when deployed |
-| --- | --- | --- |
-| 1. Read checkpoints | 1 to 4 | None: nothing writes one |
-| 2. Compactor | 5 and 6 | None until the script is run by hand |
-| 3. Schedule | 7 | Compacts every repository. Merged only after the rollout below |
+| PR                  | Tasks   | Effect when deployed                                           |
+| ------------------- | ------- | -------------------------------------------------------------- |
+| 1. Read checkpoints | 1 to 4  | None: nothing writes one                                       |
+| 2. Compactor        | 5 and 6 | None until the script is run by hand                           |
+| 3. Schedule         | 7       | Compacts every repository. Merged only after the rollout below |
 
 PR 1 must be live before any checkpoint is written, because older code refuses a version 2 index.
 
@@ -46,6 +46,7 @@ PR 1 must be live before any checkpoint is written, because older code refuses a
 ### Task 1: The index can name a checkpoint
 
 **Files:**
+
 - Modify: `apps/api/src/lib/git/wal/wal.types.ts`, `apps/api/src/lib/git/wal/wal-codec.ts`
 - Modify: `apps/api/src/services/git/wal/push-transaction.service.ts` (`commitIndex`)
 - Modify: `apps/api/src/services/git/repair/repository-repair.service.ts` (`apply`)
@@ -53,6 +54,7 @@ PR 1 must be live before any checkpoint is written, because older code refuses a
 - Test: `wal-codec.spec.ts`, `push-transaction.service.spec.ts`, `repository-repair.service.spec.ts`
 
 **Interfaces:**
+
 - Produces: `interface WalCheckpoint { seq: number; packSha: Buffer }` and `WalIndex.checkpoint: WalCheckpoint | null`. The field is required, so a writer that forgets it does not compile. `emptyIndex()` returns `checkpoint: null`, which is how the tombstone drops it.
 
 - [ ] **Step 1: Write the failing codec tests**
@@ -72,11 +74,13 @@ PR 1 must be live before any checkpoint is written, because older code refuses a
 ### Task 2: Store, copy and purge checkpoints
 
 **Files:**
+
 - Modify: `apps/api/src/services/git/wal/wal-store.service.ts`, `apps/api/src/lib/git/materializer/wal-store.fake.ts`
 - Modify: `apps/api/src/resources/repositories/repositories.service.ts` (`erase`)
 - Test: `wal-store.service.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `WalCheckpoint`.
 - Produces, on both the service and the fake:
   - `checkpointKey(repoId: string, checkpoint: WalCheckpoint, extension: 'pack' | 'idx'): string`, giving `repos/<repoId>/checkpoints/<seq>-<packSha hex>.<extension>`
@@ -98,15 +102,18 @@ PR 1 must be live before any checkpoint is written, because older code refuses a
 ### Task 3: Open a repository from its checkpoint
 
 **Files:**
+
 - Create: `apps/api/src/lib/git/wal/install-checkpoint.ts`
 - Modify: `apps/api/src/services/git/materializer/repository-materializer.service.ts` (`replay`)
 - Test: `apps/api/src/lib/git/wal/install-checkpoint.spec.ts`, `repository-materializer.service.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `openCheckpoint`, `WalIndex.checkpoint`.
 - Produces: `installCheckpoint(options: { gitDir: string; packSha: Buffer; open: (extension: 'pack' | 'idx') => Promise<Readable> }): Promise<void>`. It throws `CheckpointDamagedError` (in `wal.errors.ts`) when the bytes are wrong, and leaves nothing behind in `objects/pack` on any failure.
 
 **How it installs:** download both files in parallel to temporary names in `objects/pack`, hashing the pack with SHA-256 as it streams. Then check, in order:
+
 1. The pack's SHA-256 is `packSha`.
 2. The `.idx`'s last 20 bytes are the SHA-1 of everything before them.
 3. The 20 bytes before those equal the pack's last 20 bytes, so the `.idx` belongs to this pack.
@@ -129,6 +136,7 @@ Rename to `pack-<those 20 bytes in hex>.pack`, then `.idx`. The `.idx` goes last
 ### Task 4: Record the format
 
 **Files:**
+
 - Create: `docs/0048-a-checkpoint-is-an-optimisation-never-the-truth.md`
 - Modify: `docs/0008-binary-log-format.md`, `docs/0011-deferred.md`, `docs/0012-forward-only-materialization.md`, `docs/0020-deletion-is-a-tombstone-then-a-purge.md`, `docs/README.md`
 - Modify: `apps/learn/content/learn/storage/binary-format.mdx`, `the-log.mdx`, `deletion-repair-and-the-future.mdx`
@@ -140,9 +148,11 @@ Rename to `pack-<those 20 bytes in hex>.pack`, then `.idx`. The `.idx` goes last
 ### Task 5: Build a checkpoint
 
 **Files:**
+
 - Create: `apps/api/src/services/git/compaction/repository-compaction.service.ts` and its `.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `WalStoreService` from Task 2, `applyTransitions`, `runGit`, `withTempDir`, `fileBody`.
 - Produces:
   - `compact(repositoryId: string, options: { minLayers: number; dryRun: boolean }): Promise<CompactionReport | null>`; null when there is nothing to do
@@ -152,6 +162,7 @@ Rename to `pack-<those 20 bytes in hex>.pack`, then `.idx`. The `.idx` goes last
 **Choosing N:** the end of the longest run of layers from the first in which every ULID is more than one hour old. Skip when N minus the current checkpoint's seq (0 without one) is below `minLayers`.
 
 **Building:**
+
 1. Replay layers 1 to N, skipping empty ones, into a scratch repository with `index-pack --fix-thin --stdin`.
 2. Work out the refs at N by folding `applyTransitions` over the entry headers. Write each distinct oid as `refs/checkpoint/<i>`: synthetic names cannot collide, and refs give `repack` better deltas.
 3. List every object with `cat-file --batch-all-objects`, run `git -c repack.writeBitmaps=false repack -a -d -q --keep-unreachable`, and list again.
@@ -177,10 +188,12 @@ Rename to `pack-<those 20 bytes in hex>.pack`, then `.idx`. The `.idx` goes last
 ### Task 6: The script
 
 **Files:**
+
 - Create: `apps/api/src/scripts/compact-repositories.ts`, shaped like `repair-repositories.ts`
 - Modify: `.env.example`, `apps/docs/content/docs/self-hosting/configuration.mdx`, `apps/learn/content/learn/operations/configuration.mdx`, `apps/learn/content/learn/storage/deletion-repair-and-the-future.mdx`
 
 **Interfaces:**
+
 - Consumes: `compact`, `revert`.
 - Usage: `node dist/scripts/compact-repositories.js [--dry-run] [--revert] [<owner>/<slug>]`. `--revert` requires a repository. `COMPACT_MIN_LAYERS` defaults to 20.
 
@@ -192,6 +205,7 @@ Rename to `pack-<those 20 bytes in hex>.pack`, then `.idx`. The `.idx` goes last
 ### Task 7: The schedule
 
 **Files:**
+
 - Modify: `.railway/railway.ts`, `docs/deploy-railway.md`
 
 - [ ] **Step 1: Add a `compact` service** on the API's Dockerfile, running the script daily, with only the database, S3 and `COMPACT_MIN_LAYERS` variables. Confirm the cron field's name in the installed `railway` package's types first.
