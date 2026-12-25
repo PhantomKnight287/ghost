@@ -10,16 +10,16 @@ Ghost overwrites what an edit replaced, and its `*.edited` webhooks carry only i
 
 - **Revisions.** Editing any field below stores the previous value, the editor and the time.
 
-  | Object | Fields |
-  | --- | --- |
-  | Issue | title, body |
-  | Pull request | title, body, base branch |
-  | Issue and pull request comment | body |
-  | Review | body |
-  | Review comment | body |
-  | Label | name, color, description |
-  | Release | name, tag, body |
-  | Repository | name, description, default branch |
+  | Object                         | Fields                            |
+  | ------------------------------ | --------------------------------- |
+  | Issue                          | title, body                       |
+  | Pull request                   | title, body, base branch          |
+  | Issue and pull request comment | body                              |
+  | Review                         | body                              |
+  | Review comment                 | body                              |
+  | Label                          | name, color, description          |
+  | Release                        | name, tag, body                   |
+  | Repository                     | name, description, default branch |
 
 - **`changes` in every edit event**, one key per changed field, `{ from, to }`; `from` is GitHub's shape.
 - **Review edits exist.** `PUT /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}` edits a review body, and `pull_request.review_edited` and `pull_request.review_comment_edited` events announce review and review comment edits.

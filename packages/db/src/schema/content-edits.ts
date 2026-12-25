@@ -39,7 +39,5 @@ export const contentEdit = pgTable(
     deletedAt: timestamp({ withTimezone: true }),
     deletedById: text().references(() => user.id, { onDelete: "set null" }),
   },
-  (t) => [
-    index("content_edit_target_idx").on(t.targetId, t.editedAt),
-  ],
+  (t) => [index("content_edit_target_idx").on(t.targetId, t.editedAt)],
 );

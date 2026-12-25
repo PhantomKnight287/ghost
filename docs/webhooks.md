@@ -152,20 +152,25 @@ Every `*.edited` event except a ruleset's carries `changes`, which holds each fi
 ```json
 {
   "event": "label.edited",
-  "label": { "id": "lbl_…", "name": "defect", "color": "ff0000", "description": null },
+  "label": {
+    "id": "lbl_…",
+    "name": "defect",
+    "color": "ff0000",
+    "description": null
+  },
   "changes": { "name": { "from": "bug", "to": "defect" } }
 }
 ```
 
-| Event | Fields `changes` can hold |
-| --- | --- |
+| Event                                 | Fields `changes` can hold                                                                     |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `issue.edited`, `pull_request.edited` | `title`, `body`, and `base` (the base branch, also when a push deleting it moved the request) |
-| `issue.comment_edited` | `body` |
-| `pull_request.review_edited` | `body` |
-| `pull_request.review_comment_edited` | `body` |
-| `label.edited` | `name`, `color`, `description` |
-| `release.edited` | `name`, `body`, `isDraft`, `isPrerelease` |
-| `repository.edited` | `name`, `description`, `visibility`, `defaultBranch` |
+| `issue.comment_edited`                | `body`                                                                                        |
+| `pull_request.review_edited`          | `body`                                                                                        |
+| `pull_request.review_comment_edited`  | `body`                                                                                        |
+| `label.edited`                        | `name`, `color`, `description`                                                                |
+| `release.edited`                      | `name`, `body`, `isDraft`, `isPrerelease`                                                     |
+| `repository.edited`                   | `name`, `description`, `visibility`, `defaultBranch`                                          |
 
 `changes` is stored with the event, so a retry sends what was true at the edit. Events published before Ghost kept edits have no `changes`. Deleting a revision does not reach back into events already stored or delivered, which can still be read and redelivered from the webhook's page, so replace a leaked secret as well as deleting it.
 
