@@ -6,7 +6,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  type PipeTransform,
   Post,
   Put,
   Query,
@@ -22,7 +21,6 @@ import {
 } from '@nestjs/swagger';
 
 import { SignInOptional } from '../../../auth/api-key-auth.guard.js';
-import { GithubNotFoundError } from '../../../lib/github/github.errors.js';
 import type { GithubViewer } from '../../auth/github-request.js';
 import { Viewer } from '../../auth/viewer.decorator.js';
 import { GithubRestFilter } from '../github-rest.filter.js';
@@ -42,16 +40,7 @@ import { GithubRulesetsService } from './rulesets.service.js';
 import { TransformToLowercasePipe } from '../../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
 import { ApiGithubErrors } from '../dto/error.dto.js';
 import { RequireAppPermission } from '../../../lib/apps/app-permission.js';
-
-// numeric_id is a bigint, read as a JavaScript number: an id past the safe range could only round onto another ruleset or overflow Postgres, so it is as absent as any unknown id.
-const ID: PipeTransform<string, number> = {
-  transform: (value) => {
-    const id = Number(value);
-    if (!/^\d+$/.test(value) || !Number.isSafeInteger(id))
-      throw new GithubNotFoundError();
-    return id;
-  },
-};
+import { NUMERIC_ID } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 @Controller('v3/repos/:owner/:repo')
 @ApiTags('GitHub compatibility')
@@ -112,7 +101,7 @@ export class GithubRulesetsController {
   ruleSuite(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('id', ID) id: number,
+    @Param('id', NUMERIC_ID) id: number,
     @Query() query: GithubRuleSuiteQueryDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -126,7 +115,7 @@ export class GithubRulesetsController {
   get(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('id', ID) id: number,
+    @Param('id', NUMERIC_ID) id: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.rulesets.get({ owner, repo, viewer }, id);
@@ -140,7 +129,7 @@ export class GithubRulesetsController {
   update(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('id', ID) id: number,
+    @Param('id', NUMERIC_ID) id: number,
     @Body() body: GithubUpdateRulesetDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -154,7 +143,7 @@ export class GithubRulesetsController {
   remove(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('id', ID) id: number,
+    @Param('id', NUMERIC_ID) id: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.rulesets.remove({ owner, repo, viewer }, id);

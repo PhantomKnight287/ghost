@@ -6,7 +6,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Post,
   Query,
   UseFilters,
@@ -31,6 +30,7 @@ import {
   GithubInstallationTokenDTO,
 } from './dto/installation.dto.js';
 import { GithubInstallationsService } from './installations.service.js';
+import { NUMERIC_ID } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 /** The app's own installations, for a JWT. */
 @Controller('v3/app/installations')
@@ -56,7 +56,7 @@ export class GithubInstallationsController {
   @ApiOkResponse({ type: GithubInstallationDTO })
   get(
     @CallingApp() app: GithubApp | null,
-    @Param('installation_id', ParseIntPipe) installationId: number,
+    @Param('installation_id', NUMERIC_ID) installationId: number,
   ) {
     return this.installations.get(app, installationId);
   }
@@ -70,7 +70,7 @@ export class GithubInstallationsController {
   @ApiNoContentResponse()
   remove(
     @CallingApp() app: GithubApp | null,
-    @Param('installation_id', ParseIntPipe) installationId: number,
+    @Param('installation_id', NUMERIC_ID) installationId: number,
   ) {
     return this.installations.remove(app, installationId);
   }
@@ -84,7 +84,7 @@ export class GithubInstallationsController {
   @ApiCreatedResponse({ type: GithubInstallationTokenDTO })
   mint(
     @CallingApp() app: GithubApp | null,
-    @Param('installation_id', ParseIntPipe) installationId: number,
+    @Param('installation_id', NUMERIC_ID) installationId: number,
     @Body() body: GithubCreateInstallationTokenDTO,
   ) {
     return this.installations.mint(app, installationId, body);

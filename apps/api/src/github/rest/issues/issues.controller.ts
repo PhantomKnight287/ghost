@@ -5,7 +5,6 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -41,8 +40,7 @@ import {
   PullRequestsOnPulls,
   RequireAppPermission,
 } from '../../../lib/apps/app-permission.js';
-
-const NUMBER = new ParseIntPipe({ errorHttpStatusCode: 404 });
+import { NUMBER } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 @RequireAppPermission('issues')
 @PullRequestsOnPulls()

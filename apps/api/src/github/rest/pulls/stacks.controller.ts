@@ -4,7 +4,6 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseIntPipe,
   Post,
   Query,
   Res,
@@ -35,8 +34,7 @@ import {
   GithubStackPullsDTO,
 } from './dto/stack.dto.js';
 import { GithubStacksService } from './stacks.service.js';
-
-const NUMBER = new ParseIntPipe({ errorHttpStatusCode: 404 });
+import { NUMBER } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 @RequireAppPermission('pull_requests')
 @Controller('v3/repos/:owner/:repo/stacks')

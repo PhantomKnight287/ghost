@@ -5,7 +5,6 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -37,8 +36,7 @@ import { GithubReviewCommentsService } from './review-comments.service.js';
 import { TransformToLowercasePipe } from '../../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
 import { ApiGithubErrors } from '../dto/error.dto.js';
 import { RequireAppPermission } from '../../../lib/apps/app-permission.js';
-
-const ID = new ParseIntPipe({ errorHttpStatusCode: 404 });
+import { NUMBER, NUMERIC_ID } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 /** Registered before PullsController, so `pulls/comments` is not read as pull request number "comments". */
 @RequireAppPermission('pull_requests')
@@ -71,7 +69,7 @@ export class ReviewCommentsController {
   get(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('comment_id', ID) id: number,
+    @Param('comment_id', NUMERIC_ID) id: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.comments.get({ owner, repo, viewer }, id);
@@ -83,7 +81,7 @@ export class ReviewCommentsController {
   update(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('comment_id', ID) id: number,
+    @Param('comment_id', NUMERIC_ID) id: number,
     @Body() body: GithubCommentDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -97,7 +95,7 @@ export class ReviewCommentsController {
   delete(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('comment_id', ID) id: number,
+    @Param('comment_id', NUMERIC_ID) id: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.comments.delete({ owner, repo, viewer }, id);
@@ -109,7 +107,7 @@ export class ReviewCommentsController {
   list(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
+    @Param('number', NUMBER) number: number,
     @Query() query: GithubListCommentsQueryDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -122,7 +120,7 @@ export class ReviewCommentsController {
   create(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
+    @Param('number', NUMBER) number: number,
     @Body() body: GithubCreateReviewCommentDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -135,8 +133,8 @@ export class ReviewCommentsController {
   reply(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
-    @Param('comment_id', ID) commentId: number,
+    @Param('number', NUMBER) number: number,
+    @Param('comment_id', NUMERIC_ID) commentId: number,
     @Body() body: GithubCommentDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -154,8 +152,8 @@ export class ReviewCommentsController {
   listForReview(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
-    @Param('review_id', ID) reviewId: number,
+    @Param('number', NUMBER) number: number,
+    @Param('review_id', NUMERIC_ID) reviewId: number,
     @Query() query: GithubListCommentsQueryDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {

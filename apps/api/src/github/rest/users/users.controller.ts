@@ -5,7 +5,6 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseIntPipe,
   Post,
   UseFilters,
 } from '@nestjs/common';
@@ -35,8 +34,7 @@ import {
   AllowUserTokens,
   RequireAppPermission,
 } from '../../../lib/apps/app-permission.js';
-
-const ID = new ParseIntPipe({ errorHttpStatusCode: 404 });
+import { NUMERIC_ID } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 @Controller('v3')
 @ApiTags('GitHub compatibility')
@@ -94,7 +92,7 @@ export class UsersController {
   @ApiOperation({ summary: 'One SSH signing key of the authenticated user' })
   @ApiOkResponse({ type: GithubSigningKeyDTO })
   signingKey(
-    @Param('id', ID) id: number,
+    @Param('id', NUMERIC_ID) id: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.users.signingKey(viewer, id);
@@ -120,7 +118,7 @@ export class UsersController {
   })
   @ApiNoContentResponse()
   removeSigningKey(
-    @Param('id', ID) id: number,
+    @Param('id', NUMERIC_ID) id: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.users.removeSigningKey(viewer, id);

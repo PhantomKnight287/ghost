@@ -2,7 +2,6 @@ import {
   Controller,
   Get,
   Param,
-  ParseIntPipe,
   Query,
   UseFilters,
   UseInterceptors,
@@ -25,8 +24,7 @@ import {
   GithubTimelinePageQueryDTO,
 } from './dto/timeline.dto.js';
 import { GithubTimelineService } from './timeline.service.js';
-
-const ID = new ParseIntPipe({ errorHttpStatusCode: 404 });
+import { NUMBER, NUMERIC_ID } from '../../../pipes/parse-id/parse-id.pipe.js';
 
 /** Registered before IssuesController, so `issues/events` is not read as issue number "events". */
 @RequireAppPermission('issues')
@@ -58,7 +56,7 @@ export class TimelineController {
   event(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('event_id', ID) id: number,
+    @Param('event_id', NUMERIC_ID) id: number,
     @Viewer() viewer: GithubViewer | null,
   ) {
     return this.timeline.event({ owner, repo, viewer }, id);
@@ -72,7 +70,7 @@ export class TimelineController {
   timelineOf(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
+    @Param('number', NUMBER) number: number,
     @Query() query: GithubTimelinePageQueryDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
@@ -87,7 +85,7 @@ export class TimelineController {
   events(
     @Param('owner', TransformToLowercasePipe) owner: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Param('number', ID) number: number,
+    @Param('number', NUMBER) number: number,
     @Query() query: GithubTimelinePageQueryDTO,
     @Viewer() viewer: GithubViewer | null,
   ) {
