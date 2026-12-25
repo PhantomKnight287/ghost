@@ -20,6 +20,12 @@ describe('git exiting before it reads its input', () => {
     expect(await runGit(unread)).toContain('git version');
   });
 
+  it('leaves runGit with the exit status when the input is a stream', async () => {
+    const input = Readable.from([unread.input]);
+
+    expect(await runGit({ ...unread, input })).toContain('git version');
+  });
+
   it('leaves runGitStream with the exit status, not an unhandled EPIPE', async () => {
     let output = '';
     for await (const chunk of runGitStream(unread)) output += chunk;

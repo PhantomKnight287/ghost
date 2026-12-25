@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { PassThrough, type Readable } from 'node:stream';
+import { PassThrough, pipeline, type Readable } from 'node:stream';
 
 import {
   type GitServiceName,
@@ -31,7 +31,16 @@ export function spawnPack({
     { env: { ...process.env, ...protocolEnv(protocol) } },
   );
 
-  if (input) input.pipe(child.stdin);
+  if (input)
+    pipeline(input, child.stdin, (error) => {
+      // git may answer without reading all it was sent, which breaks the pipe but not the answer.
+      if (
+        error &&
+        error.code !== 'EPIPE' &&
+        error.code !== 'ERR_STREAM_PREMATURE_CLOSE'
+      )
+        output.destroy(error);
+    });
   else child.stdin.end();
   child.stdout.pipe(output);
   child.stderr.on('data', (chunk: Buffer) =>

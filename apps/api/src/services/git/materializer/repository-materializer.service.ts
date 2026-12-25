@@ -14,6 +14,8 @@ import { RepositoryStorageService } from '../repository-storage/repository-stora
 import { WalStoreService } from '../wal/wal-store.service.js';
 
 const SEQ_MARKER = 'ghost-wal-seq';
+// Opening a layer took 83 ms in production, whatever its size, in which about this much of a pack downloads.
+const LAYER_COST_BYTES = 3 * 1024 * 1024;
 const DEFAULT_BRANCH_PREFERENCE = ['refs/heads/main', 'refs/heads/master'];
 
 /** Brings a cached bare repository up to the log. The cache is only ever behind it, so replay is forward-only: install the checkpoint if it reaches further, apply the packs past the cached sequence, then reconcile refs to the index snapshot. */
@@ -126,10 +128,20 @@ export class RepositoryMaterializerService {
   private async installCheckpoint(
     repoId: string,
     repoDirectory: string,
-    { checkpoint }: WalIndex,
+    { checkpoint, compactedThroughSeq, layers }: WalIndex,
     cachedSeq: number,
   ) {
     if (!checkpoint || cachedSeq >= checkpoint.seq) return null;
+    const bytesOf = (from: number) =>
+      layers
+        .slice(from - compactedThroughSeq, checkpoint.seq - compactedThroughSeq)
+        .reduce((total, { size }) => total + size, 0);
+    // The layers' total stands in for the checkpoint's size, which the index does not hold and which is rarely larger. A cache only a little behind replays instead.
+    if (
+      bytesOf(cachedSeq) + (checkpoint.seq - cachedSeq) * LAYER_COST_BYTES <
+      bytesOf(compactedThroughSeq)
+    )
+      return null;
     try {
       await installCheckpoint({
         gitDir: repoDirectory,

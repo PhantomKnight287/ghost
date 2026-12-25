@@ -4,7 +4,7 @@
 
 ## Decision
 
-A **checkpoint** is one pack holding every object of layers 1 to N, with its `.idx`, at `repos/<repoId>/checkpoints/<N>-<sha256>.pack` and `.idx`. The index names the newest one. A cache behind N puts both files into `objects/pack` as they are and replays only the layers after N.
+A **checkpoint** is one pack holding every object of layers 1 to N, with its `.idx`, at `repos/<repoId>/checkpoints/<N>-<sha256>.pack` and `.idx`. The index names the newest one. A cache behind N puts both files into `objects/pack` as they are and replays only the layers after N. A cache only a few small layers behind replays those instead, when that is less work than the download.
 
 - **Every layer stays in the index**, and every entry in the bucket. A checkpoint that is missing or damaged logs a warning, and the layers are replayed as before.
 - **The index is version 2 only when it names a checkpoint** ([0008](0008-binary-log-format.md)). Otherwise it keeps its exact version 1 bytes.

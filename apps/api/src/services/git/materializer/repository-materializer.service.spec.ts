@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   mkdtempSync,
   readdirSync,
@@ -233,6 +233,19 @@ describe('RepositoryMaterializerService', () => {
 
       expect(seq).toBe(4);
       expect(opened).not.toHaveBeenCalled();
+    });
+
+    it('replays a small layer rather than download a large checkpoint for it', async () => {
+      await commitAndLog('large', randomBytes(6 << 20).toString('latin1'));
+      await materializer.materialize(REPO_ID, cache, null);
+      await commitAndLog('small', 'small');
+      await checkpointThrough(2);
+      const opened = vi.spyOn(store, 'openCheckpoint');
+
+      await materializer.materialize(REPO_ID, cache, null);
+
+      expect(opened).not.toHaveBeenCalled();
+      expect(contents(cache)).toEqual(await fullReplay());
     });
 
     it.each([

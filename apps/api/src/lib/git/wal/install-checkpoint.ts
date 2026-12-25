@@ -26,24 +26,35 @@ export async function installCheckpoint({
     const pack = path.join(staging, 'pack');
     const idx = path.join(staging, 'idx');
     const packHash = createHash('sha256');
-    // Flushed to disk as `index-pack` does: the cache outlives a crash, and is trusted once it is marked current.
-    await Promise.all([
-      open('pack').then((body) =>
-        pipeline(
-          body,
+    const cancel = new AbortController();
+    const save = async (
+      extension: 'pack' | 'idx',
+      file: string,
+      onChunk?: (chunk: Buffer) => void,
+    ) => {
+      try {
+        await pipeline(
+          await open(extension),
           async function* (chunks: AsyncIterable<Buffer>) {
             for await (const chunk of chunks) {
-              packHash.update(chunk);
+              onChunk?.(chunk);
               yield chunk;
             }
           },
-          createWriteStream(pack, { flush: true }),
-        ),
-      ),
-      open('idx').then((body) =>
-        pipeline(body, createWriteStream(idx, { flush: true })),
-      ),
+          // Flushed to disk as `index-pack` does: the cache outlives a crash, and is trusted once it is marked current.
+          createWriteStream(file, { flush: true }),
+          { signal: cancel.signal },
+        );
+      } catch (error) {
+        // Only the first reason is kept, so the download this stops does not hide what went wrong.
+        cancel.abort(error);
+      }
+    };
+    await Promise.all([
+      save('pack', pack, (chunk) => packHash.update(chunk)),
+      save('idx', idx),
     ]);
+    cancel.signal.throwIfAborted();
     if (!packHash.digest().equals(packSha))
       throw new CheckpointDamagedError('the pack is not the one named');
 

@@ -76,6 +76,29 @@ describe('installCheckpoint', () => {
     ]);
   });
 
+  it('stops the other download when one fails, and says why', async () => {
+    const { pack } = commitAndPack('one');
+    const endless = new Readable({ read() {} });
+    endless.push(pack.subarray(0, 10));
+
+    await expect(
+      installCheckpoint({
+        gitDir: target,
+        packSha: sha256(pack),
+        open: async (extension) => {
+          if (extension === 'pack') return endless;
+          throw new Error('there is no idx');
+        },
+      }),
+    ).rejects.toThrow('there is no idx');
+
+    expect(endless.destroyed).toBe(true);
+    expect(readdirSync(path.join(target, 'objects')).sort()).toEqual([
+      'info',
+      'pack',
+    ]);
+  });
+
   it.each([
     [
       'a pack that is not the one the index names',
