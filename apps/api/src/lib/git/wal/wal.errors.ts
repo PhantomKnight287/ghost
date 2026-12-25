@@ -48,6 +48,15 @@ export class UnreplayableRefError extends DomainError {
   }
 }
 
+/** Object storage takes a checkpoint in one request, and copies it in one for a fork; both stop at 5 GiB. */
+export class CheckpointTooLargeError extends DomainError {
+  status: number = HttpStatus.PAYLOAD_TOO_LARGE;
+
+  constructor() {
+    super('its layers add up to more than the 5 GiB one object can hold');
+  }
+}
+
 /** The stored checkpoint is not the one the index names. Never reaches a client: the layers still open the repository. */
 export class CheckpointDamagedError extends DomainError {
   status: number = HttpStatus.INTERNAL_SERVER_ERROR;

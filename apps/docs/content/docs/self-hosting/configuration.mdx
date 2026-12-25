@@ -117,13 +117,15 @@ those works.
 
 ### Compaction
 
-When the API starts with an empty cache, the first visit to a repository replays every push it ever had. Compaction packs them into one file, so that visit stays fast however long the history is. It is optional, removes nothing, and is safe while Ghost is running.
+When the API starts with an empty cache, the first visit to a repository replays every push it ever had. Compaction packs them into one file, so that visit stays fast however long the history is. It is optional, never removes a push, and is safe while Ghost is running. Each run also deletes the packed files that newer ones replaced.
 
 Run it every day from the host's cron:
 
 ```sh
 0 4 * * * cd /path/to/ghost/docker && docker compose exec -T api node apps/api/dist/scripts/compact-repositories.js
 ```
+
+It needs free space in the API container's `/tmp` for about twice the repository it is packing. A repository whose pushes add up to more than 5 GB is skipped.
 
 Add `--dry-run` to see what it would do, or `<owner>/<repository>` to compact one repository.
 

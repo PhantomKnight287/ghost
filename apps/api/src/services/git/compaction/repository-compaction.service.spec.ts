@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemoryWalStore } from '../../../lib/git/materializer/wal-store.fake.js';
 import { createUlid } from '../../../lib/git/wal/ulid.js';
 import { encodeIndex } from '../../../lib/git/wal/wal-codec.js';
-import { RepositoryDeletedError } from '../../../lib/git/wal/wal.errors.js';
+import {
+  CheckpointTooLargeError,
+  RepositoryDeletedError,
+} from '../../../lib/git/wal/wal.errors.js';
 import { ZERO_OID } from '../../../lib/git/wal/wal.types.js';
 import { RepositoryMaterializerService } from '../materializer/repository-materializer.service.js';
 import type { RepositoryStorageService } from '../repository-storage/repository-storage.service.js';
@@ -384,6 +387,101 @@ describe('RepositoryCompactionService', () => {
     expect(report!.checkpointBytes).toBeGreaterThan(0);
     expect(upload).not.toHaveBeenCalled();
     expect((await store.readIndex(REPO))!.etag).toBe(before);
+  });
+
+  it('rebuilds a checkpoint whose objects went missing', async () => {
+    await pushMany(3);
+    await compact();
+    const { checkpoint } = await indexNow();
+    await store.deleteCheckpointObjects([
+      store.checkpointKey(REPO, checkpoint!, 'idx'),
+    ]);
+
+    expect((await compact({ minLayers: 3 }))!.seq).toBe(3);
+
+    const replayed = vi.spyOn(store, 'openEntryPack');
+    await openFresh();
+    expect(replayed).not.toHaveBeenCalled();
+    expect(await compact({ minLayers: 3 })).toBeNull();
+  });
+
+  it('refuses layers too large to store as one object, before fetching any', async () => {
+    await pushMany(2);
+    const { index, etag } = (await store.readIndex(REPO))!;
+    const [first, second] = index.layers;
+    await store.casIndex(
+      REPO,
+      { ...index, layers: [{ ...first, size: 5 * 1024 ** 3 }, second] },
+      etag,
+    );
+    const fetched = vi.spyOn(store, 'openEntryPack');
+
+    await expect(compact({ dryRun: true })).rejects.toBeInstanceOf(
+      CheckpointTooLargeError,
+    );
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  describe('sweeping', () => {
+    const DAY_MS = 24 * HOUR_MS;
+    const keys = async () =>
+      (await store.listCheckpointObjects(REPO)).map(({ key }) => key);
+    const age = () => {
+      for (const key of store.storedAt.keys())
+        store.storedAt.set(key, new Date(Date.now() - DAY_MS - 1));
+    };
+
+    it('removes a superseded checkpoint a day after it was made, and never the current one', async () => {
+      await pushMany(2);
+      await compact();
+      const [old] = await keys();
+      await push('more');
+      await compact();
+      expect(await keys()).toHaveLength(4);
+
+      expect(await compaction.sweep(REPO)).toBe(0);
+      age();
+      expect(await compaction.sweep(REPO)).toBe(2);
+
+      expect(await keys()).toHaveLength(2);
+      expect(await keys()).not.toContain(old);
+      const replayed = vi.spyOn(store, 'openEntryPack');
+      await openFresh();
+      expect(replayed).not.toHaveBeenCalled();
+    });
+
+    it('removes what a crash left of a repository deleted since', async () => {
+      await pushMany(2);
+      await compact();
+      age();
+      vi.spyOn(store, 'readIndex').mockRejectedValue(
+        new RepositoryDeletedError(),
+      );
+
+      expect(await compaction.sweep(REPO)).toBe(2);
+      expect(await keys()).toEqual([]);
+    });
+  });
+
+  it('a revert removes the checkpoint it took out, not one it read before', async () => {
+    await pushMany(2);
+    await compact();
+    await push('more');
+    const read = store.readIndex.bind(store);
+    vi.spyOn(store, 'readIndex').mockImplementationOnce(async (repoId) => {
+      const before = await read(repoId);
+      vi.mocked(store.readIndex).mockImplementation(read);
+      await compact();
+      return before;
+    });
+
+    expect(await compaction.revert(REPO)).toBe(true);
+
+    const left = await store.listCheckpointObjects(REPO);
+    expect(left.map(({ key }) => key)).toEqual([
+      expect.stringContaining('/checkpoints/2-'),
+      expect.stringContaining('/checkpoints/2-'),
+    ]);
   });
 
   it('reverts to the exact index there was before', async () => {

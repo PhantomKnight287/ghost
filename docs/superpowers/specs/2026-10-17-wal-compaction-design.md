@@ -105,7 +105,7 @@ For each repository with at least `COMPACT_MIN_LAYERS` layers past its checkpoin
 5. Upload the pack, then its `.idx`.
 6. Compare-and-swap the index with the checkpoint set and nothing else changed. If a push wins, re-read and try again, provided layers 1 to N are unchanged. A repair can rewrite them, and then the checkpoint holds the old bytes: delete it and leave the repository for the next run.
 
-A crash leaves at most an unreferenced checkpoint object, which step C sweeps with superseded ones. Checkpoint bytes are not billed in step A; they are derived from layers the owner already pays for.
+A crash leaves at most an unreferenced checkpoint object, which a later run sweeps once it is a day old, with superseded ones. Checkpoint bytes are not billed in step A; they are derived from layers the owner already pays for.
 
 `--revert [<repository>]` swaps the index back to version 1 without the checkpoint, for every repository unless one is named: a fork inherits its parent's checkpoint, so a list of what was compacted would miss it.
 
@@ -140,7 +140,7 @@ Undoing a trim rebuilds the full layer list from the entries, which are still in
 
 ### Step C: delete trimmed entries
 
-Delete an entry only once it has been trimmed for more than a day, because a node that read an older index mid-replay may still be fetching it. This is the grace-period trap in [0010](../../0010-orphans-are-garbage.md); replays take seconds, so a day is wide. Older checkpoints go by the same rule.
+Delete an entry only once it has been trimmed for more than a day, because a node that read an older index mid-replay may still be fetching it. This is the grace-period trap in [0010](../../0010-orphans-are-garbage.md); replays take seconds, so a day is wide. Older checkpoints already go by the same rule.
 
 This is the only irreversible step. It runs under its own flag, off by default, and is turned on by hand once steps A and B have run cleanly for a few weeks.
 

@@ -15,6 +15,7 @@ import {
 import { ulidTime } from '../../../lib/git/wal/ulid.js';
 import {
   CheckpointDamagedError,
+  CheckpointTooLargeError,
   RepositoryDeletedError,
   WalContentionError,
 } from '../../../lib/git/wal/wal.errors.js';
@@ -24,11 +25,14 @@ import {
   type WalIndex,
   type WalLayer,
 } from '../../../lib/git/wal/wal.types.js';
+import { PUT_OBJECT_MAX_BYTES } from '../../../lib/s3/s3.limits.js';
 import { withTempDir } from '../../../lib/temp-dir.js';
 import { WalStoreService } from '../wal/wal-store.service.js';
 
 /** Younger layers may belong to a push still retrying its swap, or to a pull ref write still inside its grace. */
 const SETTLED_AFTER_MS = 60 * 60 * 1000;
+/** Long past any upload still under way, whose checkpoint no index names yet, and any cache still opening from one just replaced. */
+const SWEPT_AFTER_MS = 24 * 60 * 60 * 1000;
 
 export interface CompactionReport {
   /** The last sequence the checkpoint covers. */
@@ -38,7 +42,7 @@ export interface CompactionReport {
   checkpointBytes: number;
 }
 
-/** Builds checkpoints: one pack in place of the many layers an empty cache would replay (0048). The layers stay, so nothing here can lose data. */
+/** Builds checkpoints: one pack in place of the many layers an empty cache would replay (0048). The layers stay, and only checkpoints are ever deleted, so nothing here can lose data. */
 @Injectable()
 export class RepositoryCompactionService {
   constructor(private readonly store: WalStoreService) {}
@@ -56,9 +60,18 @@ export class RepositoryCompactionService {
     const layers =
       settled === -1 ? index.layers : index.layers.slice(0, settled);
     const seq = index.compactedThroughSeq + layers.length;
-    if (seq - (index.checkpoint?.seq ?? 0) < minLayers) return null;
+    // One whose objects are gone opens nothing, so it counts as none and is built again.
+    const lost =
+      index.checkpoint &&
+      !(await this.store.hasCheckpoint(repositoryId, index.checkpoint))
+        ? index.checkpoint
+        : null;
+    const coveredSeq = lost ? 0 : (index.checkpoint?.seq ?? 0);
+    if (seq - coveredSeq < minLayers) return null;
     const layerBytes = layers.reduce((total, { size }) => total + size, 0);
     if (layerBytes === 0) return null;
+    // The pack is rarely larger than its layers, so this is known before anything is fetched.
+    if (layerBytes > PUT_OBJECT_MAX_BYTES) throw new CheckpointTooLargeError();
 
     // Never the cache, which holds objects the log never received (0034).
     return withTempDir('ghost-compact-', async (scratch) => {
@@ -85,8 +98,11 @@ export class RepositoryCompactionService {
           idx: fileBody(idxPath, (await stat(idxPath)).size),
         });
         named = await this.swap(repositoryId, (current) => {
+          const superseded =
+            (current.checkpoint?.seq ?? 0) < seq ||
+            (lost && current.checkpoint?.packSha.equals(lost.packSha));
           const applies =
-            (current.checkpoint?.seq ?? 0) < seq &&
+            superseded &&
             // A repair can replace a layer in place, and then this pack holds the old bytes.
             layers.every(
               ({ ulid, size }, i) =>
@@ -111,13 +127,33 @@ export class RepositoryCompactionService {
 
   /** Puts the index back to version 1, which code from before checkpoints can read. False when it named none. */
   async revert(repositoryId: string) {
-    const checkpoint = (await this.readIndex(repositoryId))?.index.checkpoint;
-    if (!checkpoint) return false;
-    const swapped = await this.swap(repositoryId, (current) =>
-      current.checkpoint ? { ...current, checkpoint: null } : null,
-    );
-    if (swapped) await this.store.deleteCheckpoint(repositoryId, checkpoint);
+    let removed: WalCheckpoint | null = null;
+    const swapped = await this.swap(repositoryId, (current) => {
+      removed = current.checkpoint;
+      return removed ? { ...current, checkpoint: null } : null;
+    });
+    if (swapped) await this.store.deleteCheckpoint(repositoryId, removed!);
     return swapped;
+  }
+
+  /** Deletes the checkpoint objects no index names: those a newer checkpoint replaced, and those of a compaction that died before naming them, whose repository may be deleted by now. Returns how many. */
+  async sweep(repositoryId: string) {
+    const objects = await this.store.listCheckpointObjects(repositoryId);
+    const old = objects.filter(
+      ({ storedAt }) => storedAt.getTime() < Date.now() - SWEPT_AFTER_MS,
+    );
+    if (old.length === 0) return 0;
+    const checkpoint = (await this.readIndex(repositoryId))?.index.checkpoint;
+    const named = checkpoint
+      ? (['pack', 'idx'] as const).map((extension) =>
+          this.store.checkpointKey(repositoryId, checkpoint, extension),
+        )
+      : [];
+    const stale = old
+      .map(({ key }) => key)
+      .filter((key) => !named.includes(key));
+    await this.store.deleteCheckpointObjects(stale);
+    return stale.length;
   }
 
   /** Replays `layers` into `scratch` and packs all of it, returning the pack's path without its extension. */
@@ -157,6 +193,13 @@ export class RepositoryCompactionService {
       args: [
         '-c',
         'repack.writeBitmaps=false',
+        // Bounded, since a self-hosted instance runs this inside the API's container.
+        '-c',
+        'pack.threads=1',
+        '-c',
+        'pack.windowMemory=128m',
+        '-c',
+        'pack.deltaCacheSize=64m',
         'repack',
         '-a',
         '-d',

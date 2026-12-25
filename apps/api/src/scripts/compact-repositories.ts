@@ -1,5 +1,5 @@
 /**
- * Builds a checkpoint for each repository that has gathered COMPACT_MIN_LAYERS layers since its last one, so an empty cache opens it without replaying them (0048). Safe beside a running API, and removes no history.
+ * Builds a checkpoint for each repository that has gathered COMPACT_MIN_LAYERS layers since its last one, so an empty cache opens it without replaying them (0048). Safe beside a running API, and removes no history: it deletes only checkpoints that nothing uses any more.
  * --dry-run builds and checks each checkpoint but stores nothing. --revert takes the checkpoints away again, which code from before 0048 needs before it can read those repositories, forks of them included.
  * node dist/scripts/compact-repositories.js [--dry-run | --revert] [<owner>/<slug>], after `nest build`
  */
@@ -13,6 +13,7 @@ import { eq } from 'drizzle-orm';
 
 import { DATABASE, DatabaseModule } from '../database/database.module.js';
 import { errorMessage } from '../lib/error-message.js';
+import { CheckpointTooLargeError } from '../lib/git/wal/wal.errors.js';
 import { ownerNameOf } from '../lib/repositories/access/repository-access.js';
 import { RepositoryCompactionService } from '../services/git/compaction/repository-compaction.service.js';
 import { WalStoreService } from '../services/git/wal/wal-store.service.js';
@@ -55,6 +56,7 @@ const app = await NestFactory.createApplicationContext(CompactModule, {
 });
 const db = app.get<Database>(DATABASE);
 const compaction = app.get(RepositoryCompactionService);
+const store = app.get(WalStoreService);
 const minLayers = Number(
   app.get(ConfigService).get('COMPACT_MIN_LAYERS') || DEFAULT_MIN_LAYERS,
 );
@@ -86,6 +88,19 @@ if (only && repositories.length === 0) {
 
 let changed = 0;
 let failed = 0;
+// Before compacting, so a checkpoint replaced today is still there for a cache already opening from it. A deleted repository has no row, so a full run asks object storage.
+let swept = 0;
+if (!values.revert && !dryRun)
+  for await (const id of only
+    ? repositories.map(({ id }) => id)
+    : store.repositoryIds())
+    try {
+      swept += await compaction.sweep(id);
+    } catch (error) {
+      failed++;
+      console.error(`${id} was not swept: ${errorMessage(error)}`);
+    }
+
 for (const { id, slug, owner } of repositories) {
   const name = `${owner}/${slug} (${id})`;
   try {
@@ -102,13 +117,18 @@ for (const { id, slug, owner } of repositories) {
       `${name} ${dryRun ? 'would be compacted' : 'compacted'} through ${report.seq}: ${report.layers} layers of ${report.layerBytes} bytes in one pack of ${report.checkpointBytes}`,
     );
   } catch (error) {
+    // Known to be out of reach, so not a failure to be told about every day.
+    if (error instanceof CheckpointTooLargeError) {
+      console.log(`${name} was skipped: ${error.message}`);
+      continue;
+    }
     failed++;
     console.error(`${name} was left as it was: ${errorMessage(error)}`);
   }
 }
 
 console.log(
-  `${repositories.length} repositories checked, ${changed} ${values.revert ? 'reverted' : dryRun ? 'to compact' : 'compacted'}, ${failed} failed`,
+  `${repositories.length} repositories checked, ${changed} ${values.revert ? 'reverted' : dryRun ? 'to compact' : 'compacted'}, ${swept} unused checkpoint files deleted, ${failed} failed`,
 );
 await app.close();
 if (failed) process.exitCode = 1;

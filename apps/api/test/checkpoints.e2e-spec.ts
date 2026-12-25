@@ -185,6 +185,66 @@ describe.skipIf(!hasBackends)('checkpoints', () => {
     });
   });
 
+  it('compacts and reverts from the command line', async () => {
+    const script = (...args: string[]) =>
+      promisify(execFile)(
+        'bun',
+        ['src/scripts/compact-repositories.ts', ...args],
+        {
+          cwd: path.resolve(import.meta.dirname, '..'),
+          env: { ...process.env, COMPACT_MIN_LAYERS: String(PUSHES) },
+        },
+      ).then(({ stdout }) => stdout);
+    const name = `${username}/packed`;
+    const checkpoint = async () =>
+      (await store.readIndex(repositoryId))!.index.checkpoint;
+
+    expect(await script('--dry-run', name)).toContain(
+      `would be compacted through ${PUSHES}`,
+    );
+    expect(await checkpoint()).toBeNull();
+
+    expect(await script(name)).toContain(`compacted through ${PUSHES}`);
+    expect((await checkpoint())?.seq).toBe(PUSHES);
+    expect(await script(name)).toContain(
+      '1 repositories checked, 0 compacted, 0 unused checkpoint files deleted, 0 failed',
+    );
+
+    expect(await script('--revert', name)).toContain('1 reverted');
+    expect(await checkpoint()).toBeNull();
+
+    await expect(script('--revert', '--dry-run')).rejects.toMatchObject({
+      code: 2,
+    });
+    await expect(script('nobody/nothing')).rejects.toMatchObject({ code: 1 });
+  }, 60_000);
+
+  it('sweeps what a crashed compaction left, even of a repository with no row', async () => {
+    const orphan = `repo_orphan${Date.now()}`;
+    const checkpoint = { seq: 1, packSha: Buffer.alloc(32, 0x22) };
+    await store.putCheckpoint(orphan, checkpoint, {
+      pack: bufferBody(Buffer.from('PACK')),
+      idx: bufferBody(Buffer.from('INDEX')),
+    });
+    const ids: string[] = [];
+    for await (const id of store.repositoryIds()) ids.push(id);
+    expect(ids).toEqual(expect.arrayContaining([orphan, repositoryId]));
+    expect(await store.hasCheckpoint(orphan, checkpoint)).toBe(true);
+    expect(await compaction.sweep(orphan)).toBe(0);
+
+    const list = store.listCheckpointObjects.bind(store);
+    const aged = vi
+      .spyOn(store, 'listCheckpointObjects')
+      .mockImplementation(async (id) =>
+        (await list(id)).map(({ key }) => ({ key, storedAt: new Date(0) })),
+      );
+    expect(await compaction.sweep(orphan)).toBe(2);
+    aged.mockRestore();
+
+    expect(await store.hasCheckpoint(orphan, checkpoint)).toBe(false);
+    expect(await storedKeys(orphan)).toEqual([]);
+  });
+
   it('leaves only the tombstone when a compacted repository is deleted', async () => {
     await compaction.compact(repositoryId, { minLayers: 1, dryRun: false });
     expect(await storedKeys(repositoryId)).toHaveLength(

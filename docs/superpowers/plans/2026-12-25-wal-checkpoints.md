@@ -224,5 +224,4 @@ To undo: stop the schedule, run `--revert`, which covers every repository and fo
 
 ## Known gaps, for the pull requests
 
-- **Superseded checkpoints are not deleted.** Each new one leaves the last in the bucket: about 16 MB a time for `ghost/ghost`, and at 11 to 18 layers a day, one roughly every day or two. Step C removes them.
-- **A slightly stale cache downloads the whole checkpoint** even when replaying a few small layers would cost less.
+- **Repositories over 5 GiB of layers get no checkpoint.** It would take multipart uploads, and multipart copies for forks.

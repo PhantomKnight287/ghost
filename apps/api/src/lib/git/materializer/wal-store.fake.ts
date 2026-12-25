@@ -26,6 +26,8 @@ import {
 export class InMemoryWalStore {
   private readonly objects = new Map<string, Buffer>();
   private readonly etags = new Map<string, string>();
+  /** When each checkpoint object was written; a spec sets it back to age one. */
+  readonly storedAt = new Map<string, Date>();
   private version = 0;
 
   /** Writes an entry with no check of any kind, as the log did before 0034, which is how a broken one comes to exist. */
@@ -109,10 +111,9 @@ export class InMemoryWalStore {
     files: { pack: GitRequestBody; idx: GitRequestBody },
   ) {
     for (const extension of ['pack', 'idx'] as const) {
-      this.objects.set(
-        this.checkpointKey(repoId, checkpoint, extension),
-        await readStream(files[extension].open()),
-      );
+      const key = this.checkpointKey(repoId, checkpoint, extension);
+      this.objects.set(key, await readStream(files[extension].open()));
+      this.storedAt.set(key, new Date());
     }
   }
 
@@ -132,7 +133,23 @@ export class InMemoryWalStore {
       this.objects.delete(this.checkpointKey(repoId, checkpoint, extension));
   }
 
-  private checkpointKey(
+  async hasCheckpoint(repoId: string, checkpoint: WalCheckpoint) {
+    return (['pack', 'idx'] as const).every((extension) =>
+      this.objects.has(this.checkpointKey(repoId, checkpoint, extension)),
+    );
+  }
+
+  async listCheckpointObjects(repoId: string) {
+    return [...this.objects.keys()]
+      .filter((key) => key.startsWith(`repos/${repoId}/checkpoints/`))
+      .map((key) => ({ key, storedAt: this.storedAt.get(key)! }));
+  }
+
+  async deleteCheckpointObjects(keys: string[]) {
+    for (const key of keys) this.objects.delete(key);
+  }
+
+  checkpointKey(
     repoId: string,
     { seq, packSha }: WalCheckpoint,
     extension: 'pack' | 'idx',

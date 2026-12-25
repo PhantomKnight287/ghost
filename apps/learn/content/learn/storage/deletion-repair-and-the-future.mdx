@@ -35,6 +35,8 @@ The purge covers this process's cache only. That is one reason the API runs as o
 2. Replay them into an **empty scratch repository** and repack it into one pack, unreachable objects included. Refuse if any object went missing.
 3. Upload the pack and its `.idx`, then name them in the index by compare-and-swap. A push that lands first only means another try; a repair that replaced a covered layer means the checkpoint is thrown away.
 
+Each run first sweeps checkpoint objects more than a day old that no index names: superseded ones, and those of a run that died before naming them. It lists repositories from the bucket, since a deleted one has no row.
+
 `--revert` takes checkpoints out again: every one, forks' included, or a single repository's.
 
 ## Not built yet
