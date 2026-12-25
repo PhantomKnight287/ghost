@@ -98,6 +98,14 @@ describe('RepositoryRepairService', () => {
     );
   }
 
+  /** Points the index at a checkpoint of its first entry; a repair reads only the index, so its objects need not exist. */
+  async function nameCheckpoint() {
+    const { index, etag } = (await store.readIndex(REPO))!;
+    const checkpoint = { seq: 1, packSha: Buffer.alloc(32, 0x22) };
+    await store.casIndex(REPO, { ...index, checkpoint }, etag);
+    return checkpoint;
+  }
+
   /** What a node holding nothing but the log ends up with: its refs, or the error that stops it. */
   async function replayFresh() {
     const fresh = mkdtempSync(path.join(root, 'fresh-'));
@@ -229,6 +237,24 @@ describe('RepositoryRepairService', () => {
       'refs/heads/main': first,
       'refs/heads/copy': first,
     });
+  });
+
+  it('drops the checkpoint when it replaces an entry, since the checkpoint holds the old bytes', async () => {
+    await append([set('refs/heads/copy', first)], garbage);
+    await nameCheckpoint();
+
+    await repair.repair(REPO);
+
+    expect((await store.readIndex(REPO))!.index.checkpoint).toBeNull();
+  });
+
+  it('keeps the checkpoint when it only drops a ref', async () => {
+    await append([set('refs/heads/evil', 'ab'.repeat(20))], Buffer.alloc(0));
+    const checkpoint = await nameCheckpoint();
+
+    await repair.repair(REPO);
+
+    expect((await store.readIndex(REPO))!.index.checkpoint).toEqual(checkpoint);
   });
 
   it('skips an entry object storage lost', async () => {

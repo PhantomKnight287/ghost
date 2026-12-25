@@ -99,6 +99,32 @@ describe('PushTransactionService', () => {
     expect(store.putEntry).toHaveBeenCalledTimes(1);
   });
 
+  it('carries the checkpoint forward', async () => {
+    const layer = {
+      ulid: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+      packSha: Buffer.alloc(32, 0x11),
+      size: 4096,
+    };
+    const checkpoint = { seq: 1, packSha: Buffer.alloc(32, 0x22) };
+    store.readIndex.mockResolvedValue({
+      index: { ...emptyIndex(), seq: 1, layers: [layer], checkpoint },
+      etag: '"one"',
+    });
+    store.casIndex.mockResolvedValue(true);
+
+    const { ulid } = await service.commitPush({
+      actor: 'system',
+      repoId: 'phantomknight287/ghost',
+      transitions: [transition(0, 0xaa)],
+      body,
+      packOffset: PACK_OFFSET,
+    });
+
+    const next: WalIndex = store.casIndex.mock.calls[0][1];
+    expect(next.checkpoint).toEqual(checkpoint);
+    expect(next.layers).toEqual([layer, expect.objectContaining({ ulid })]);
+  });
+
   it('hashes a packfile larger than the 2 GiB Buffer ceiling', async () => {
     store.readIndex.mockResolvedValue(null);
     store.casIndex.mockResolvedValue(true);
