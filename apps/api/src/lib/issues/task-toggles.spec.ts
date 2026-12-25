@@ -11,6 +11,18 @@ describe('onlyTogglesTasks', () => {
     expect(onlyTogglesTasks(body, body)).toBe(true);
   });
 
+  it('reads list numbers of several digits, which must stay as they were', () => {
+    expect(onlyTogglesTasks('120. [ ] a', '120. [x] a')).toBe(true);
+    expect(onlyTogglesTasks('120. [ ] a', '130. [x] a')).toBe(false);
+  });
+
+  it('takes a long run of digits in its stride', () => {
+    const digits = '0'.repeat(500_000);
+    const started = performance.now();
+    expect(onlyTogglesTasks(digits, digits)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it.each([
     ['a word', body.replace('review', 'approve')],
     ['a hidden marker', body.replace('marker', 'other')],

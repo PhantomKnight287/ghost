@@ -1,4 +1,5 @@
-const TASK_BOX = /((?:[-+*]|\d+[.)])\s+\[)[ xX](?=\])/g;
+// One digit stands for a whole list number: matching the rest too would rescan a long run of digits from each of them.
+const TASK_BOX = /((?:[-+*]|\d[.)])\s+\[)[ xX](?=\])/g;
 
 /** Whether `after` is `before` with nothing changed but which task list boxes are ticked. */
 export function onlyTogglesTasks(before: string | null, after: string | null) {
