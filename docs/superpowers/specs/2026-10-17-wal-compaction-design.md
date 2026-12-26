@@ -101,13 +101,13 @@ For each repository with at least `COMPACT_MIN_LAYERS` layers past its checkpoin
 1. Read the index and its etag. Pick N, the newest layer older than one hour, which keeps clear of a push still retrying its compare-and-swap and of pull ref writes inside their one-hour grace (`PENDING_GRACE_MS`).
 2. Replay layers 1 to N into an empty scratch repository, never the cache: the cache holds objects the log never received ([0034](../../0034-a-push-is-verified-before-the-log-commits-it.md)).
 3. `git repack -a -d --keep-unreachable`, so the checkpoint holds a superset of the layers' objects and no later layer can miss a base.
-4. Verify that every object in the layers is in the pack and that every ref at seq N walks. Otherwise leave the index alone and report.
+4. Verify that every object in the layers is in the pack. `repack` itself walks every ref at seq N and fails on anything missing. Otherwise leave the index alone and report.
 5. Upload the pack, then its `.idx`.
 6. Compare-and-swap the index with the checkpoint set and nothing else changed. If a push wins, re-read and try again, provided layers 1 to N are unchanged. A repair can rewrite them, and then the checkpoint holds the old bytes: delete it and leave the repository for the next run.
 
-A crash leaves at most an unreferenced checkpoint object, which step C sweeps with superseded ones. Checkpoint bytes are not billed in step A; they are derived from layers the owner already pays for.
+A crash leaves at most an unreferenced checkpoint object, which a later run sweeps once it is a day old, with superseded ones. Checkpoint bytes are not billed in step A; they are derived from layers the owner already pays for.
 
-`--revert <repository>` swaps the index back to version 1 without the checkpoint.
+`--revert [<repository>]` swaps the index back to version 1 without the checkpoint, for every repository unless one is named: a fork inherits its parent's checkpoint, so a list of what was compacted would miss it.
 
 **Rollout:**
 
@@ -140,7 +140,7 @@ Undoing a trim rebuilds the full layer list from the entries, which are still in
 
 ### Step C: delete trimmed entries
 
-Delete an entry only once it has been trimmed for more than a day, because a node that read an older index mid-replay may still be fetching it. This is the grace-period trap in [0010](../../0010-orphans-are-garbage.md); replays take seconds, so a day is wide. Older checkpoints go by the same rule.
+Delete an entry only once it has been trimmed for more than a day, because a node that read an older index mid-replay may still be fetching it. This is the grace-period trap in [0010](../../0010-orphans-are-garbage.md); replays take seconds, so a day is wide. Older checkpoints already go by the same rule.
 
 This is the only irreversible step. It runs under its own flag, off by default, and is turned on by hand once steps A and B have run cleanly for a few weeks.
 

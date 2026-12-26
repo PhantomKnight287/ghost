@@ -147,6 +147,68 @@ export class WalStoreService {
     return response.Body as Readable;
   }
 
+  async deleteCheckpoint(repoId: string, checkpoint: WalCheckpoint) {
+    await Promise.all(
+      (['pack', 'idx'] as const).map((extension) =>
+        this.s3.deleteObject({
+          Bucket: this.s3.bucket,
+          Key: this.checkpointKey(repoId, checkpoint, extension),
+        }),
+      ),
+    );
+  }
+
+  async hasCheckpoint(repoId: string, checkpoint: WalCheckpoint) {
+    try {
+      await Promise.all(
+        (['pack', 'idx'] as const).map((extension) =>
+          this.s3.headObject({
+            Bucket: this.s3.bucket,
+            Key: this.checkpointKey(repoId, checkpoint, extension),
+          }),
+        ),
+      );
+      return true;
+    } catch (error) {
+      if (isNotFound(error)) return false;
+      throw error;
+    }
+  }
+
+  /** Up to a thousand, which is every one there is unless nothing has been swept for years. */
+  async listCheckpointObjects(repoId: string) {
+    const { Contents = [] } = await this.s3.listObjectsV2({
+      Bucket: this.s3.bucket,
+      Prefix: `repos/${repoId}/checkpoints/`,
+    });
+    return Contents.map(({ Key, LastModified }) => ({
+      key: Key!,
+      storedAt: LastModified!,
+    }));
+  }
+
+  async deleteCheckpointObjects(keys: string[]) {
+    await Promise.all(
+      keys.map((Key) => this.s3.deleteObject({ Bucket: this.s3.bucket, Key })),
+    );
+  }
+
+  /** Every repository with something in storage, the deleted ones included, which have no row to be found by. */
+  async *repositoryIds() {
+    let ContinuationToken: string | undefined;
+    do {
+      const listed = await this.s3.listObjectsV2({
+        Bucket: this.s3.bucket,
+        Prefix: 'repos/',
+        Delimiter: '/',
+        ContinuationToken,
+      });
+      for (const { Prefix } of listed.CommonPrefixes ?? [])
+        yield Prefix!.slice('repos/'.length, -1);
+      ContinuationToken = listed.NextContinuationToken;
+    } while (ContinuationToken);
+  }
+
   /** The checkpoint the copy may name: null when the source lost its objects, since the layers alone still open the copy. */
   private async copyCheckpoint(
     fromRepoId: string,

@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { Database } from '@ghost/db';
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -14,6 +13,10 @@ import {
   directoryConflict,
   isWellFormedRef,
 } from '../../../lib/git/refs/is-valid-ref-name.js';
+import {
+  casBackoff,
+  MAX_CAS_ATTEMPTS,
+} from '../../../lib/git/wal/cas-retry.js';
 import { createUlid } from '../../../lib/git/wal/ulid.js';
 import {
   NonFastForwardError,
@@ -40,10 +43,6 @@ import {
 } from '../../../lib/rulesets/rulesets.errors.js';
 import type { RefWriter } from '../../../lib/rulesets/rulesets.types.js';
 import { WalStoreService } from './wal-store.service.js';
-
-const MAX_ATTEMPTS = 8;
-const BASE_BACKOFF_MS = 50;
-const MAX_BACKOFF_MS = 1000;
 
 export interface CommitPushOptions {
   /** Preallocated by callers that durably track this write before committing it. */
@@ -145,7 +144,7 @@ export class PushTransactionService {
     packSha: Buffer;
     packSize: number;
   }): Promise<CommitPushResult> {
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
       const current = await this.store.readIndex(repoId);
       const index = current?.index ?? emptyIndex();
 
@@ -182,8 +181,7 @@ export class PushTransactionService {
       }
 
       this.logger.debug(`CAS lost for ${repoId}, attempt ${attempt + 1}`);
-      const ceiling = Math.min(BASE_BACKOFF_MS * 2 ** attempt, MAX_BACKOFF_MS);
-      await sleep(Math.round(ceiling * (0.5 + Math.random())));
+      await casBackoff(attempt);
     }
 
     throw new WalContentionError(repoId);

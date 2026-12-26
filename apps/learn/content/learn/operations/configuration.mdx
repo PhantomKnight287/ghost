@@ -38,6 +38,8 @@ All apps read one root `.env` in development (Turborepo passes it through; the A
 
 `STORAGE_QUOTA_BYTES`, `FORK_STORAGE_QUOTA_BYTES`, `LFS_STORAGE_QUOTA_BYTES`, `ASSET_STORAGE_QUOTA_BYTES`, `RELEASE_ASSET_MAX_BYTES`, `PULL_REF_MAX_BYTES`, `PULL_REF_UNMERGED_MAX_BYTES`. They accept bytes or units (`1gb`); a value that does not parse stops the API at boot, rather than silently meaning unlimited.
 
+`COMPACT_MIN_LAYERS` is read by the compaction script only: how many layers a repository gathers before they are packed into a checkpoint, 20 unless set.
+
 ## Build-time vs run-time
 
 `NEXT_PUBLIC_*` variables are inlined into the browser bundle **at build time**. Changing one needs a rebuild of the web (or docs) image, not a restart. Dockerfiles take them as build arguments for that reason.

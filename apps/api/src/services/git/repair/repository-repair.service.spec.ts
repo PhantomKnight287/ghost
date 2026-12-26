@@ -1,19 +1,14 @@
 import type { Database } from '@ghost/db';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InMemoryWalStore } from '../../../lib/git/materializer/wal-store.fake.js';
-import { bufferBody } from '../../../lib/git/protocol/git-request-body.js';
 import { createUlid } from '../../../lib/git/wal/ulid.js';
-import { encodeEntryHeader } from '../../../lib/git/wal/wal-codec.js';
 import { RepositoryDeletedError } from '../../../lib/git/wal/wal.errors.js';
 import {
-  applyTransitions,
-  emptyIndex,
   type RefTransition,
   ZERO_OID,
 } from '../../../lib/git/wal/wal.types.js';
@@ -62,41 +57,8 @@ describe('RepositoryRepairService', () => {
       getRepoPath: async () => directory,
     }) as unknown as RepositoryStorageService;
 
-  /** Writes an entry the way the log did before 0034, with no check of any kind: the only way a broken log comes to exist. */
-  async function append(transitions: RefTransition[], bytes: Buffer) {
-    const stored = await store.readIndex(REPO);
-    const index = stored?.index ?? emptyIndex();
-    const ulid = createUlid();
-    await store.putEntry(
-      REPO,
-      ulid,
-      encodeEntryHeader({
-        ulid,
-        createdAt: Date.now(),
-        pushedBy: null,
-        transitions,
-      }),
-      bufferBody(bytes),
-      0,
-    );
-    await store.casIndex(
-      REPO,
-      {
-        ...index,
-        seq: index.seq + 1,
-        refs: applyTransitions(index.refs, transitions),
-        layers: [
-          ...index.layers,
-          {
-            ulid,
-            packSha: createHash('sha256').update(bytes).digest(),
-            size: bytes.length,
-          },
-        ],
-      },
-      stored?.etag ?? null,
-    );
-  }
+  const append = (transitions: RefTransition[], bytes: Buffer) =>
+    store.append(REPO, transitions, bytes);
 
   /** Points the index at a checkpoint of its first entry; a repair reads only the index, so its objects need not exist. */
   async function nameCheckpoint() {

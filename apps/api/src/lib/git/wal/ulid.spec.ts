@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bytesToUlid, createUlid, ulidToBytes } from './ulid.js';
+import { bytesToUlid, createUlid, ulidTime, ulidToBytes } from './ulid.js';
 
 describe('ulid', () => {
   it('round-trips through its 16-byte form', () => {
@@ -16,6 +16,10 @@ describe('ulid', () => {
     const later = createUlid(1_700_000_001_000);
 
     expect(earlier < later).toBe(true);
+  });
+
+  it('says when it was made', () => {
+    expect(ulidTime(createUlid(1_700_000_000_000))).toBe(1_700_000_000_000);
   });
 
   it('rejects malformed input', () => {

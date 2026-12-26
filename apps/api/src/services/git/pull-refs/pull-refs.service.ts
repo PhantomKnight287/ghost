@@ -18,7 +18,7 @@ import {
   RepositoryDeletedError,
   WalContentionError,
 } from '../../../lib/git/wal/wal.errors.js';
-import { createUlid, ulidToBytes } from '../../../lib/git/wal/ulid.js';
+import { createUlid, ulidTime } from '../../../lib/git/wal/ulid.js';
 import { WalStoreService } from '../wal/wal-store.service.js';
 import {
   type RefTransition,
@@ -296,9 +296,7 @@ export class PullRefsService {
     const abandoned = pending
       .map(({ id }) => id)
       .filter(
-        (id) =>
-          !layers.has(id) &&
-          Date.now() - ulidToBytes(id).readUIntBE(0, 6) > PENDING_GRACE_MS,
+        (id) => !layers.has(id) && Date.now() - ulidTime(id) > PENDING_GRACE_MS,
       );
     if (committed.length === 0 && abandoned.length === 0) return;
 
