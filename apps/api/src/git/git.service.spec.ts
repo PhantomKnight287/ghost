@@ -396,6 +396,39 @@ describe('GitService', () => {
     expect(references.closeFromCommits).not.toHaveBeenCalled();
   });
 
+  it('reopens the repository after a broken reply for what reads it, and holds nothing else up', async () => {
+    const { body } = await service.receivePack({
+      repository: { ...repository, defaultBranch: 'main' },
+      body: bufferBody(receivePackBody()),
+    });
+    // renamed since the push was authorized
+    runningImports.mockResolvedValueOnce([
+      { id: 'repo_ghost', defaultBranch: 'trunk' },
+    ]);
+    let reopened = (_directory: string) => {};
+    materializer.open.mockClear();
+    materializer.open.mockReturnValueOnce(
+      new Promise((resolve) => (reopened = resolve)),
+    );
+
+    body.on('error', () => {}).destroy(new Error('the spool is gone'));
+    await vi.waitFor(() => expect(materializer.open).toHaveBeenCalled());
+
+    expect(materializer.open).toHaveBeenCalledWith({
+      id: 'repo_ghost',
+      defaultBranch: 'trunk',
+    });
+    expect(pullRefs.syncAfterPush).toHaveBeenCalled();
+    expect(pullRequestPushes.recordPush).toHaveBeenCalled();
+    expect(pushedAt).toHaveBeenCalled();
+    expect(contributions.sync).not.toHaveBeenCalled();
+    expect(codeSearch.indexInBackground).not.toHaveBeenCalled();
+
+    reopened('/repos/ghost.git');
+    await vi.waitFor(() => expect(contributions.sync).toHaveBeenCalled());
+    expect(codeSearch.indexInBackground).toHaveBeenCalled();
+  });
+
   describe('closing referenced issues', () => {
     let directory: string;
     const git = (...args: string[]) =>
