@@ -22,7 +22,10 @@ const DEFAULT_BRANCH_PREFERENCE = ['refs/heads/main', 'refs/heads/master'];
 @Injectable()
 export class RepositoryMaterializerService {
   private readonly logger = new Logger(RepositoryMaterializerService.name);
-  private readonly inFlight = new SingleFlight<WalIndex>();
+  private readonly inFlight = new SingleFlight<{
+    index: WalIndex;
+    defaultBranch: string | null;
+  }>();
   /** The sequence and default branch HEAD was last settled for, per cache directory, so a current cache skips the check. */
   private readonly settledHeads = new Map<string, string>();
 
@@ -43,9 +46,14 @@ export class RepositoryMaterializerService {
     repoDirectory: string,
     defaultBranch: string | null,
   ): Promise<WalIndex> {
-    return this.inFlight.run(repoId, () =>
-      this.replay(repoId, repoDirectory, defaultBranch),
-    );
+    const run = await this.inFlight.run(repoId, async () => ({
+      index: await this.replay(repoId, repoDirectory, defaultBranch),
+      defaultBranch,
+    }));
+    // A replay joined midway settled HEAD for the branch of the caller that started it.
+    return run.defaultBranch === defaultBranch
+      ? run.index
+      : this.materialize(repoId, repoDirectory, defaultBranch);
   }
 
   /** Resolves once a replay in flight has finished, whatever its outcome, so its writes cannot land after the cache is removed. */

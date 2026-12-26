@@ -209,15 +209,27 @@ export class GitService {
 
     // Fire-and-forget: a push must not wait on a history walk or a reindex, and an interrupted index leaves a cursor the next sync tops up.
     result.once('close', async () => {
-      // A reply that broke off can leave the cache without the pushed objects, which what follows reads. The log has them.
-      if (!result.readableEnded)
-        await this.materializer
-          .open(repository)
+      void this.pullRefs.syncAfterPush({ repositoryId, transitions });
+      // An import is history, not activity: its push names every branch and tag the repository ever had.
+      if (!importing) {
+        this.db
+          .update(schema.repository)
+          .set({ lastPushedAt: new Date() })
+          .where(eq(schema.repository.id, repositoryId))
           .catch((error: unknown) =>
             this.logger.warn(
-              `Reopening ${repositoryId} after a broken push reply failed: ${errorMessage(error)}`,
+              `Recording the push time failed for ${repositoryId}: ${errorMessage(error)}`,
             ),
           );
+        void this.pullRequestPushes.recordPush({
+          repositoryId,
+          transitions,
+          pushedBy,
+        });
+      }
+
+      // What follows reads the pushed objects from the cache, which a reply that broke off can leave without them. The log has them.
+      if (!result.readableEnded) await this.reopen(repositoryId);
       this.codeSearch.indexInBackground({
         repositoryId,
         isPublic,
@@ -240,23 +252,7 @@ export class GitService {
           `Closing referenced issues failed for ${repositoryId}: ${errorMessage(error)}`,
         ),
       );
-      void this.pullRefs.syncAfterPush({ repositoryId, transitions });
-      // An import is history, not activity: its push names every branch and tag the repository ever had.
       if (importing) return;
-      this.db
-        .update(schema.repository)
-        .set({ lastPushedAt: new Date() })
-        .where(eq(schema.repository.id, repositoryId))
-        .catch((error: unknown) =>
-          this.logger.warn(
-            `Recording the push time failed for ${repositoryId}: ${errorMessage(error)}`,
-          ),
-        );
-      void this.pullRequestPushes.recordPush({
-        repositoryId,
-        transitions,
-        pushedBy,
-      });
       this.publishPushes({
         repositoryId,
         repoDirectory,
@@ -276,6 +272,24 @@ export class GitService {
         capabilities,
       }),
     };
+  }
+
+  /** Brings the cache up to the log, with the default branch as it is now: opening with an earlier one would set HEAD back to it. */
+  private async reopen(repositoryId: string) {
+    try {
+      const [repository] = await this.db
+        .select({
+          id: schema.repository.id,
+          defaultBranch: schema.repository.defaultBranch,
+        })
+        .from(schema.repository)
+        .where(eq(schema.repository.id, repositoryId));
+      if (repository) await this.materializer.open(repository);
+    } catch (error) {
+      this.logger.warn(
+        `Reopening ${repositoryId} after a broken push reply failed: ${errorMessage(error)}`,
+      );
+    }
   }
 
   /** Checks, bills and commits a push to the log. Checked before the log: receive-pack's own refusals land after the commit point, too late to keep a ref out. */
