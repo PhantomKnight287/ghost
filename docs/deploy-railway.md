@@ -162,6 +162,12 @@ the limit. Lowering the quota deletes nothing: an account over it can still
 read and delete its files, and cannot upload until it is back under. See
 [0025](0025-storage-is-billed-to-the-owning-account.md).
 
+### `compact`
+
+Runs `dist/scripts/compact-repositories.js` on the API's image every day at 21:00 UTC, so that a repository with a long history still opens quickly from an empty cache ([0048](0048-a-checkpoint-is-an-optimisation-never-the-truth.md)). Set `DATABASE_URL` and the four `S3_*` variables to the `api` service's values. `COMPACT_MIN_LAYERS` is optional.
+
+Before its first run, every deployed version of the API must know checkpoints: an older one cannot open a compacted repository, or a fork of one. To go back to one, remove this service's schedule, then run the script with `--revert`, which undoes every repository and fork.
+
 ### `web`
 
 | Variable              | Source                 |

@@ -222,6 +222,31 @@ export default defineRailway(() => {
       ZOEKT_URL_BASE: preserve(),
     },
   });
+  // The API's image, run once a day. It keeps nothing between runs, so it needs no volume.
+  const compact = service("compact", {
+    source: ghost,
+    build: {
+      buildEnvironment: "V3",
+      builder: "DOCKERFILE",
+      dockerfilePath: "apps/api/Dockerfile",
+      watchPatterns: ["/apps/api/**"],
+    },
+    replicas: { "asia-southeast1-eqsg3a": 1 },
+    deploy: {
+      startCommand:
+        "ghost-entrypoint node apps/api/dist/scripts/compact-repositories.js",
+      cronSchedule: "0 21 * * *",
+      restartPolicyType: "NEVER",
+    },
+    env: {
+      COMPACT_MIN_LAYERS: preserve(),
+      DATABASE_URL: preserve(),
+      S3_ACCESS_KEY_ID: preserve(),
+      S3_BUCKET: preserve(),
+      S3_ENDPOINT: preserve(),
+      S3_SECRET_ACCESS_KEY: preserve(),
+    },
+  });
   const delivery = service("delivery", {
     source: ghost,
     build: {
@@ -277,6 +302,7 @@ export default defineRailway(() => {
       docs,
       Redis,
       api,
+      compact,
       postgresDatabase,
       delivery,
       zoekt,
