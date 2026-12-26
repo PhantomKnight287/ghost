@@ -331,6 +331,30 @@ describe('RepositoryMaterializerService', () => {
     expect(git(cache, 'symbolic-ref', 'HEAD')).toBe('refs/heads/dev');
   });
 
+  it('points HEAD at the branch of a caller that joins a replay started for another', async () => {
+    const oid = await commitAndLog('README.md', '# ghost');
+    await pushes.commitPush({
+      actor: 'system',
+      repoId: REPO_ID,
+      transitions: [
+        {
+          ref: 'refs/heads/dev',
+          oldOid: ZERO_OID,
+          newOid: Buffer.from(oid, 'hex'),
+        },
+      ],
+      body: bufferBody(Buffer.alloc(0)),
+      packOffset: 0,
+    });
+
+    await Promise.all([
+      materializer.materialize(REPO_ID, cache, 'main'),
+      materializer.materialize(REPO_ID, cache, 'dev'),
+    ]);
+
+    expect(git(cache, 'symbolic-ref', 'HEAD')).toBe('refs/heads/dev');
+  });
+
   it('ignores a chosen default branch the log does not carry', async () => {
     await commitAndLog('README.md', '# ghost\n');
     await materializer.materialize(REPO_ID, cache, 'gone');
