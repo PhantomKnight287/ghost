@@ -9,7 +9,8 @@ the log describes, before every read and before every push. The cache records
 its position in `<repoDirectory>/ghost-wal-seq`.
 
 ```
-read index → compare to cached seq → index-pack each missing layer in order
+read index → compare to cached seq → install the checkpoint, if it is ahead
+           → index-pack each missing layer in order
            → reconcile refs to the snapshot → repoint HEAD → write cached seq
 ```
 
@@ -23,6 +24,8 @@ The cache can be behind the log but never ahead of it — that is the ordering
 guarantee [0005](0005-single-commit-point.md) buys. So materialization never
 needs to undo anything: it applies missing packfiles and moves refs to the
 snapshot. There is no rollback path to get wrong.
+
+A checkpoint is a shortcut along the same path: one pack holding the objects of layers 1 to N, put in place without `index-pack` ([0048](0048-a-checkpoint-is-an-optimisation-never-the-truth.md)). When it cannot be used, replay starts from the cached sequence as if there were none.
 
 ## Packs from `receive-pack` are thin
 

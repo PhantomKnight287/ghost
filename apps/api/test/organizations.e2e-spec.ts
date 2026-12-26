@@ -809,7 +809,7 @@ describe.skipIf(!hasBackends)('organizations', () => {
     const commitPush = pushes.commitPush.bind(pushes);
     const purge = vi.spyOn(
       repositories.get(WalStoreService, { strict: true }),
-      'purgeEntries',
+      'purgeLog',
     );
     let failedId = '';
     vi.spyOn(pushes, 'commitPush').mockImplementationOnce(async (push) => {

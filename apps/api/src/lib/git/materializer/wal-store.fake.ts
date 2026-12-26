@@ -7,7 +7,7 @@ import {
   decodeIndex,
   encodeIndex,
 } from '../wal/wal-codec.js';
-import type { WalIndex } from '../wal/wal.types.js';
+import type { WalCheckpoint, WalIndex } from '../wal/wal.types.js';
 
 /** In-memory stand-in for object storage that keeps the real codec and CAS semantics. */
 export class InMemoryWalStore {
@@ -55,6 +55,38 @@ export class InMemoryWalStore {
   async readEntryHeader(repoId: string, ulid: string) {
     const stored = this.objects.get(this.entryKey(repoId, ulid));
     return stored ? decodeEntryHeader(stored).header : null;
+  }
+
+  async putCheckpoint(
+    repoId: string,
+    checkpoint: WalCheckpoint,
+    files: { pack: GitRequestBody; idx: GitRequestBody },
+  ) {
+    for (const extension of ['pack', 'idx'] as const) {
+      this.objects.set(
+        this.checkpointKey(repoId, checkpoint, extension),
+        await readStream(files[extension].open()),
+      );
+    }
+  }
+
+  async openCheckpoint(
+    repoId: string,
+    checkpoint: WalCheckpoint,
+    extension: 'pack' | 'idx',
+  ) {
+    const key = this.checkpointKey(repoId, checkpoint, extension);
+    const stored = this.objects.get(key);
+    if (!stored) throw Object.assign(new Error(key), { name: 'NoSuchKey' });
+    return Readable.from([stored]);
+  }
+
+  private checkpointKey(
+    repoId: string,
+    { seq, packSha }: WalCheckpoint,
+    extension: 'pack' | 'idx',
+  ) {
+    return `repos/${repoId}/checkpoints/${seq}-${packSha.toString('hex')}.${extension}`;
   }
 
   private indexKey(repoId: string) {

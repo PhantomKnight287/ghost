@@ -10,7 +10,7 @@ stored before it answers 204. In order:
 1. **Tombstone.** The index is replaced, by compare-and-swap, with an empty one
    whose `deleted` flag is set. From here every read and every push sees the
    repository as absent.
-2. **Purge, in parallel.** Every log entry under `repos/<id>/entries/`, the
+2. **Purge, in parallel.** Everything under `repos/<id>/` but the tombstone, the
    local cache directory (after any replay in flight has settled), and the code
    search shards and marker (after any index run in flight has finished).
 3. **Drop the row.** Issues, pull requests, stars and every index table cascade.
@@ -65,7 +65,7 @@ without keeping any of the deleted repository's code.
   the flag and a sequence number, and it is what stops a late push from
   resurrecting the id.
 - A push that crashes between uploading its entry and committing it leaves an
-  orphan, but only inside `repos/<id>/entries/`, which the purge empties
+  orphan, but only inside `repos/<id>/`, which the purge empties
   wholesale. With one replica, a crash during a delete takes the delete down
   too, and its retry lists the entries again.
 - Pushes rejected for a stale ref or contention now remove their entry too,

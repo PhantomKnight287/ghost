@@ -371,7 +371,8 @@ export class RepositoryRepairService {
       );
       const swapped = await this.store.casIndex(
         repositoryId,
-        { ...stored.index, layers },
+        // Built from the bytes this replaces, so it would bring the damage back.
+        { ...stored.index, layers, checkpoint: null },
         stored.etag,
       );
       if (!swapped) return false;

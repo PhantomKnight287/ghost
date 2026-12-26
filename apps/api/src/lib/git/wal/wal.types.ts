@@ -14,11 +14,19 @@ export interface WalLayer {
   size: number;
 }
 
+/** One pack holding every object of layers 1 to `seq`, named in object storage by the SHA-256 of its bytes. */
+export interface WalCheckpoint {
+  seq: number;
+  packSha: Buffer;
+}
+
 export interface WalIndex {
   seq: number;
   compactedThroughSeq: number;
   refs: Map<string, Buffer>;
   layers: WalLayer[];
+  /** A faster way to open the layers it covers, never the only one: they all stay in `layers`. */
+  checkpoint: WalCheckpoint | null;
   /** A tombstone: the repository was deleted, and the index stays behind holding nothing so no push can recreate it. */
   deleted: boolean;
 }
@@ -36,6 +44,7 @@ export function emptyIndex(): WalIndex {
     compactedThroughSeq: 0,
     refs: new Map(),
     layers: [],
+    checkpoint: null,
     deleted: false,
   };
 }

@@ -28,7 +28,12 @@ layerCount u32                       oldOid   20 bytes
   ulid    16 bytes                   newOid   20 bytes
   packSha 32 bytes                 <packfile bytes>
   size    u64
+checkpoint   version 2 only
+  seq     u64
+  packSha 32 bytes
 ```
+
+The index is version 2 when it names a [checkpoint](/storage/the-log#checkpoints-a-faster-way-in) and version 1 otherwise, so an index that never had one keeps its exact bytes.
 
 Different magics per format: an entry read as an index fails at byte 0 instead of passing the version check and decoding garbage.
 

@@ -20,6 +20,7 @@ import {
 } from '../../../lib/git/wal/wal-codec.js';
 import {
   emptyIndex,
+  type WalCheckpoint,
   type WalEntryHeader,
   type WalIndex,
 } from '../../../lib/git/wal/wal.types.js';
@@ -46,6 +47,15 @@ export class WalStoreService {
 
   entryKey(repoId: string, ulid: string) {
     return `repos/${repoId}/entries/${ulid}.pack`;
+  }
+
+  /** Two runs over the same layers can pack different bytes, so the hash keeps one from overwriting what the index names. */
+  checkpointKey(
+    repoId: string,
+    { seq, packSha }: WalCheckpoint,
+    extension: 'pack' | 'idx',
+  ) {
+    return `repos/${repoId}/checkpoints/${seq}-${packSha.toString('hex')}.${extension}`;
   }
 
   // null when the repository has no index yet.
@@ -85,9 +95,9 @@ export class WalStoreService {
     throw new WalContentionError(repoId);
   }
 
-  /** Every entry of the log. Only safe behind a tombstone, which stops new entries from being committed. */
-  async purgeEntries(repoId: string) {
-    await this.s3.deleteUnder(`repos/${repoId}/entries/`);
+  /** Everything the log stored but its tombstone, which stops new entries from being committed and so has to be there first. */
+  async purgeLog(repoId: string) {
+    await this.s3.deleteUnder(`repos/${repoId}/`, [this.indexKey(repoId)]);
   }
 
   async deleteEntry(repoId: string, ulid: string) {
@@ -95,6 +105,67 @@ export class WalStoreService {
       Bucket: this.s3.bucket,
       Key: this.entryKey(repoId, ulid),
     });
+  }
+
+  /** Closes the body however the upload ends. `putStream` cannot: some of its bodies are requests, which have to outlive a failed upload for their client to be answered. */
+  private async upload(input: Parameters<S3Service['putStream']>[0]) {
+    try {
+      await this.s3.putStream(input);
+    } finally {
+      input.Body.destroy();
+    }
+  }
+
+  /** The pack first, so an idx is never there without the pack it describes. */
+  async putCheckpoint(
+    repoId: string,
+    checkpoint: WalCheckpoint,
+    files: { pack: GitRequestBody; idx: GitRequestBody },
+  ) {
+    for (const extension of ['pack', 'idx'] as const) {
+      await this.upload({
+        Key: this.checkpointKey(repoId, checkpoint, extension),
+        Body: files[extension].open(),
+        ContentLength: files[extension].size,
+      });
+    }
+  }
+
+  async openCheckpoint(
+    repoId: string,
+    checkpoint: WalCheckpoint,
+    extension: 'pack' | 'idx',
+    signal?: AbortSignal,
+  ): Promise<Readable> {
+    const response = await this.s3.getObject(
+      {
+        Bucket: this.s3.bucket,
+        Key: this.checkpointKey(repoId, checkpoint, extension),
+      },
+      { abortSignal: signal },
+    );
+    return response.Body as Readable;
+  }
+
+  /** The checkpoint the copy may name: null when the source lost its objects, since the layers alone still open the copy. */
+  private async copyCheckpoint(
+    fromRepoId: string,
+    checkpoint: WalCheckpoint,
+    toRepoId: string,
+  ) {
+    try {
+      for (const extension of ['pack', 'idx'] as const) {
+        await this.s3.copyObject({
+          Bucket: this.s3.bucket,
+          Key: this.checkpointKey(toRepoId, checkpoint, extension),
+          CopySource: `${this.s3.bucket}/${this.checkpointKey(fromRepoId, checkpoint, extension)}`,
+        });
+      }
+      return checkpoint;
+    } catch (error) {
+      if (isNotFound(error)) return null;
+      throw error;
+    }
   }
 
   /** Copies the log `index` describes to a new id: the packs first, then the index that names them, so a fork is never pointed at objects that have not landed yet. Layers are immutable once written, so this needs no lock. */
@@ -106,12 +177,16 @@ export class WalStoreService {
         CopySource: `${this.s3.bucket}/${this.entryKey(fromRepoId, layer.ulid)}`,
       });
     }
+    const checkpoint =
+      index.checkpoint &&
+      (await this.copyCheckpoint(fromRepoId, index.checkpoint, toRepoId));
 
     // A fork starts with the parent's branches and tags, not its pull requests: those refs belong to the repository the requests were opened against.
     await this.casIndex(
       toRepoId,
       {
         ...index,
+        checkpoint,
         refs: new Map([...index.refs].filter(([ref]) => !isPullRef(ref))),
       },
       null,
@@ -148,8 +223,7 @@ export class WalStoreService {
     pack: GitRequestBody,
     packStart = 0,
   ): Promise<void> {
-    await this.s3.putObject({
-      Bucket: this.s3.bucket,
+    await this.upload({
       Key: this.entryKey(repoId, ulid),
       Body: prefixed(header, pack, packStart),
       ContentLength: header.length + (pack.size - packStart),

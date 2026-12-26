@@ -1,9 +1,18 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { buffer } from 'node:stream/consumers';
+import { Logger } from '@nestjs/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DATABASE } from '../../../database/database.module.js';
 import { PushTransactionService } from '../wal/push-transaction.service.js';
@@ -112,6 +121,156 @@ describe('RepositoryMaterializerService', () => {
       },
     );
   }
+
+  /** Everything a cache holds that a reader can see: its refs and every object they reach. */
+  const contents = (directory: string) => ({
+    refs: git(directory, 'for-each-ref'),
+    objects: git(directory, 'rev-list', '--objects', '--all')
+      .split('\n')
+      .sort(),
+  });
+
+  /** An empty cache brought up to the log by replaying every layer, checkpoint or not. */
+  async function fullReplay() {
+    const { index, etag } = (await store.readIndex(REPO_ID))!;
+    const plain = new InMemoryWalStore();
+    vi.spyOn(plain, 'readIndex').mockResolvedValue({
+      index: { ...index, checkpoint: null },
+      etag,
+    });
+    vi.spyOn(plain, 'openEntryPack').mockImplementation((repoId, ulid) =>
+      store.openEntryPack(repoId, ulid),
+    );
+    const fresh = path.join(root, 'full.git');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', fresh]);
+    await new RepositoryMaterializerService(
+      plain as unknown as WalStoreService,
+      {} as RepositoryStorageService,
+    ).materialize(REPO_ID, fresh, null);
+    return contents(fresh);
+  }
+
+  /** Names a checkpoint of layers 1 to `seq` in the index; `damage` changes the pack that is stored under it. */
+  async function checkpointThrough(
+    seq: number,
+    { upload = true, damage = (pack: Buffer) => pack } = {},
+  ) {
+    const { index, etag } = (await store.readIndex(REPO_ID))!;
+    const scratch = path.join(root, 'scratch.git');
+    execFileSync('git', ['init', '-q', '--bare', scratch]);
+    for (const { ulid } of index.layers.slice(0, seq)) {
+      const entry = await store.openEntryPack(REPO_ID, ulid);
+      execFileSync('git', ['index-pack', '--fix-thin', '--stdin'], {
+        cwd: scratch,
+        input: await buffer(entry),
+      });
+    }
+    git(scratch, 'repack', '-a', '-d', '-q', '--keep-unreachable');
+    const packs = path.join(scratch, 'objects', 'pack');
+    const file = (extension: string) =>
+      readFileSync(
+        path.join(
+          packs,
+          readdirSync(packs).find((name) => name.endsWith(extension))!,
+        ),
+      );
+    const pack = file('.pack');
+    const checkpoint = {
+      seq,
+      packSha: createHash('sha256').update(pack).digest(),
+    };
+    if (upload)
+      await store.putCheckpoint(REPO_ID, checkpoint, {
+        pack: bufferBody(damage(pack)),
+        idx: bufferBody(file('.idx')),
+      });
+    await store.casIndex(REPO_ID, { ...index, checkpoint }, etag);
+  }
+
+  describe('with a checkpoint', () => {
+    let warn: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('opens an empty cache from it and the layers after it', async () => {
+      for (const file of ['a', 'b', 'c', 'd']) await commitAndLog(file, file);
+      await checkpointThrough(3);
+      const { index } = (await store.readIndex(REPO_ID))!;
+      const expected = await fullReplay();
+      const opened = vi.spyOn(store, 'openEntryPack');
+
+      await materializer.materialize(REPO_ID, cache, null);
+
+      expect(opened.mock.calls.map(([, ulid]) => ulid)).toEqual([
+        index.layers[3].ulid,
+      ]);
+      expect(contents(cache)).toEqual(expected);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('brings a cache part-way through it to the same place', async () => {
+      for (const file of ['a', 'b']) await commitAndLog(file, file);
+      await materializer.materialize(REPO_ID, cache, null);
+      for (const file of ['c', 'd']) await commitAndLog(file, file);
+      await checkpointThrough(3);
+
+      await materializer.materialize(REPO_ID, cache, null);
+
+      expect(contents(cache)).toEqual(await fullReplay());
+    });
+
+    it('leaves it alone when the cache is already past it', async () => {
+      for (const file of ['a', 'b', 'c']) await commitAndLog(file, file);
+      await materializer.materialize(REPO_ID, cache, null);
+      await commitAndLog('d', 'd');
+      await checkpointThrough(3);
+      const opened = vi.spyOn(store, 'openCheckpoint');
+
+      const { seq } = await materializer.materialize(REPO_ID, cache, null);
+
+      expect(seq).toBe(4);
+      expect(opened).not.toHaveBeenCalled();
+    });
+
+    it('replays a small layer rather than download a large checkpoint for it', async () => {
+      await commitAndLog('large', randomBytes(6 << 20).toString('latin1'));
+      await materializer.materialize(REPO_ID, cache, null);
+      await commitAndLog('small', 'small');
+      await checkpointThrough(2);
+      const opened = vi.spyOn(store, 'openCheckpoint');
+
+      await materializer.materialize(REPO_ID, cache, null);
+
+      expect(opened).not.toHaveBeenCalled();
+      expect(contents(cache)).toEqual(await fullReplay());
+    });
+
+    it.each([
+      ['missing', { upload: false }, 'checkpoints/3-'],
+      [
+        'damaged',
+        { damage: (pack: Buffer) => pack.subarray(0, -1) },
+        'the pack is not the one named',
+      ],
+    ])(
+      'replays every layer when it is %s, and says so',
+      async (_, options, reason) => {
+        for (const file of ['a', 'b', 'c', 'd']) await commitAndLog(file, file);
+        await checkpointThrough(3, options);
+
+        await materializer.materialize(REPO_ID, cache, null);
+
+        expect(contents(cache)).toEqual(await fullReplay());
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringMatching(new RegExp(`${REPO_ID}.*${reason}`)),
+        );
+      },
+    );
+  });
 
   it('leaves a cache untouched when the log is empty', async () => {
     const index = await materializer.materialize(REPO_ID, cache, null);

@@ -13,7 +13,10 @@ import {
 // ASCII "GWAL" and "GENT". Distinct per format so an entry read as an index fails at byte 0 instead of passing the version check and decoding garbage.
 const INDEX_MAGIC = 0x4757414c;
 const ENTRY_MAGIC = 0x47454e54;
-const FORMAT_VERSION = 1;
+const INDEX_VERSION = 1;
+// Only an index that names a checkpoint is written as version 2, so one that never had a checkpoint keeps its exact bytes.
+const INDEX_VERSION_WITH_CHECKPOINT = 2;
+const ENTRY_VERSION = 1;
 const ULID_BYTES = 16;
 const FLAG_DELETED = 0b1;
 
@@ -29,10 +32,11 @@ export function encodeIndex(index: WalIndex): Buffer {
     size += 2 + Buffer.byteLength(ref, 'utf8') + OID_LENGTH;
   }
   size += 4 + index.layers.length * (ULID_BYTES + PACK_SHA_LENGTH + 8);
+  if (index.checkpoint) size += 8 + PACK_SHA_LENGTH;
 
   const cursor = new Cursor(Buffer.allocUnsafe(size));
   cursor.u32(INDEX_MAGIC);
-  cursor.u8(FORMAT_VERSION);
+  cursor.u8(index.checkpoint ? INDEX_VERSION_WITH_CHECKPOINT : INDEX_VERSION);
   cursor.u8(index.deleted ? FLAG_DELETED : 0);
   cursor.u64(index.seq);
   cursor.u64(index.compactedThroughSeq);
@@ -50,6 +54,11 @@ export function encodeIndex(index: WalIndex): Buffer {
     cursor.u64(layer.size);
   }
 
+  if (index.checkpoint) {
+    cursor.u64(index.checkpoint.seq);
+    cursor.bytes(index.checkpoint.packSha);
+  }
+
   return cursor.buffer;
 }
 
@@ -59,7 +68,7 @@ export function decodeIndex(buffer: Buffer): WalIndex {
     throw new WalCorruptError('bad index magic');
 
   const version = reader.u8();
-  if (version !== FORMAT_VERSION) {
+  if (version !== INDEX_VERSION && version !== INDEX_VERSION_WITH_CHECKPOINT) {
     throw new WalCorruptError(`unsupported index version ${version}`);
   }
   const flags = reader.u8();
@@ -86,6 +95,10 @@ export function decodeIndex(buffer: Buffer): WalIndex {
     compactedThroughSeq,
     refs,
     layers,
+    checkpoint:
+      version === INDEX_VERSION_WITH_CHECKPOINT
+        ? { seq: reader.u64(), packSha: reader.bytes(PACK_SHA_LENGTH) }
+        : null,
     deleted: (flags & FLAG_DELETED) !== 0,
   };
 }
@@ -100,7 +113,7 @@ export function encodeEntryHeader(header: WalEntryHeader): Buffer {
 
   const cursor = new Cursor(Buffer.allocUnsafe(size));
   cursor.u32(ENTRY_MAGIC);
-  cursor.u8(FORMAT_VERSION);
+  cursor.u8(ENTRY_VERSION);
   cursor.u32(size);
   cursor.bytes(ulidToBytes(header.ulid));
   cursor.u64(header.createdAt);
@@ -133,7 +146,7 @@ export function decodeEntryHeader(buffer: Buffer): {
     throw new WalCorruptError('bad entry magic');
 
   const version = reader.u8();
-  if (version !== FORMAT_VERSION) {
+  if (version !== ENTRY_VERSION) {
     throw new WalCorruptError(`unsupported entry version ${version}`);
   }
 

@@ -8,7 +8,7 @@ description: Tombstones, purges, the repair tool, and the storage work still ahe
 `DELETE /api/repositories/:owner/:slug` removes everything before it answers 204 (<Adr file="0020-deletion-is-a-tombstone-then-a-purge" />):
 
 1. **Tombstone.** The index is replaced, by compare-and-swap, with an empty one whose `deleted` flag is set. From here every read and push sees the repository as gone.
-2. **Purge, in parallel.** Every entry under `repos/<id>/entries/`, the local cache (after any replay settles), and the code search shards.
+2. **Purge, in parallel.** Everything under `repos/<id>/` but the tombstone, the local cache (after any replay settles), and the code search shards.
 3. **Drop the row.** Issues, pull requests and the rest cascade.
 
 If any step fails, the request fails and the row stays, tombstoned and deletable again. Every step is idempotent.
@@ -31,7 +31,7 @@ The purge covers this process's cache only. That is one reason the API runs as o
 
 From <Adr file="0011-deferred" />:
 
-- **Checkpoints and compaction.** Every push reads the whole index; replay from zero is O(history). The plan: immutable `checkpoint/<id>/<seq>` objects holding a ref map and live layers. `compactedThroughSeq` exists for this and is always 0. Compaction must account for pending pull-ref billing first (<Adr file="0033-pull-requests-keep-refs-in-the-base-log" />).
+- **Trimming the log.** Caches open from [checkpoints](/storage/the-log#checkpoints-a-faster-way-in), but the index still lists every layer and the bucket keeps every entry. The plan is to drop the layers a checkpoint covers, then delete their entries. `compactedThroughSeq` exists for this and is always 0. It must account for pending pull-ref billing first (<Adr file="0033-pull-requests-keep-refs-in-the-base-log" />).
 - **Garbage collection** of orphaned entries. The trap: an entry being uploaded *right now* is legitimately unreferenced. The sweep must require "unreferenced **and** older than hours", using the ULID's timestamp.
 - **Multipart entry uploads.** An entry is one `PutObject` (5 GiB max); a failure mid-flight re-uploads everything. A throughput problem, not a correctness one.
 - **More than one API replica**, which needs caches told about deletions.

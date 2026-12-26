@@ -9,5 +9,7 @@ export default defineConfig({
     root: './',
     include: ['**/*.spec.ts', '**/*.spec.tsx'],
     globalSetup: ['./test/unit-setup.ts'],
+    // Specs run real git, and a personal config that signs commits and tags would fail or stall them.
+    env: { GIT_CONFIG_GLOBAL: '/dev/null' },
   },
 });

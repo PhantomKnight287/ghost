@@ -2,6 +2,7 @@ import { Controller, Get, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { OptionalAuth } from '@thallesp/nestjs-better-auth';
 import type { Response } from 'express';
+import { finished, type Readable } from 'node:stream';
 
 import { GitService, type GitTransportResponse } from './git.service.js';
 import type { GitAuthorizedRequest, GitPackRequest } from './types.js';
@@ -59,11 +60,26 @@ export class GitController {
         pushedBy: req.actor?.userId ?? null,
         apiKeyId: req.apiKeyId ?? null,
       }),
+      // The log has the push already, so git replays it to the end, and what follows a push waits for that.
+      (reply) => reply.unpipe().resume(),
     );
   }
 
-  private send(res: Response, { headers, body }: GitTransportResponse) {
+  private send(
+    res: Response,
+    { headers, body }: GitTransportResponse,
+    /** What becomes of a reply whose client went away. */
+    abandon: (body: Readable) => void = (reply) => reply.destroy(),
+  ) {
     res.set(headers);
+    // A reply that breaks off has to break the connection, or the client waits for the rest forever. `finished` also hears of one that failed before it got here.
+    finished(body, { writable: false }, (error) => {
+      if (error) res.destroy();
+    });
+    if (res.destroyed) return abandon(body);
+    res.once('close', () => {
+      if (!res.writableFinished) abandon(body);
+    });
     body.pipe(res);
   }
 }

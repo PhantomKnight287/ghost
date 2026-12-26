@@ -208,7 +208,16 @@ export class GitService {
     });
 
     // Fire-and-forget: a push must not wait on a history walk or a reindex, and an interrupted index leaves a cursor the next sync tops up.
-    result.once('close', () => {
+    result.once('close', async () => {
+      // A reply that broke off can leave the cache without the pushed objects, which what follows reads. The log has them.
+      if (!result.readableEnded)
+        await this.materializer
+          .open(repository)
+          .catch((error: unknown) =>
+            this.logger.warn(
+              `Reopening ${repositoryId} after a broken push reply failed: ${errorMessage(error)}`,
+            ),
+          );
       this.codeSearch.indexInBackground({
         repositoryId,
         isPublic,

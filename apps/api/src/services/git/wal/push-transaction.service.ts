@@ -170,6 +170,7 @@ export class PushTransactionService {
         compactedThroughSeq: index.compactedThroughSeq,
         refs,
         layers: [...index.layers, { ulid, packSha, size: packSize }],
+        checkpoint: index.checkpoint,
         deleted: false,
       };
 

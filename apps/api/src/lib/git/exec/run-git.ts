@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { PassThrough, type Readable } from 'node:stream';
+import { PassThrough, pipeline, type Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 
 import { GitCommandFailedError } from './exec.errors.js';
@@ -29,7 +28,8 @@ function feed(
 ) {
   if (input === undefined) child.stdin.end();
   else if (Buffer.isBuffer(input)) child.stdin.end(input);
-  else input.pipe(child.stdin);
+  // Not `pipe`, which leaves stdin open when the source breaks off, and git waiting for the rest forever. The failure reaches the caller through stdin's own `error`, so the callback has nothing to add.
+  else pipeline(input, child.stdin, () => {});
 }
 
 export async function runGitBuffer({
@@ -103,6 +103,10 @@ export async function* runGitStream({
   env,
 }: RunGitOptions): AsyncGenerator<string> {
   const child = spawnGit({ args, gitDir, env });
+  // Listened for from the start: git can close while the consumer is still busy with the last chunk, and a listener added after that waits forever.
+  const closed = new Promise<number | null>((resolve) => {
+    child.once('close', resolve);
+  });
 
   const stderr: Buffer[] = [];
   const failures: Error[] = [];
@@ -131,7 +135,7 @@ export async function* runGitStream({
     if (!drained) child.kill('SIGTERM');
   }
 
-  const [code] = (await once(child, 'close')) as [number | null];
+  const code = await closed;
   if (failures.length > 0) throw failures[0];
   if (code !== 0) {
     throw new GitCommandFailedError(
