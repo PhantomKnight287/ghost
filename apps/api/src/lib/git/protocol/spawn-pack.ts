@@ -35,13 +35,14 @@ export function spawnPack({
   output.on('error', (error) => warn(`${binary} failed: ${error.message}`));
 
   if (input) {
-    // git may answer without reading all it was sent, which breaks the pipe but not the answer. An input that closed first was cut short, though the pipeline reports both the same way.
-    let unread = false;
-    child.stdin.once('close', () => {
-      unread = !input.destroyed;
-    });
+    // git may answer without reading all it was sent, which breaks the pipe but not the answer. Only an input that broke off while git still listened cuts it short; the error's code cannot tell the two apart, and differs by platform.
+    let cutShort = input.destroyed;
+    const brokeOff = () => {
+      cutShort ||= !input.readableEnded && !child.stdin.destroyed;
+    };
+    input.once('error', brokeOff).once('close', brokeOff);
     pipeline(input, child.stdin, (error) => {
-      if (error && error.code !== 'EPIPE' && !unread) output.destroy(error);
+      if (error && cutShort) output.destroy(error);
     });
   } else child.stdin.end();
   child.stdout.pipe(output);

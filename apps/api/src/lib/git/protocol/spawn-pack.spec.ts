@@ -49,6 +49,22 @@ describe('spawnPack', () => {
     });
   });
 
+  it('fails its output when the input had already closed', async () => {
+    const input = new PassThrough();
+    input.destroy();
+
+    await expect(
+      text(
+        spawnPack({
+          service: 'git-receive-pack',
+          repoDirectory,
+          input,
+          warn: () => {},
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'ERR_STREAM_PREMATURE_CLOSE' });
+  });
+
   it('warns of a failure nobody is reading for yet, rather than taking the process down', async () => {
     const warn = vi.fn();
     const output = spawnPack({
