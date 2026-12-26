@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PassThrough, Readable } from 'node:stream';
+import { PassThrough, pipeline, type Readable } from 'node:stream';
 import { FLUSH_PACKET } from '../../../lib/git/protocol/pkt-line.js';
 import { type GitServiceName } from '../../../lib/git/protocol/git-service.js';
 import { pktLine } from '../../../lib/git/protocol/pkt-line.js';
@@ -23,7 +23,12 @@ export class RefAdvertisementService {
 
     output.write(pktLine(`# service=${service}\n`));
     output.write(FLUSH_PACKET);
-    this.advertiseRefs({ repoDirectory, service, protocol }).pipe(output);
+    // `pipeline`, so a git that fails breaks the output off, and an output nobody reads any more stops git.
+    pipeline(
+      this.advertiseRefs({ repoDirectory, service, protocol }),
+      output,
+      () => {},
+    );
 
     return output;
   }

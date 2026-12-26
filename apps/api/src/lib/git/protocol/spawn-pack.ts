@@ -7,7 +7,7 @@ import {
   toGitBinary,
 } from './git-service.js';
 
-/** Runs upload-pack or receive-pack in `--stateless-rpc` mode and hands back its stdout, warning with whatever it writes to stderr. */
+/** Runs upload-pack or receive-pack in `--stateless-rpc` mode and hands back its stdout, warning with whatever it writes to stderr. Destroying the output before its end stops git. */
 export function spawnPack({
   service,
   repoDirectory,
@@ -31,22 +31,27 @@ export function spawnPack({
     { env: { ...process.env, ...protocolEnv(protocol) } },
   );
 
-  if (input)
-    pipeline(input, child.stdin, (error) => {
-      // git may answer without reading all it was sent, which breaks the pipe but not the answer.
-      if (
-        error &&
-        error.code !== 'EPIPE' &&
-        error.code !== 'ERR_STREAM_PREMATURE_CLOSE'
-      )
-        output.destroy(error);
+  // Heard here too, since a reply can fail before its reader has attached, and an error nobody listens for ends the process.
+  output.on('error', (error) => warn(`${binary} failed: ${error.message}`));
+
+  if (input) {
+    // git may answer without reading all it was sent, which breaks the pipe but not the answer. An input that closed first was cut short, though the pipeline reports both the same way.
+    let unread = false;
+    child.stdin.once('close', () => {
+      unread = !input.destroyed;
     });
-  else child.stdin.end();
+    pipeline(input, child.stdin, (error) => {
+      if (error && error.code !== 'EPIPE' && !unread) output.destroy(error);
+    });
+  } else child.stdin.end();
   child.stdout.pipe(output);
   child.stderr.on('data', (chunk: Buffer) =>
     warn(`${binary} stderr: ${chunk.toString()}`),
   );
   child.on('error', (error) => output.destroy(error));
+  output.on('close', () => {
+    if (!output.readableEnded && child.exitCode === null) child.kill('SIGTERM');
+  });
 
   return output;
 }
