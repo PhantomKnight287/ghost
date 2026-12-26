@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { Readable } from 'node:stream';
+import { PassThrough, pipeline, Readable } from 'node:stream';
 
 /** A request body that can be read more than once and never has to exist in memory all at once. Push bodies routinely exceed the 2 GiB ceiling on a single Buffer operation, so nothing downstream may assume a Buffer. */
 export interface GitRequestBody {
@@ -23,14 +23,12 @@ export function fileBody(path: string, size: number): GitRequestBody {
   };
 }
 
-/** Emits `header`, then everything `body` holds from `start` onward. */
+/** Emits `header`, then everything `body` holds from `start` onward. Destroying it closes the body, even one it is waiting on. */
 export function prefixed(header: Buffer, body: GitRequestBody, start = 0) {
-  return Readable.from(
-    (async function* () {
-      yield header;
-      yield* body.open(start);
-    })(),
-  );
+  const output = new PassThrough();
+  output.write(header);
+  // A body that breaks off reaches the caller as the output's own error.
+  return pipeline(body.open(start), output, () => {});
 }
 
 export async function readHead(body: GitRequestBody, limit: number) {

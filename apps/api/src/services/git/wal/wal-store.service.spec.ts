@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { text } from 'node:stream/consumers';
-import type { Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 
 import { S3Service } from '../../s3/s3.service.js';
 import {
@@ -64,7 +64,10 @@ describe('WalStoreService', () => {
   });
 
   it('uploads an entry through the stream upload, which ends when its pack breaks off', async () => {
-    const putStream = vi.fn().mockResolvedValue(undefined);
+    let uploaded = '';
+    const putStream = vi.fn(async ({ Body }: { Body: Readable }) => {
+      uploaded = await text(Body);
+    });
     const store = new WalStoreService({ putStream } as unknown as S3Service);
     const ulid = createUlid();
 
@@ -76,13 +79,42 @@ describe('WalStoreService', () => {
       2,
     );
 
-    const [{ Body, ...input }] = putStream.mock.calls[0];
-    expect(input).toEqual({
+    expect(putStream).toHaveBeenCalledWith({
+      Body: expect.anything(),
       Key: `repos/repo/entries/${ulid}.pack`,
       ContentLength: 10,
       ContentType: ENTRY_CONTENT_TYPE,
     });
-    expect(await text(Body)).toBe('HEADERPACK');
+    expect(uploaded).toBe('HEADERPACK');
+  });
+
+  it('closes the pack it opened when the upload fails', async () => {
+    const opened: Readable[] = [];
+    const pack = {
+      size: 4,
+      open: () => {
+        const stream = new PassThrough();
+        stream.write('PA');
+        opened.push(stream);
+        return stream;
+      },
+    };
+    const store = new WalStoreService({
+      putStream: async ({ Body }: { Body: Readable }) => {
+        // read far enough to open the pack, as an upload refused midway has
+        const chunks = Body.iterator({ destroyOnReturn: false });
+        await chunks.next();
+        await chunks.next();
+        throw new Error('object storage is unavailable');
+      },
+    } as unknown as S3Service);
+
+    await expect(
+      store.putEntry('repo', createUlid(), Buffer.from('HEADER'), pack),
+    ).rejects.toThrow('object storage is unavailable');
+
+    expect(opened).toHaveLength(1);
+    await vi.waitFor(() => expect(opened[0].destroyed).toBe(true));
   });
 
   describe('checkpoints', () => {

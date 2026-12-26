@@ -107,6 +107,15 @@ export class WalStoreService {
     });
   }
 
+  /** Closes the body however the upload ends. `putStream` cannot: some of its bodies are requests, which have to outlive a failed upload for their client to be answered. */
+  private async upload(input: Parameters<S3Service['putStream']>[0]) {
+    try {
+      await this.s3.putStream(input);
+    } finally {
+      input.Body.destroy();
+    }
+  }
+
   /** The pack first, so an idx is never there without the pack it describes. */
   async putCheckpoint(
     repoId: string,
@@ -114,7 +123,7 @@ export class WalStoreService {
     files: { pack: GitRequestBody; idx: GitRequestBody },
   ) {
     for (const extension of ['pack', 'idx'] as const) {
-      await this.s3.putStream({
+      await this.upload({
         Key: this.checkpointKey(repoId, checkpoint, extension),
         Body: files[extension].open(),
         ContentLength: files[extension].size,
@@ -214,7 +223,7 @@ export class WalStoreService {
     pack: GitRequestBody,
     packStart = 0,
   ): Promise<void> {
-    await this.s3.putStream({
+    await this.upload({
       Key: this.entryKey(repoId, ulid),
       Body: prefixed(header, pack, packStart),
       ContentLength: header.length + (pack.size - packStart),
