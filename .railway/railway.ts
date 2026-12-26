@@ -12,39 +12,53 @@ import {
 } from "railway/iac";
 
 export default defineRailway(() => {
-  const ghost = github("PhantomKnight287/ghost", { checkSuites: false });
+  const ghost = github("PhantomKnight287/ghost", {
+    branch: "main",
+    checkSuites: false,
+  });
 
-  const Postgres = postgres("Postgres", { region: "asia-southeast1-eqsg3a" });
+  const Postgres = postgres("Postgres", {
+    region: "asia-southeast1-eqsg3a",
+    volume: {
+      alerts: { usage: { "100": {}, "80": {}, "95": {} } },
+      allowOnlineResize: true,
+      region: "asia-southeast1-eqsg3a",
+      sizeMB: 5000,
+    },
+  });
+  Postgres.deploy = {
+    multiRegionConfig: { "asia-southeast1-eqsg3a": { numReplicas: 1 } },
+  };
   Postgres.networking = { privateNetworkEndpoint: "postgres" };
-  const Redis = redis("Redis", { region: "asia-southeast1-eqsg3a" });
+  const Redis = redis("Redis", {
+    region: "asia-southeast1-eqsg3a",
+    volume: {
+      alerts: { usage: { "100": {}, "80": {}, "95": {} } },
+      allowOnlineResize: true,
+      region: "asia-southeast1-eqsg3a",
+      sizeMB: 5000,
+    },
+  });
   Redis.deploy = {
+    multiRegionConfig: { "asia-southeast1-eqsg3a": { numReplicas: 1 } },
     startCommand:
       '/bin/sh -c "rm -rf $RAILWAY_VOLUME_MOUNT_PATH/lost+found/ && exec docker-entrypoint.sh redis-server --requirepass $REDIS_PASSWORD --save 60 1 --dir $RAILWAY_VOLUME_MOUNT_PATH"',
   };
   Redis.networking = { privateNetworkEndpoint: "redis" };
   const postgresDatabase = postgres("postgres", {
     region: "asia-southeast1-eqsg3a",
+    volume: {
+      alerts: { usage: { "100": {}, "80": {}, "95": {} } },
+      allowOnlineResize: true,
+      region: "asia-southeast1-eqsg3a",
+      sizeMB: 5000,
+    },
   });
+  postgresDatabase.deploy = {
+    multiRegionConfig: { "asia-southeast1-eqsg3a": { numReplicas: 1 } },
+  };
   postgresDatabase.networking = { privateNetworkEndpoint: "postgres-30b4" };
   const apiVolume = volume("api-volume", {
-    alerts: { usage: { "100": {}, "80": {}, "95": {} } },
-    allowOnlineResize: true,
-    region: "asia-southeast1-eqsg3a",
-    sizeMB: 5000,
-  });
-  const postgresVolumeUO8m = volume("postgres-volume-uO8m", {
-    alerts: { usage: { "100": {}, "80": {}, "95": {} } },
-    allowOnlineResize: true,
-    region: "asia-southeast1-eqsg3a",
-    sizeMB: 5000,
-  });
-  const postgresVolume = volume("postgres-volume", {
-    alerts: { usage: { "100": {}, "80": {}, "95": {} } },
-    allowOnlineResize: true,
-    region: "asia-southeast1-eqsg3a",
-    sizeMB: 5000,
-  });
-  const redisVolume = volume("redis-volume", {
     alerts: { usage: { "100": {}, "80": {}, "95": {} } },
     allowOnlineResize: true,
     region: "asia-southeast1-eqsg3a",
@@ -106,6 +120,7 @@ export default defineRailway(() => {
     },
     replicas: { "asia-southeast1-eqsg3a": 1 },
     deploy: { sleepApplication: true },
+    tracing: { enabled: true },
     env: { GHOST_API_URL: preserve(), IMPORTER_SECRET: preserve() },
   });
   const learn = service("learn", {
@@ -120,9 +135,32 @@ export default defineRailway(() => {
     deploy: { sleepApplication: true },
     domains: ["learn.ghost.procrastinator.fyi"],
     networking: { privateNetworkEndpoint: "ghost" },
+    tracing: { enabled: true },
     env: {
       NEXT_PUBLIC_LEARN_URL: preserve(),
       NEXT_PUBLIC_REPOSITORY_URL: preserve(),
+    },
+  });
+  // The API's image, run once a day. It keeps nothing between runs, so it needs no volume.
+  const compact = service("compact", {
+    source: ghost,
+    build: {
+      buildEnvironment: "V3",
+      builder: "DOCKERFILE",
+      dockerfilePath: "apps/api/Dockerfile",
+      watchPatterns: ["/apps/api/**"],
+    },
+    start:
+      "ghost-entrypoint node apps/api/dist/scripts/compact-repositories.js",
+    replicas: { "asia-southeast1-eqsg3a": 1 },
+    deploy: { cronSchedule: "0 21 * * *", restartPolicyType: "NEVER" },
+    env: {
+      COMPACT_MIN_LAYERS: preserve(),
+      DATABASE_URL: preserve(),
+      S3_ACCESS_KEY_ID: preserve(),
+      S3_BUCKET: preserve(),
+      S3_ENDPOINT: preserve(),
+      S3_SECRET_ACCESS_KEY: preserve(),
     },
   });
   const web = service("web", {
@@ -140,6 +178,7 @@ export default defineRailway(() => {
       sleepApplication: true,
     },
     domains: ["web.ghost.procrastinator.fyi"],
+    tracing: { enabled: true },
     env: {
       INTERNAL_API_URL: preserve(),
       NEXT_PUBLIC_API_URL: preserve(),
@@ -163,6 +202,7 @@ export default defineRailway(() => {
     replicas: { "asia-southeast1-eqsg3a": 1 },
     deploy: { sleepApplication: true },
     domains: ["docs.ghost.procrastinator.fyi"],
+    tracing: { enabled: true },
     env: {
       NEXT_PUBLIC_DOCS_URL: preserve(),
       NEXT_PUBLIC_WEB_APP_URL: preserve(),
@@ -180,9 +220,11 @@ export default defineRailway(() => {
     healthcheckTimeout: 60,
     preDeploy: "node packages/db/dist/migrate.js",
     replicas: { "asia-southeast1-eqsg3a": 1 },
-    deploy: { restartPolicyMaxRetries: 5, sleepApplication: true },
+    deploy: { restartPolicyMaxRetries: 5, sleepApplication: false },
     domains: ["api.ghost.procrastinator.fyi"],
     networking: { tcpProxies: { "3110": {} } },
+    // Tracing injects OTEL_EXPORTER_OTLP_ENDPOINT, and with it the image runs the unbundled build, which uses more memory.
+    tracing: { enabled: false },
     volumeMounts: { "/tmp": apiVolume },
     env: {
       ASSET_STORAGE_QUOTA_BYTES: preserve(),
@@ -222,31 +264,6 @@ export default defineRailway(() => {
       ZOEKT_URL_BASE: preserve(),
     },
   });
-  // The API's image, run once a day. It keeps nothing between runs, so it needs no volume.
-  const compact = service("compact", {
-    source: ghost,
-    build: {
-      buildEnvironment: "V3",
-      builder: "DOCKERFILE",
-      dockerfilePath: "apps/api/Dockerfile",
-      watchPatterns: ["/apps/api/**"],
-    },
-    replicas: { "asia-southeast1-eqsg3a": 1 },
-    deploy: {
-      startCommand:
-        "ghost-entrypoint node apps/api/dist/scripts/compact-repositories.js",
-      cronSchedule: "0 21 * * *",
-      restartPolicyType: "NEVER",
-    },
-    env: {
-      COMPACT_MIN_LAYERS: preserve(),
-      DATABASE_URL: preserve(),
-      S3_ACCESS_KEY_ID: preserve(),
-      S3_BUCKET: preserve(),
-      S3_ENDPOINT: preserve(),
-      S3_SECRET_ACCESS_KEY: preserve(),
-    },
-  });
   const delivery = service("delivery", {
     source: ghost,
     build: {
@@ -256,6 +273,7 @@ export default defineRailway(() => {
       watchPatterns: ["/apps/delivery/**"],
     },
     replicas: { "asia-southeast1-eqsg3a": 1 },
+    tracing: { enabled: true },
     env: {
       DATABASE_URL: preserve(),
       EMAIL_PROXY: preserve(),
@@ -274,6 +292,11 @@ export default defineRailway(() => {
     },
     healthcheck: "/healthz",
     replicas: { "asia-southeast1-eqsg3a": 1 },
+    deploy: {
+      limitOverride: { containers: { memoryBytes: 500000000 } },
+      sleepApplication: true,
+    },
+    tracing: { enabled: true },
     env: {
       S3_ACCESS_KEY_ID: preserve(),
       S3_BUCKET: preserve(),
@@ -283,8 +306,10 @@ export default defineRailway(() => {
   });
   const otelLgtm = service("otel-lgtm", {
     source: image("grafana/otel-lgtm"),
+    build: { buildEnvironment: "V3", builder: "RAILPACK" },
     replicas: { "asia-southeast1-eqsg3a": 1 },
     deploy: { sleepApplication: true },
+    tracing: { enabled: true },
     env: {
       GF_SECURITY_ADMIN_PASSWORD: preserve(),
       GF_SECURITY_ADMIN_USER: preserve(),
@@ -292,25 +317,23 @@ export default defineRailway(() => {
   });
 
   return project("Ghost", {
+    variables: { managed: true },
     resources: [
       syncApi,
       syncWeb,
       importer,
       learn,
+      compact,
       web,
       Postgres,
       docs,
       Redis,
       api,
-      compact,
       postgresDatabase,
       delivery,
       zoekt,
       otelLgtm,
       apiVolume,
-      postgresVolumeUO8m,
-      postgresVolume,
-      redisVolume,
       ghostBucket,
     ],
   });
