@@ -5,6 +5,7 @@ import { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { runGit, runGitReadable, runGitStream } from './run-git.js';
 
@@ -30,6 +31,34 @@ describe('git exiting before it reads its input', () => {
     let output = '';
     for await (const chunk of runGitStream(unread)) output += chunk;
     expect(output).toContain('git version');
+  });
+});
+
+describe('runGitStream', () => {
+  it('ends when git closes while the consumer is still busy with the last chunk', async () => {
+    let output = '';
+    for await (const chunk of runGitStream({
+      args: ['--version'],
+      gitDir: tmpdir(),
+    })) {
+      output += chunk;
+      await delay(200);
+    }
+
+    expect(output).toMatch(/^git version/);
+  });
+
+  it('reports a failure from a git that closed while the consumer was busy', async () => {
+    const read = async () => {
+      for await (const _ of runGitStream({
+        args: ['-c', 'alias.fail=!echo partial; exit 3', 'fail'],
+        gitDir: tmpdir(),
+      })) {
+        await delay(200);
+      }
+    };
+
+    await expect(read()).rejects.toMatchObject({ exitCode: 3 });
   });
 });
 

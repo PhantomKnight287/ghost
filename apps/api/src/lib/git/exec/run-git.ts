@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { PassThrough, pipeline, type Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 
@@ -104,6 +103,10 @@ export async function* runGitStream({
   env,
 }: RunGitOptions): AsyncGenerator<string> {
   const child = spawnGit({ args, gitDir, env });
+  // Listened for from the start: git can close while the consumer is still busy with the last chunk, and a listener added after that waits forever.
+  const closed = new Promise<number | null>((resolve) => {
+    child.once('close', resolve);
+  });
 
   const stderr: Buffer[] = [];
   const failures: Error[] = [];
@@ -132,7 +135,7 @@ export async function* runGitStream({
     if (!drained) child.kill('SIGTERM');
   }
 
-  const [code] = (await once(child, 'close')) as [number | null];
+  const code = await closed;
   if (failures.length > 0) throw failures[0];
   if (code !== 0) {
     throw new GitCommandFailedError(
