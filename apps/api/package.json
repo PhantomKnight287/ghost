@@ -7,7 +7,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "nest build",
+    "build": "nest build && bun scripts/bundle.mjs",
     "deploy": "nest deploy",
     "format": "biome format --write .",
     "start": "nest start",

@@ -7,6 +7,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createServer, type Server as NetServer, type Socket } from 'node:net';
 import ssh2, {
   type Connection,
   type PublicKeyAuthContext,
@@ -16,7 +17,6 @@ import ssh2, {
 
 // ssh2 is CommonJS: a named import type-checks and then fails to resolve at runtime under ESM.
 const { Server } = ssh2;
-type SshServer = InstanceType<typeof Server>;
 
 import { DATABASE } from '../../../database/database.module.js';
 import { DomainError } from '../../../domain/errors.js';
@@ -78,9 +78,10 @@ interface SessionActor {
 @Injectable()
 export class SshServerService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(SshServerService.name);
-  private server?: SshServer;
+  private server?: NetServer;
   /** net.Server.close() leaves open connections alone, so shutdown ends them itself. */
   private readonly clients = new Set<Connection>();
+  private readonly sockets = new Set<Socket>();
   private retryTimer?: NodeJS.Timeout;
   private readonly gitBudget: Budget;
 
@@ -107,7 +108,7 @@ export class SshServerService implements OnModuleInit, OnApplicationShutdown {
     }
 
     const port = Number(this.config.get('GIT_SSH_PORT', DEFAULT_PORT));
-    this.server = new Server(
+    const ssh = new Server(
       {
         // One value in the environment, either PEM or the same PEM base64-encoded so it survives a single-line config field.
         hostKeys: [
@@ -122,6 +123,12 @@ export class SshServerService implements OnModuleInit, OnApplicationShutdown {
       },
       (client) => this.handle(client),
     );
+    // Its own listener rather than ssh2's, which reports a connection only once it speaks SSH: a port scanner's never does, and would outlive the shutdown.
+    this.server = createServer((socket) => {
+      this.sockets.add(socket);
+      socket.once('close', () => this.sockets.delete(socket));
+      ssh.injectSocket(socket);
+    });
 
     this.server.on('listening', () =>
       this.logger.log(`SSH transport listening on ${port}`),
@@ -148,11 +155,18 @@ export class SshServerService implements OnModuleInit, OnApplicationShutdown {
     const server = this.server;
     this.server = undefined;
     if (!server?.listening) return;
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, CLOSE_TIMEOUT_MS).unref();
-      server.close(() => resolve());
-      for (const client of this.clients) client.end();
-    });
+    const closed = new Promise<void>((resolve) =>
+      server.close(() => resolve()),
+    );
+    for (const client of this.clients) client.end();
+    // Whatever that left open never got as far as being a client.
+    for (const socket of this.sockets)
+      if (!socket.writableEnded) socket.destroy();
+    const overdue = setTimeout(() => {
+      for (const socket of this.sockets) socket.destroy();
+    }, CLOSE_TIMEOUT_MS);
+    await closed;
+    clearTimeout(overdue);
   }
 
   private handle(client: Connection) {
