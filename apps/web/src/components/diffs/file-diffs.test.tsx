@@ -126,7 +126,7 @@ describe("FileDiff", () => {
     });
   });
 
-  test("passes header and actions to the diff header", () => {
+  test("lays header and actions out in one row in the diff header", () => {
     show({
       patch: "diff --git a/a b/a",
       header: <i>head</i>,
@@ -135,8 +135,8 @@ describe("FileDiff", () => {
 
     const renderHeader = diffProps.at(-1)
       ?.renderHeaderMetadata as () => React.ReactNode;
-    expect(renderToStaticMarkup(<>{renderHeader()}</>)).toBe(
-      "<i>head</i><b>act</b>",
+    expect(renderToStaticMarkup(<>{renderHeader()}</>)).toMatch(
+      /^<span class="[^"]*\bflex\b[^"]*\bitems-center\b[^"]*"><i>head<\/i><b>act<\/b><\/span>$/,
     );
   });
 

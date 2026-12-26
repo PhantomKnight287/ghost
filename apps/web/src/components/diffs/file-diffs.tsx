@@ -262,6 +262,14 @@ export function FileDiff({
   selectedLines?: SelectedLineRange | null;
   options: PatchDiffProps<ReactNode, undefined>["options"];
 }) {
+  // The diff's header slot is a plain block, so the row is laid out here.
+  const trailing = (
+    <span className="ml-auto flex shrink-0 items-center gap-2">
+      {header}
+      {headerActions}
+    </span>
+  );
+
   return patch ? (
     <PatchDiff
       patch={patch}
@@ -270,21 +278,13 @@ export function FileDiff({
       // the diff keeps its last annotations when handed none, so a file whose last one went away gets an empty list
       lineAnnotations={annotations ?? NO_ANNOTATIONS}
       renderAnnotation={(annotation) => annotation.metadata}
-      renderHeaderMetadata={() => (
-        <>
-          {header}
-          {headerActions}
-        </>
-      )}
+      renderHeaderMetadata={() => trailing}
     />
   ) : (
     <div className="flex flex-col gap-3 px-4 py-2.5">
       <div className="flex items-center gap-2">
         <span className="min-w-0 truncate font-mono text-xs">{file.path}</span>
-        <span className="ml-auto flex shrink-0 items-center gap-2">
-          {header}
-          {headerActions}
-        </span>
+        {trailing}
       </div>
       {file.submodule ? (
         <SubmoduleChange {...file.submodule} />
