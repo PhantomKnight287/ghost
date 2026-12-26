@@ -18,6 +18,8 @@ Nothing is exported until `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and nothing is p
 
 ## What is collected
 
+The image runs `dist/bundle/main.js`, a bundle that keeps the API's memory low. The SDK cannot patch packages inside a bundle, so setting `OTEL_EXPORTER_OTLP_ENDPOINT` or `PYROSCOPE_SERVER_ADDRESS` makes it run the unbundled `dist/main.js`, which uses more memory.
+
 `apps/api/src/instrumentation.ts` starts the Node SDK before Nest loads, so the auto-instrumentations patch `http`, `express`, `pg` and the AWS SDK: traces plus the `http.server.request.duration` histogram, which carries the matched route. Filesystem spans are off — a pack operation reads thousands of files and would bury the request it belongs to. The SDK is flushed on `SIGTERM`, so a redeploy does not drop the last batch.
 
 `apps/web/src/instrumentation.ts` is Next.js's own instrumentation hook, registering the same exporter for server-side renders, route handlers and outbound `fetch`.
@@ -47,7 +49,7 @@ Tempo's metrics generator turns every span into `traces_spanmetrics_*`, so laten
 
 Every API instance reports the same values, so the dashboard's Delivery row takes `max`, not `sum`.
 
-A meter taken before the SDK starts is a no-op for the life of the process, which is why `instrumentation.ts` is the first import in `main.ts`. In tests there is no SDK, so the instruments record nothing and nothing has to be stubbed.
+A meter taken before the SDK starts is a no-op for the life of the process, which is why `main.ts` loads `instrumentation.ts` before `server.ts`. In tests there is no SDK, so the instruments record nothing and nothing has to be stubbed.
 
 ## Profiling
 

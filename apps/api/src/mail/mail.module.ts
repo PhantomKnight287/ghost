@@ -3,8 +3,8 @@ import { delimiter, join } from 'node:path';
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MailerModule } from '@nestjs-modules/mailer';
-import { ReactAdapter } from '@webtre/nestjs-mailer-react-adapter';
 
+import { LazyReactAdapter } from './lazy-react-adapter.js';
 import { MailService } from './mail.service.js';
 import { proxyTransport } from './proxy.transport.js';
 
@@ -95,7 +95,7 @@ export function emailVerificationEnabled(config: ConfigService): boolean {
           // Templates are compiled to dist/mail/templates alongside this module.
           template: {
             dir: join(import.meta.dirname, 'templates'),
-            adapter: new ReactAdapter(),
+            adapter: new LazyReactAdapter(),
           },
         };
       },

@@ -95,6 +95,6 @@ Services throw them; nothing in a service knows about HTTP. The global `DomainEr
       "Nest requires it",
     ]}
     answer={1}
-    explanation="ADR 0003. bodyParser is off in main.ts for the same reason: express.json() would consume the pack stream before the handler sees it."
+    explanation="ADR 0003. bodyParser is off in server.ts for the same reason: express.json() would consume the pack stream before the handler sees it."
   />
 </Quiz>

@@ -2,17 +2,9 @@ import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MailerService } from '@nestjs-modules/mailer';
-import { render } from '@react-email/components';
 import { sql } from 'drizzle-orm';
-import { createElement, type FunctionComponent } from 'react';
 
 import { DATABASE } from '../database/database.module.js';
-import ThreadAssigned from './templates/thread-assigned.js';
-import ThreadComment from './templates/thread-comment.js';
-import ThreadOpened from './templates/thread-opened.js';
-import ThreadReviewRequested from './templates/thread-review-requested.js';
-import ThreadReview from './templates/thread-review.js';
-import ThreadState from './templates/thread-state.js';
 
 export type ThreadTemplate =
   | 'thread-opened'
@@ -21,19 +13,6 @@ export type ThreadTemplate =
   | 'thread-review-requested'
   | 'thread-assigned'
   | 'thread-state';
-
-// The context is built per template by NotifierService, the same untyped hand-off the mailer's template adapter gets.
-const THREAD_TEMPLATES = {
-  'thread-opened': ThreadOpened,
-  'thread-comment': ThreadComment,
-  'thread-review': ThreadReview,
-  'thread-review-requested': ThreadReviewRequested,
-  'thread-assigned': ThreadAssigned,
-  'thread-state': ThreadState,
-} as unknown as Record<
-  ThreadTemplate,
-  FunctionComponent<Record<string, unknown>>
->;
 
 @Injectable()
 export class MailService {
@@ -183,14 +162,12 @@ export class MailService {
     context: Record<string, unknown>,
     idempotencyKey: string,
   ) {
-    const element = createElement(THREAD_TEMPLATES[template], {
+    // React and its email renderer are loaded by the first email, not at boot.
+    const { renderThreadEmail } = await import('./render-thread-email.js');
+    const { html, text } = await renderThreadEmail(template, {
       ...context,
       appUrl: this.appUrl,
     });
-    const [html, text] = await Promise.all([
-      render(element),
-      render(element, { plainText: true }),
-    ]);
     await this.db
       .insert(schema.deliveryJob)
       .values({

@@ -312,7 +312,7 @@ script asks for its path and stores the key in `.env`.
 | `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | The GitHub App's client credentials, for linking GitHub |
 | `GITHUB_APP_WEBHOOK_SECRET` | The webhook secret set on the GitHub App |
 | `GITHUB_APP_PRIVATE_KEY` | The GitHub App's private key, on one line with `\n` between lines |
-| `RECONCILE_INTERVAL` | Seconds between reconcile runs, which bring each sync into agreement whatever webhooks arrived. Default `600` |
+| `RECONCILE_INTERVAL` | Seconds between reconcile runs, which bring each sync into agreement whatever webhooks arrived, so also how long a missed webhook can go unnoticed. Default `21600`, six hours |
 
 Compose sets `SYNC_DATABASE_URL`, `GHOST_API_URL` and `GHOST_WEB_URL` for the
 `sync-api` container from the values above. Add `sync` to `COMPOSE_PROFILES`
@@ -325,7 +325,7 @@ to run it; the setup script does that when you turn sync on.
 
 Off by default. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to an OTLP HTTP endpoint,
 such as a Grafana Alloy or `grafana/otel-lgtm` container, to export traces and
-metrics from the API.
+metrics from the API. The API uses more memory while telemetry is on.
 
 ## Running without the script
 

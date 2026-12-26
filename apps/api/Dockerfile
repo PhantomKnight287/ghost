@@ -79,5 +79,8 @@ EXPOSE 3001 1031
 # Starts as root so the entrypoint can hand /tmp, often a volume mounted root-owned, to node; it then drops to node before anything else runs.
 # trivy:ignore:DS-0002
 ENTRYPOINT ["ghost-entrypoint"]
+# glibc gives each thread its own heap and rarely returns one's free pages; one shared heap keeps the resident size near what is in use.
+ENV MALLOC_ARENA_MAX=1
 # Unkey has no pre-deploy step, so each start migrates before serving; migrate.js takes a lock, so instances starting together apply each migration once.
-CMD ["sh", "-c", "node packages/db/dist/migrate.js && exec node apps/api/dist/main.js"]
+# OpenTelemetry cannot patch packages inside a bundle, so an instance that exports telemetry runs the unbundled build and pays for it in memory. The V8 flags trade a little speed for a heap that shrinks back after a burst.
+CMD ["sh", "-c", "node packages/db/dist/migrate.js && if [ -n \"$OTEL_EXPORTER_OTLP_ENDPOINT$PYROSCOPE_SERVER_ADDRESS\" ]; then main=main.js; else main=bundle/main.js; fi && exec node --optimize-for-size --max-semi-space-size=4 apps/api/dist/$main"]
