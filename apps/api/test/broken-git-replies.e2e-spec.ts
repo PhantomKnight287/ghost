@@ -5,10 +5,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
+import { type Database, schema } from '@ghost/db';
 import type { INestApplication } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { DATABASE } from '../src/database/database.module.js';
 import { PackProcessService } from '../src/services/git/pack-process/pack-process.service.js';
 import { hasBackends, signUp, startApp } from './harness.js';
 
@@ -79,6 +82,20 @@ describe.skipIf(!hasBackends)('git replies that break off', () => {
 
     const { stdout } = await git('ls-remote', remote, 'refs/heads/main');
     expect(stdout).toContain(pushed);
+    // Read from the pushed objects, which the git that broke never unpacked.
+    await vi.waitFor(async () => {
+      const events = await app
+        .get<Database>(DATABASE, { strict: false })
+        .select({ payload: schema.outboxEvent.payload })
+        .from(schema.outboxEvent)
+        .where(eq(schema.outboxEvent.type, 'push'));
+      expect(events).toContainEqual({
+        payload: expect.objectContaining({
+          after: pushed,
+          commits: [expect.objectContaining({ sha: pushed })],
+        }),
+      });
+    }, 5000);
   });
 
   it('stops git when a client goes away in the middle of a clone', async () => {
