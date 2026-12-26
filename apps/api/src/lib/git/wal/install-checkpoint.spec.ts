@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -97,6 +98,51 @@ describe('installCheckpoint', () => {
       'info',
       'pack',
     ]);
+  });
+
+  it('gives up on a download that has not started when the other fails', async () => {
+    const { pack } = commitAndPack('one');
+    let givenUp: unknown;
+
+    await expect(
+      installCheckpoint({
+        gitDir: target,
+        packSha: sha256(pack),
+        open: async (extension, signal) => {
+          if (extension === 'idx') throw new Error('there is no idx');
+          return new Promise((_, reject) =>
+            signal.addEventListener('abort', () => {
+              givenUp = signal.reason;
+              reject(signal.reason);
+            }),
+          );
+        },
+      }),
+    ).rejects.toThrow('there is no idx');
+    expect(givenUp).toEqual(new Error('there is no idx'));
+  });
+
+  it('takes the pack back out when its idx cannot follow', async () => {
+    const files = commitAndPack('one');
+    const idx = files.name.replace(/\.pack$/, '.idx');
+    // a directory in its place is what makes the rename fail
+    mkdirSync(path.join(target, 'objects', 'pack', idx));
+
+    await expect(install(files, sha256(files.pack))).rejects.toThrow();
+
+    expect(installed()).toEqual([idx]);
+  });
+
+  it('leaves a pack that was already there when the idx cannot follow', async () => {
+    const files = commitAndPack('one');
+    const idx = files.name.replace(/\.pack$/, '.idx');
+    const packs = path.join(target, 'objects', 'pack');
+    writeFileSync(path.join(packs, files.name), files.pack);
+    mkdirSync(path.join(packs, idx));
+
+    await expect(install(files, sha256(files.pack))).rejects.toThrow();
+
+    expect(installed().sort()).toEqual([files.name, idx].sort());
   });
 
   it.each([

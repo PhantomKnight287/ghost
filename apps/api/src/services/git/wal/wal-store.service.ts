@@ -114,8 +114,7 @@ export class WalStoreService {
     files: { pack: GitRequestBody; idx: GitRequestBody },
   ) {
     for (const extension of ['pack', 'idx'] as const) {
-      await this.s3.putObject({
-        Bucket: this.s3.bucket,
+      await this.s3.putStream({
         Key: this.checkpointKey(repoId, checkpoint, extension),
         Body: files[extension].open(),
         ContentLength: files[extension].size,
@@ -127,11 +126,15 @@ export class WalStoreService {
     repoId: string,
     checkpoint: WalCheckpoint,
     extension: 'pack' | 'idx',
+    signal?: AbortSignal,
   ): Promise<Readable> {
-    const response = await this.s3.getObject({
-      Bucket: this.s3.bucket,
-      Key: this.checkpointKey(repoId, checkpoint, extension),
-    });
+    const response = await this.s3.getObject(
+      {
+        Bucket: this.s3.bucket,
+        Key: this.checkpointKey(repoId, checkpoint, extension),
+      },
+      { abortSignal: signal },
+    );
     return response.Body as Readable;
   }
 
@@ -211,8 +214,7 @@ export class WalStoreService {
     pack: GitRequestBody,
     packStart = 0,
   ): Promise<void> {
-    await this.s3.putObject({
-      Bucket: this.s3.bucket,
+    await this.s3.putStream({
       Key: this.entryKey(repoId, ulid),
       Body: prefixed(header, pack, packStart),
       ContentLength: header.length + (pack.size - packStart),

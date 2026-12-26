@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdtemp, open as openFile, rename, rm } from 'node:fs/promises';
+import {
+  access,
+  mkdtemp,
+  open as openFile,
+  rename,
+  rm,
+} from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -17,7 +23,8 @@ export async function installCheckpoint({
 }: {
   gitDir: string;
   packSha: Buffer;
-  open: (extension: 'pack' | 'idx') => Promise<Readable>;
+  /** Gives up when `signal` aborts, which is when the other file could not be had. */
+  open: (extension: 'pack' | 'idx', signal: AbortSignal) => Promise<Readable>;
 }) {
   const objects = path.join(gitDir, 'objects');
   // Beside `pack`, not in the system's temp directory: a rename is only atomic within one volume.
@@ -34,7 +41,7 @@ export async function installCheckpoint({
     ) => {
       try {
         await pipeline(
-          await open(extension),
+          await open(extension, cancel.signal),
           async function* (chunks: AsyncIterable<Buffer>) {
             for await (const chunk of chunks) {
               onChunk?.(chunk);
@@ -78,8 +85,15 @@ export async function installCheckpoint({
       `pack-${packChecksum.toString('hex')}`,
     );
     // The idx last: git finds a pack by its idx.
+    const present = await access(`${name}.pack`).then(
+      () => true,
+      () => false,
+    );
     await rename(pack, `${name}.pack`);
-    await rename(idx, `${name}.idx`);
+    await rename(idx, `${name}.idx`).catch(async (error: unknown) => {
+      if (!present) await rm(`${name}.pack`, { force: true });
+      throw error;
+    });
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

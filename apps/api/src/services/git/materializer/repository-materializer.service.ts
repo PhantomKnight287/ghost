@@ -146,8 +146,8 @@ export class RepositoryMaterializerService {
       await installCheckpoint({
         gitDir: repoDirectory,
         packSha: checkpoint.packSha,
-        open: (extension) =>
-          this.store.openCheckpoint(repoId, checkpoint, extension),
+        open: (extension, signal) =>
+          this.store.openCheckpoint(repoId, checkpoint, extension, signal),
       });
       return checkpoint.seq;
     } catch (error) {

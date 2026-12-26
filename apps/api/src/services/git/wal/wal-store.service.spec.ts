@@ -6,6 +6,7 @@ import type { Readable } from 'node:stream';
 import { S3Service } from '../../s3/s3.service.js';
 import {
   decodeIndex,
+  ENTRY_CONTENT_TYPE,
   ENTRY_HEADER_PROBE_BYTES,
   encodeEntryHeader,
 } from '../../../lib/git/wal/wal-codec.js';
@@ -62,6 +63,28 @@ describe('WalStoreService', () => {
     expect(await text(pack as Readable)).toBe('PACKDATA');
   });
 
+  it('uploads an entry through the stream upload, which ends when its pack breaks off', async () => {
+    const putStream = vi.fn().mockResolvedValue(undefined);
+    const store = new WalStoreService({ putStream } as unknown as S3Service);
+    const ulid = createUlid();
+
+    await store.putEntry(
+      'repo',
+      ulid,
+      Buffer.from('HEADER'),
+      bufferBody(Buffer.from('xxPACK')),
+      2,
+    );
+
+    const [{ Body, ...input }] = putStream.mock.calls[0];
+    expect(input).toEqual({
+      Key: `repos/repo/entries/${ulid}.pack`,
+      ContentLength: 10,
+      ContentType: ENTRY_CONTENT_TYPE,
+    });
+    expect(await text(Body)).toBe('HEADERPACK');
+  });
+
   describe('checkpoints', () => {
     const checkpoint = { seq: 3, packSha: Buffer.alloc(32, 0x22) };
     const checkpointKey = (repoId: string, extension: string) =>
@@ -84,6 +107,10 @@ describe('WalStoreService', () => {
         putObject: async (input: { Key: string }) => {
           calls.push({ type: 'put', key: input.Key, input });
         },
+        putStream: async (input: { Key: string }) => {
+          calls.push({ type: 'stream', key: input.Key, input });
+        },
+        getObject: vi.fn().mockResolvedValue({ Body: 'the pack' }),
         copyObject: async (input: { Key: string }) => {
           if (failing?.key.test(input.Key)) throw failing.error;
           calls.push({ type: 'copy', key: input.Key, input });
@@ -104,16 +131,28 @@ describe('WalStoreService', () => {
 
       expect(s3.calls).toEqual([
         {
-          type: 'put',
+          type: 'stream',
           key: checkpointKey('repo', 'pack'),
           input: expect.objectContaining({ ContentLength: 4 }),
         },
         {
-          type: 'put',
+          type: 'stream',
           key: checkpointKey('repo', 'idx'),
           input: expect.objectContaining({ ContentLength: 5 }),
         },
       ]);
+    });
+
+    it('hands the signal on, so a download that never answers can be given up', async () => {
+      const s3 = recordingS3();
+      const { signal } = new AbortController();
+
+      await storeOn(s3).openCheckpoint('repo', checkpoint, 'pack', signal);
+
+      expect(s3.getObject).toHaveBeenCalledWith(
+        { Bucket: 'test', Key: checkpointKey('repo', 'pack') },
+        { abortSignal: signal },
+      );
     });
 
     it('a fork copies the checkpoint before the index that names it', async () => {
