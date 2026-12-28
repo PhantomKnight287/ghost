@@ -2,7 +2,7 @@
 # Built from the repository root, like the other services:
 #   docker build -f apps/delivery/Dockerfile .
 
-FROM golang:1.25 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 # Dependencies first, so a code change doesn't re-download them.
 COPY apps/delivery/go.mod apps/delivery/go.sum ./
