@@ -30,8 +30,13 @@ export default async function setup(project: TestProject) {
   const workers = workersOf(project);
   // Before anything is created or flushed, so a number past the last database stops the run first.
   const redisUrls = workers.map((worker) => redisOf(REDIS_URL!, worker));
-  const release = await createWorkerDatabases(DATABASE_URL, workers);
+  return createWorkerDatabases(DATABASE_URL, workers, () =>
+    prepareRest(workers, redisUrls),
+  );
+}
 
+/** The workers' buckets and Redis databases, and the gh suites' certificate. */
+async function prepareRest(workers: number[], redisUrls: string[]) {
   // Not `auto`: RustFS rejects it as a bucket's location constraint, and us-east-1 sends none.
   const s3 = new S3Client({
     endpoint: S3_ENDPOINT,
@@ -86,5 +91,4 @@ export default async function setup(project: TestProject) {
       { stdio: 'ignore' },
     );
   }
-  return release;
 }
