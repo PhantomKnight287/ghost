@@ -498,10 +498,26 @@ describe.skipIf(!databaseUrl)("releases", () => {
     kept();
     expect(view("github")[0]?.assets).toEqual(["a: 1"]);
 
+    // Someone adds a file to the old release, and a different one under a name GitHub has.
     world.ghost.settings.refuseUploads = false;
+    await upload("ghost", "v1", "late", "2");
+    await upload("github", "v2", "clash", "theirs");
+    await upload("ghost", "v1", "clash", "ours");
+    await reconcile();
+    expect(release("ghost", "v1")?.assets).toHaveLength(3);
+
+    const clash = release("ghost", "v1")?.assets.find(
+      ({ name }) => name === "clash",
+    );
+    await as("ghost").request(
+      "DELETE",
+      `/repos/${REPO.ghost}/releases/assets/${clash?.id}`,
+    );
     await reconcile();
     expect(view("ghost")).toEqual(view("github"));
-    expect(view("ghost")).toMatchObject([{ tag: "v2", assets: ["a: 1"] }]);
+    expect(view("ghost")).toMatchObject([
+      { tag: "v2", assets: ["a: 1", "clash: theirs", "late: 2"] },
+    ]);
     expect(latest()).toEqual(["v2", "v2"]);
   });
 

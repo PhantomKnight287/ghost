@@ -425,28 +425,60 @@ async function ownDraft(ctx: SyncContext, side: Side, tag: string) {
       return release;
 }
 
+/** Sends GitHub whatever was put on the old Ghost release since its replacement was begun. Answers GitHub's release with it, or null while something could not be sent. */
+async function rescueFiles(ctx: SyncContext, old: Release, github: Release) {
+  const there = uploaded(github);
+  for (const asset of uploaded(old)) {
+    const what = `${asset.name} from ${called("ghost", old.tag_name)}`;
+    const safe = await attempt(
+      ctx,
+      "github",
+      `Could not move ${what}`,
+      async () => {
+        const twin = there.find(
+          (each) => plain(each.name) === plain(asset.name),
+        );
+        if (!twin) there.push(await transfer(ctx, "ghost", asset, github));
+        else if (!(await sameContent(ctx, { ghost: asset, github: twin })))
+          throw new Error("A different file is already there under that name");
+      },
+    );
+    if (!safe) return null;
+  }
+  return { ...github, assets: there };
+}
+
 /** Gives a copy made as a draft its files, publishes it, and only then deletes the release it `replaces`. The link says `staged` until all of that is done, so an interrupted run is picked up where it stopped. */
 async function finishCopy(
   ctx: SyncContext,
   to: Side,
   releases: Record<Side, Release>,
 ) {
-  const find = () =>
-    ctx.store.findLink(ctx.sync.id, "release", to, keyOf(to, releases[to]));
-  // A file the unfinished copy lacks is one still to send, never one someone deleted.
+  const link = await ctx.store.findLink(
+    ctx.sync.id,
+    "release",
+    to,
+    keyOf(to, releases[to]),
+  );
+  if (!link) return;
+  const { staged: _staged, replaces, ...synced } = link.synced ?? {};
   const from = other(to);
-  for (const { id } of uploaded(releases[from])) {
-    const link = await ctx.store.findLink(
-      ctx.sync.id,
-      "release_asset",
-      from,
-      String(id),
-    );
-    const half = to === "ghost" ? link?.ghostId : link?.githubId;
-    if (
-      half &&
-      !uploaded(releases[to]).some((each) => String(each.id) === half)
-    )
+  const copy = releases[to];
+  // Only a Ghost release is ever replaced.
+  const old =
+    replaces === undefined ? null : await read(ctx, "ghost", `/${replaces}`);
+  const source = old
+    ? await rescueFiles(ctx, old, releases.github)
+    : releases[from];
+  if (!source) return;
+
+  const linkOf = (id: number) =>
+    ctx.store.findLink(ctx.sync.id, "release_asset", from, String(id));
+  // A file the unfinished copy lacks is one still to send, never one someone deleted.
+  for (const { id } of uploaded(source)) {
+    const known = await linkOf(id);
+    const half = to === "ghost" ? known?.ghostId : known?.githubId;
+    if (half && !uploaded(copy).some((each) => String(each.id) === half))
       await ctx.store.deleteLink(
         ctx.sync.id,
         "release_asset",
@@ -454,37 +486,36 @@ async function finishCopy(
         String(id),
       );
   }
-  await syncAssets(ctx, releases);
-  const link = await find();
-  if (!link) return;
-  const { staged: _staged, replaces, ...synced } = link.synced ?? {};
-  // The old release holds the only other copy, so it outlives any file the new one still lacks.
-  if (replaces !== undefined)
-    for (const { id } of uploaded(releases[other(to)]))
-      if (
-        !(await ctx.store.findLink(
-          ctx.sync.id,
-          "release_asset",
-          other(to),
-          String(id),
-        ))
-      )
-        return;
-  if (releases[to].draft)
-    await ctx.rest[to].request(
-      "PATCH",
-      releasesPath(ctx, to, `/${releases[to].id}`),
-      { draft: false, make_latest: String(synced.latest === true) },
-    );
-  if (typeof replaces === "string" && (await read(ctx, to, `/${replaces}`)))
-    await ctx.rest[to].request("DELETE", releasesPath(ctx, to, `/${replaces}`));
-  await ctx.store.saveLink({ ...link, synced });
-  await done(
+  await syncAssets(
     ctx,
-    to,
-    "release",
-    `Copied ${called(other(to), releases[to].tag_name)}`,
+    to === "ghost"
+      ? { ghost: copy, github: source }
+      : { ghost: source, github: copy },
   );
+  // The old release holds the only other copy, so it outlives any file the new one still lacks.
+  if (old)
+    for (const { id } of uploaded(source)) if (!(await linkOf(id))) return;
+
+  if (copy.draft)
+    await ctx.rest[to].request("PATCH", releasesPath(ctx, to, `/${copy.id}`), {
+      draft: false,
+      make_latest: String(synced.latest === true),
+    });
+  if (old) {
+    // Copying can take a while; a file added meanwhile is carried over by the next run.
+    const now = await read(ctx, "ghost", `/${old.id}`);
+    if (
+      now?.assets.some(({ id }) => !old.assets.some((each) => each.id === id))
+    )
+      return;
+    if (now)
+      await ctx.rest.ghost.request(
+        "DELETE",
+        releasesPath(ctx, "ghost", `/${old.id}`),
+      );
+  }
+  await ctx.store.saveLink({ ...link, synced });
+  await done(ctx, to, "release", `Copied ${called(from, copy.tag_name)}`);
 }
 
 /** Follows a release GitHub moved to another tag, which Ghost cannot do: makes it again there, and deletes the old one only once the new one has every file. */
