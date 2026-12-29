@@ -1,7 +1,9 @@
 import { findReferences } from "@ghost/references";
 import type { Nodes, PhrasingContent, Root, Text } from "mdast";
 
-import { fullReference } from "@/lib/references";
+import { fullReference, markReference } from "@/lib/references";
+
+const ANCHOR_TAGS = /<!--[^]*?(?:--!?>|$)|<(\/?)a(?=[\s>])/gi;
 
 /** Links `#1`, `owner/repo#1`, `@user` and `@org/team` in prose. `#1` is resolved against `repository`; code and existing links are left alone. */
 export function remarkReferences(repository: {
@@ -35,7 +37,9 @@ export function remarkReferences(repository: {
         ...(reference.kind === "issue" && {
           data: {
             hProperties: {
-              dataReference: fullReference(reference, repository),
+              dataReference: markReference(
+                fullReference(reference, repository),
+              ),
             },
           },
         }),
@@ -60,8 +64,10 @@ export function remarkReferences(repository: {
     let inAnchor = false;
     (node as { children: Nodes[] }).children = children.flatMap<Nodes>(
       (child) => {
-        if (child.type === "html" && /^<\/?a[\s>]/i.test(child.value))
-          inAnchor = !child.value.startsWith("</");
+        if (child.type === "html")
+          // One node can hold several tags, and only the last one says what the next node sits in. A comment holds none.
+          for (const [, slash] of child.value.matchAll(ANCHOR_TAGS))
+            if (slash !== undefined) inAnchor = slash === "";
         if (inAnchor) return [child];
         if (child.type === "text") return linkify(child);
         walk(child);

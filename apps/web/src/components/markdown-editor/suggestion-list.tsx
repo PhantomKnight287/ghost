@@ -33,6 +33,11 @@ export function SuggestionList({
   onChoose: (suggestion: Suggestion) => void;
 }) {
   const list = useRef<HTMLUListElement>(null);
+  // In the top layer, where nothing around the editor can clip it, such as the diff an inline comment sits in.
+  useLayoutEffect(() => list.current?.showPopover(), []);
+  useLayoutEffect(() => {
+    list.current?.children[highlighted]?.scrollIntoView({ block: "nearest" });
+  }, [highlighted]);
   // Every render, since typing moves the text and each answer changes the list's size.
   useLayoutEffect(() => {
     const text = textarea.current;
@@ -40,8 +45,7 @@ export function SuggestionList({
     let character = measureCharacter(text, start);
     const place = () => {
       const element = list.current;
-      const parent = element?.offsetParent?.getBoundingClientRect();
-      if (!element || !parent) return;
+      if (!element) return;
       const { top, left } = placeList(
         inWindow(text, character),
         { width: element.offsetWidth, height: element.offsetHeight },
@@ -50,8 +54,8 @@ export function SuggestionList({
           height: window.innerHeight,
         },
       );
-      element.style.top = `${top - parent.top}px`;
-      element.style.left = `${left - parent.left}px`;
+      element.style.top = `${top}px`;
+      element.style.left = `${left}px`;
     };
     // Only a new width wraps the text anew; scrolling moves it as it is.
     const remeasure = () => {
@@ -71,8 +75,9 @@ export function SuggestionList({
   return (
     <ul
       ref={list}
+      popover="manual"
       role="listbox"
-      className="absolute top-0 left-0 z-50 w-max max-w-[min(24rem,calc(100vw-1rem))] overflow-hidden rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
+      className="fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] w-max max-w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
     >
       {suggestions.map((suggestion, index) => (
         <li

@@ -90,7 +90,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["CI", "CHROME_PATH"],
+      "env": ["CI", "CHROME_PATH"],
       "outputs": ["coverage/**"]
     },
     "db:generate": {

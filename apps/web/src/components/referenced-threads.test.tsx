@@ -2,6 +2,7 @@ import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { textOf } from "@/lib/__fixtures__/text-of";
 import * as server from "@/lib/api/server";
 import { Markdown } from "./markdown";
 import { ReferencedThreads } from "./referenced-threads";
@@ -21,11 +22,13 @@ async function firstPaint(text: string) {
     texts: [text],
     children: <Markdown repository={REPOSITORY}>{text}</Markdown>,
   });
-  return renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
-      {page}
-    </QueryClientProvider>,
-  ).replace(/<[^>]+>/g, "");
+  return textOf(
+    renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        {page}
+      </QueryClientProvider>,
+    ),
+  );
 }
 
 test("the first paint has the titles the reader may see, asked for in one request", async () => {

@@ -18,7 +18,7 @@ import remarkGfm from "remark-gfm";
 
 import { HighlightedCode } from "@/components/highlighted-code";
 import { ReferenceLink } from "@/components/reference-link";
-import { referenceUrl } from "@/lib/references";
+import { markedReference } from "@/lib/references";
 import { rehypeTaskList } from "@/lib/rehype-task-list";
 import { ALERTS, remarkAlerts, remarkBreaks } from "@/lib/remark-github";
 import { remarkReferences } from "@/lib/remark-references";
@@ -34,7 +34,7 @@ const SCHEMA = {
       ...(defaultSchema.attributes?.a ?? []),
       ["target", "_blank", "_self", "_parent", "_top"],
       "rel",
-      // what `remarkReferences` puts on a reference; an author can write it too, so the anchor component checks it
+      // what `remarkReferences` puts on a reference; an author can write it too, so the anchor component checks its value
       "dataReference",
     ],
     // the classes `remarkAlerts` puts on an alert and its title, and nothing else
@@ -119,23 +119,28 @@ export function Markdown({
             node,
             target,
             rel,
-            "data-reference": reference,
+            "data-reference": mark,
+            href,
+            children,
             ...props
           }: ComponentProps<"a"> & ExtraProps & { "data-reference"?: string }) {
             void node;
-            // Only where the link leads to what it names, so a title never sits on a link to somewhere else.
-            if (reference && props.href === referenceUrl(reference))
+            const reference = markedReference(mark);
+            if (reference && href)
               return (
-                <ReferenceLink reference={reference} href={props.href}>
-                  {props.children}
+                <ReferenceLink reference={reference} href={href}>
+                  {children}
                 </ReferenceLink>
               );
             return (
               <a
                 {...props}
+                href={href}
                 target={target}
                 rel={target === "_blank" ? noopener(rel) : rel}
-              />
+              >
+                {children}
+              </a>
             );
           },
           input({ node, checked, ...props }) {

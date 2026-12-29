@@ -24,6 +24,17 @@ const GATHER_MS = 10;
 
 let waiting = new Map<string, PromiseWithResolvers<ReferencedThread | null>>();
 
+/** Marks a link `remarkReferences` made. An author can write any attribute, but not this value, which is made anew for each process and never reaches the page. */
+const MARK = `${Math.random()} `;
+export const markReference = (reference: string) => `${MARK}${reference}`;
+
+/** The reference a marked link names, or null for a link an author wrote and for a reference the API would refuse. */
+export function markedReference(mark: string | undefined) {
+  if (!mark?.startsWith(MARK)) return null;
+  const reference = mark.slice(MARK.length);
+  return referenceUrl(reference) && reference;
+}
+
 /** `owner/repo#number`, for a reference written in text that lives in `repository`. */
 export const fullReference = (
   { owner, repo, number }: Extract<Reference, { kind: "issue" }>,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { textOf } from "@/lib/__fixtures__/text-of";
 import type { ReferencedThread } from "@/lib/references";
 import { Markdown } from "./markdown";
 
@@ -220,13 +221,13 @@ describe("Markdown task lists", () => {
     ]);
   });
 
-  it("shows a reference's title, kind and state beside what was typed", () => {
+  it("shows a reference's title, kind and state beside what was typed", async () => {
     const html = renderReferences("#1, them/lib#2, #3", {
       "me/app#1": { title: "Crash <b>now</b>", state: "closed" },
       "them/lib#2": { title: "Add x", state: "merged", isPullRequest: true },
       "me/app#3": { title: "Try y", isDraft: true, isPullRequest: true },
     });
-    expect(html.replace(/<[^>]+>/g, "")).toBe(
+    expect(await textOf(html)).toBe(
       "Crash &lt;b&gt;now&lt;/b&gt; #1, Add x them/lib#2, Try y #3",
     );
     for (const label of [
@@ -255,11 +256,22 @@ describe("Markdown task lists", () => {
     );
   });
 
+  it("links references after a block of HTML that closes its own link, or only mentions one in a comment", () => {
+    for (const block of [
+      '<a href="https://x.io">\nhello\n</a>',
+      "<!-- <a href='x'> -->",
+    ])
+      expect(renderReferences(`${block}\n\n#2`)).toContain(
+        'href="/me/app/issues/2"',
+      );
+  });
+
   it("puts no title on a link an author wrote to look like a reference", () => {
     const threads = { "me/app#1": { title: "Trusted" } };
     for (const markdown of [
       '<a href="https://evil.test" data-reference="me/app#1">#1</a>',
       '<a href="https://evil.test">see **#1**</a>',
+      '<a href="/me/app/issues/1" data-reference="me/app#1" target="_blank">#1</a>',
       "[#1](/me/app/issues/1)",
       "`#1`",
     ])
