@@ -6,14 +6,19 @@ import {
   OctagonAlert,
   TriangleAlert,
 } from "lucide-react";
-import type { ChangeEvent } from "react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import type { ChangeEvent, ComponentProps } from "react";
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type ExtraProps,
+} from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGemoji from "remark-gemoji";
 import remarkGfm from "remark-gfm";
 
 import { HighlightedCode } from "@/components/highlighted-code";
+import { ReferenceLink } from "@/components/reference-link";
+import { markedReference } from "@/lib/references";
 import { rehypeTaskList } from "@/lib/rehype-task-list";
 import { ALERTS, remarkAlerts, remarkBreaks } from "@/lib/remark-github";
 import { remarkReferences } from "@/lib/remark-references";
@@ -29,6 +34,8 @@ const SCHEMA = {
       ...(defaultSchema.attributes?.a ?? []),
       ["target", "_blank", "_self", "_parent", "_top"],
       "rel",
+      // what `remarkReferences` puts on a reference; an author can write it too, so the anchor component checks its value
+      "dataReference",
     ],
     // the classes `remarkAlerts` puts on an alert and its title, and nothing else
     div: [
@@ -108,14 +115,32 @@ export function Markdown({
         }
         rehypePlugins={[rehypeRaw, [rehypeSanitize, SCHEMA], rehypeTaskList]}
         components={{
-          a({ node, target, rel, ...props }) {
+          a({
+            node,
+            target,
+            rel,
+            "data-reference": mark,
+            href,
+            children,
+            ...props
+          }: ComponentProps<"a"> & ExtraProps & { "data-reference"?: string }) {
             void node;
+            const reference = markedReference(mark);
+            if (reference && href)
+              return (
+                <ReferenceLink reference={reference} href={href}>
+                  {children}
+                </ReferenceLink>
+              );
             return (
               <a
                 {...props}
+                href={href}
                 target={target}
                 rel={target === "_blank" ? noopener(rel) : rel}
-              />
+              >
+                {children}
+              </a>
             );
           },
           input({ node, checked, ...props }) {

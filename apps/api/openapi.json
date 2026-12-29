@@ -10736,6 +10736,49 @@
         ]
       }
     },
+    "/api/references": {
+      "get": {
+        "description": "The current title and state of each issue and pull request asked for, in any repositories. One that does not exist and one you cannot read are both left out.",
+        "operationId": "ReferencesController_referencedThreads",
+        "parameters": [
+          {
+            "name": "references",
+            "required": true,
+            "in": "query",
+            "description": "Up to 50 of `owner/repo#number`, separated by commas.",
+            "schema": {
+              "example": "ghost/ghost#12,ghost/docs#3",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferencedThreadsResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Look up referenced issues and pull requests",
+        "tags": [
+          "Issues"
+        ]
+      }
+    },
     "/api/repositories/{username}/{repo}/suggestions/users": {
       "get": {
         "description": "Up to eight users whose username, or a word of whose display name, starts with `q`, people involved in the repository first.",
@@ -33826,6 +33869,53 @@
             "example": "d73a4a"
           }
         }
+      },
+      "ReferencedThreadDTO": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "The reference as it was asked for."
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "description": "Only a pull request can be `merged`.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PullRequestState"
+              }
+            ]
+          },
+          "isDraft": {
+            "type": "boolean"
+          },
+          "isPullRequest": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reference",
+          "title",
+          "state",
+          "isDraft",
+          "isPullRequest"
+        ]
+      },
+      "ReferencedThreadsResponseDTO": {
+        "type": "object",
+        "properties": {
+          "threads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferencedThreadDTO"
+            }
+          }
+        },
+        "required": [
+          "threads"
+        ]
       },
       "SuggestedUserDTO": {
         "type": "object",

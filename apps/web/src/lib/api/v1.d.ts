@@ -2395,6 +2395,26 @@ export interface paths {
         patch: operations["LabelsController_updateLabel"];
         trace?: never;
     };
+    "/api/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up referenced issues and pull requests
+         * @description The current title and state of each issue and pull request asked for, in any repositories. One that does not exist and one you cannot read are both left out.
+         */
+        get: operations["ReferencesController_referencedThreads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repositories/{username}/{repo}/suggestions/users": {
         parameters: {
             query?: never;
@@ -7853,6 +7873,18 @@ export interface components {
             description?: string | null;
             /** @example d73a4a */
             color?: string;
+        };
+        ReferencedThreadDTO: {
+            /** @description The reference as it was asked for. */
+            reference: string;
+            title: string;
+            /** @description Only a pull request can be `merged`. */
+            state: components["schemas"]["PullRequestState"];
+            isDraft: boolean;
+            isPullRequest: boolean;
+        };
+        ReferencedThreadsResponseDTO: {
+            threads: components["schemas"]["ReferencedThreadDTO"][];
         };
         SuggestedUserDTO: {
             username: string;
@@ -16642,6 +16674,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    ReferencesController_referencedThreads: {
+        parameters: {
+            query: {
+                /** @description Up to 50 of `owner/repo#number`, separated by commas. */
+                references: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferencedThreadsResponseDTO"];
                 };
             };
         };

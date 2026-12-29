@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { ReferencedThreads } from "@/components/referenced-threads";
+import { timelineTexts } from "@/components/issues/common";
 import { PinButton } from "@/components/issues/pin-button";
 import { UserLink } from "@/components/users/user-link";
 import { DiffsProvider } from "@/components/diffs/diffs-provider";
@@ -109,114 +111,119 @@ export default async function PullRequestPage({
   const canEdit = pull.data.viewerCanEdit;
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
-      <div className="flex min-w-0 flex-col gap-4">
-        <EditableField
-          username={username}
-          repo={repo}
-          number={Number(number)}
-          noun="pull request"
-          field="body"
-          value={pull.data.body ?? ""}
-          canEdit={canEdit}
-          header={
-            <>
-              <UserLink
-                username={pull.data.authorUsername}
-                name={pull.data.authorName}
-                image={pull.data.authorImage}
-                avatar="sm"
-              />
-              commented
-              <EditHistory
-                username={username}
-                repo={repo}
-                targetType="issue"
-                targetId={pull.data.issueId}
-                lastEdit={pull.data.lastEdit}
-              />
-            </>
-          }
-        />
-
-        <DiffsProvider>
-          <Timeline
+    <ReferencedThreads
+      repository={{ username, repo }}
+      texts={[pull.data.body, ...timelineTexts(timeline.data?.timeline ?? [])]}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <EditableField
             username={username}
             repo={repo}
             number={Number(number)}
-            viewer={viewer}
-            canModerate={atLeast(role, "write")}
-            canResolve={
-              atLeast(role, "write") || viewer === pull.data.authorUsername
+            noun="pull request"
+            field="body"
+            value={pull.data.body ?? ""}
+            canEdit={canEdit}
+            header={
+              <>
+                <UserLink
+                  username={pull.data.authorUsername}
+                  name={pull.data.authorName}
+                  image={pull.data.authorImage}
+                  avatar="sm"
+                />
+                commented
+                <EditHistory
+                  username={username}
+                  repo={repo}
+                  targetType="issue"
+                  targetId={pull.data.issueId}
+                  lastEdit={pull.data.lastEdit}
+                />
+              </>
             }
-            items={timeline.data?.timeline ?? []}
-            noun="pull request"
-            outdatedThreads={outdated.data?.ids}
           />
-        </DiffsProvider>
 
-        <MergePanel
-          username={username}
-          repo={repo}
-          number={Number(number)}
-          state={pull.data.state}
-          mergeable={pull.data.mergeable}
-          conflicts={pull.data.conflicts}
-          canMerge={atLeast(role, "write")}
-          isAuthor={viewer === pull.data.authorUsername}
-          mergeCommitSha={pull.data.mergeCommitSha}
-          squash={pull.data.squash}
-          draft={pull.data.draft}
-          reviewers={pull.data.reviewers}
-          pullRefsBlocked={pull.data.pullRefsBlocked}
-          checks={pull.data.checks}
-          requirements={requirements?.data ?? null}
-          baseRef={pull.data.base.ref}
-          headRef={pull.data.head.ref}
-        />
+          <DiffsProvider>
+            <Timeline
+              username={username}
+              repo={repo}
+              number={Number(number)}
+              viewer={viewer}
+              canModerate={atLeast(role, "write")}
+              canResolve={
+                atLeast(role, "write") || viewer === pull.data.authorUsername
+              }
+              items={timeline.data?.timeline ?? []}
+              noun="pull request"
+              outdatedThreads={outdated.data?.ids}
+            />
+          </DiffsProvider>
 
-        <CommentBox
-          username={username}
-          repo={repo}
-          number={Number(number)}
-          signedIn={Boolean(viewer)}
-        />
+          <MergePanel
+            username={username}
+            repo={repo}
+            number={Number(number)}
+            state={pull.data.state}
+            mergeable={pull.data.mergeable}
+            conflicts={pull.data.conflicts}
+            canMerge={atLeast(role, "write")}
+            isAuthor={viewer === pull.data.authorUsername}
+            mergeCommitSha={pull.data.mergeCommitSha}
+            squash={pull.data.squash}
+            draft={pull.data.draft}
+            reviewers={pull.data.reviewers}
+            pullRefsBlocked={pull.data.pullRefsBlocked}
+            checks={pull.data.checks}
+            requirements={requirements?.data ?? null}
+            baseRef={pull.data.base.ref}
+            headRef={pull.data.head.ref}
+          />
+
+          <CommentBox
+            username={username}
+            repo={repo}
+            number={Number(number)}
+            signedIn={Boolean(viewer)}
+          />
+        </div>
+
+        <aside className="flex flex-col gap-4">
+          {!pull.data.stack && (
+            <StackWith
+              username={username}
+              repo={repo}
+              number={Number(number)}
+              candidates={candidates}
+            />
+          )}
+          <ReviewerEditor
+            username={username}
+            repo={repo}
+            number={Number(number)}
+            rows={reviewerRows({
+              requested: requested.data?.users ?? [],
+              verdicts: pull.data.reviewers,
+              timeline: timeline.data?.timeline ?? [],
+              author: pull.data.authorUsername,
+            })}
+            teams={requested.data?.teams ?? []}
+            canEdit={pull.data.state === "open" && atLeast(role, "triage")}
+          />
+          {pinned?.data && (
+            <PinButton
+              username={username}
+              repo={repo}
+              number={Number(number)}
+              noun="pull request"
+              pinned={pinned.data.pinned.some(
+                (thread) => thread.number === Number(number),
+              )}
+            />
+          )}
+        </aside>
       </div>
-
-      <aside className="flex flex-col gap-4">
-        {!pull.data.stack && (
-          <StackWith
-            username={username}
-            repo={repo}
-            number={Number(number)}
-            candidates={candidates}
-          />
-        )}
-        <ReviewerEditor
-          username={username}
-          repo={repo}
-          number={Number(number)}
-          rows={reviewerRows({
-            requested: requested.data?.users ?? [],
-            verdicts: pull.data.reviewers,
-            timeline: timeline.data?.timeline ?? [],
-            author: pull.data.authorUsername,
-          })}
-          teams={requested.data?.teams ?? []}
-          canEdit={pull.data.state === "open" && atLeast(role, "triage")}
-        />
-        {pinned?.data && (
-          <PinButton
-            username={username}
-            repo={repo}
-            number={Number(number)}
-            noun="pull request"
-            pinned={pinned.data.pinned.some(
-              (thread) => thread.number === Number(number),
-            )}
-          />
-        )}
-      </aside>
-    </div>
+    </ReferencedThreads>
   );
 }

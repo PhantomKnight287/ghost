@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { ReferencedThreads } from "@/components/referenced-threads";
+import { timelineTexts } from "@/components/issues/common";
 import { UserLink } from "@/components/users/user-link";
 import { CommentBox } from "@/components/issues/comments";
 import { EditHistory } from "@/components/issues/edit-history";
@@ -59,91 +61,96 @@ export default async function IssuePage({
   const canTriage = atLeast(role, "triage");
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
-      <div className="flex min-w-0 flex-col gap-4">
-        <EditableField
-          username={username}
-          repo={repo}
-          number={Number(number)}
-          noun="issue"
-          field="body"
-          value={issue.data.body ?? ""}
-          canEdit={canEdit}
-          header={
-            <>
-              <UserLink
-                username={issue.data.authorUsername}
-                name={issue.data.authorName}
-                via={issue.data.viaApp}
-              />
-              <EditHistory
-                username={username}
-                repo={repo}
-                targetType="issue"
-                targetId={issue.data.id}
-                lastEdit={issue.data.lastEdit}
-              />
-            </>
-          }
-        />
-
-        <Timeline
-          username={username}
-          repo={repo}
-          number={Number(number)}
-          viewer={viewer}
-          canModerate={atLeast(role, "write")}
-          items={timeline.data?.timeline ?? []}
-          noun="issue"
-        />
-
-        <CommentBox
-          username={username}
-          repo={repo}
-          number={Number(number)}
-          signedIn={Boolean(viewer)}
-          state={issue.data.state}
-          canChangeState={canEdit || canTriage}
-        />
-      </div>
-
-      <aside className="flex flex-col gap-4 lg:pt-0">
-        <LabelEditor
-          username={username}
-          repo={repo}
-          number={Number(number)}
-          attached={issue.data.labels}
-          available={labels.data?.labels ?? []}
-          canEdit={canTriage}
-          canManage={atLeast(role, "write")}
-        />
-        <AssigneeEditor
-          username={username}
-          repo={repo}
-          number={Number(number)}
-          assignees={issue.data.assignedUsers}
-          viewer={viewer}
-          canEdit={canTriage}
-        />
-        {atLeast(role, "write") && (
-          <PinButton
+    <ReferencedThreads
+      repository={{ username, repo }}
+      texts={[issue.data.body, ...timelineTexts(timeline.data?.timeline ?? [])]}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <EditableField
             username={username}
             repo={repo}
             number={Number(number)}
             noun="issue"
-            pinned={issue.data.pinned}
+            field="body"
+            value={issue.data.body ?? ""}
+            canEdit={canEdit}
+            header={
+              <>
+                <UserLink
+                  username={issue.data.authorUsername}
+                  name={issue.data.authorName}
+                  via={issue.data.viaApp}
+                />
+                <EditHistory
+                  username={username}
+                  repo={repo}
+                  targetType="issue"
+                  targetId={issue.data.id}
+                  lastEdit={issue.data.lastEdit}
+                />
+              </>
+            }
           />
-        )}
-        {atLeast(role, "admin") && (
-          <div className="border-t pt-4">
-            <DeleteIssueButton
+
+          <Timeline
+            username={username}
+            repo={repo}
+            number={Number(number)}
+            viewer={viewer}
+            canModerate={atLeast(role, "write")}
+            items={timeline.data?.timeline ?? []}
+            noun="issue"
+          />
+
+          <CommentBox
+            username={username}
+            repo={repo}
+            number={Number(number)}
+            signedIn={Boolean(viewer)}
+            state={issue.data.state}
+            canChangeState={canEdit || canTriage}
+          />
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:pt-0">
+          <LabelEditor
+            username={username}
+            repo={repo}
+            number={Number(number)}
+            attached={issue.data.labels}
+            available={labels.data?.labels ?? []}
+            canEdit={canTriage}
+            canManage={atLeast(role, "write")}
+          />
+          <AssigneeEditor
+            username={username}
+            repo={repo}
+            number={Number(number)}
+            assignees={issue.data.assignedUsers}
+            viewer={viewer}
+            canEdit={canTriage}
+          />
+          {atLeast(role, "write") && (
+            <PinButton
               username={username}
               repo={repo}
               number={Number(number)}
+              noun="issue"
+              pinned={issue.data.pinned}
             />
-          </div>
-        )}
-      </aside>
-    </div>
+          )}
+          {atLeast(role, "admin") && (
+            <div className="border-t pt-4">
+              <DeleteIssueButton
+                username={username}
+                repo={repo}
+                number={Number(number)}
+              />
+            </div>
+          )}
+        </aside>
+      </div>
+    </ReferencedThreads>
   );
 }

@@ -11,6 +11,21 @@ export type IssueFilter = (typeof issueFilters)[number];
 export const issueSorts = ["created", "updated", "comments"] as const;
 export type IssueSort = (typeof issueSorts)[number];
 
+/** Everything people wrote in a thread: its comments, reviews and line comments. */
+export function timelineTexts(items: IssueTimelineItem[]) {
+  return items.flatMap((item) => {
+    if (item.kind === "comment") return [item.body];
+    if (item.kind !== "review") return [];
+    return [
+      item.body,
+      ...item.comments.flatMap(({ body, replies }) => [
+        body,
+        ...replies.map((reply) => reply.body),
+      ]),
+    ];
+  });
+}
+
 /** The longest body an issue takes, as on GitHub. */
 export const MAX_ISSUE_BODY = 20000;
 

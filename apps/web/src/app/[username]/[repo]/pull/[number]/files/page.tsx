@@ -1,3 +1,5 @@
+import { ReferencedThreads } from "@/components/referenced-threads";
+import { timelineTexts } from "@/components/issues/common";
 import { OwnersBadge } from "@/components/codeowners/owners-badge";
 import { ReviewDiff } from "@/components/pull-requests/review-diff";
 import {
@@ -98,49 +100,57 @@ export default async function PullRequestFilesPage({
   ).flat();
 
   return (
-    <ReviewDiff
-      // a new head or base remounts, so the viewed marks, patches and blobs all come from one render
-      key={`${summary.data.from}..${summary.data.to}`}
-      username={username}
-      repo={repo}
-      number={Number(number)}
-      viewer={viewer}
-      canModerate={atLeast(role, "write")}
-      from={summary.data.from}
-      to={summary.data.to}
-      files={summary.data.files}
-      ignoreWhitespace={ignoreWhitespace}
-      headers={Object.fromEntries(
-        Object.entries(owners).map(([file, logins]) => [
-          file,
-          <OwnersBadge
-            key={file}
-            logins={logins}
-            mine={logins.some((login) => mine.has(login))}
-          />,
-        ]),
-      )}
-      // pinned to the listed range, so a lazy patch never shows a later head than the viewed marks were made against
-      patchUrl={`${API_URL}/api/repositories/${username}/${repo}/pulls/${number}/patch?${new URLSearchParams({ from: summary.data.from, to: summary.data.to })}`}
-      reviews={(timeline.data?.timeline ?? []).filter(
-        (item): item is PullRequestReview => item.kind === "review",
-      )}
-      pending={pending?.data?.review ?? null}
-      // lines placed at another head would put threads on the wrong ones, so a mismatch places none
-      lines={
-        threads.data?.from === summary.data.from &&
-        threads.data.to === summary.data.to
-          ? threads.data.lines
-          : null
-      }
-      checkAnnotations={checkAnnotations}
-      open={pull.data.state === "open"}
-      isAuthor={viewer === pull.data.authorUsername}
-      baseBlobUrl={`${API_URL}/api/repositories/${username}/${repo}/blob`}
-      blobUrl={
-        pull.data.head.username &&
-        `${API_URL}/api/repositories/${pull.data.head.username}/${pull.data.head.slug}/blob`
-      }
-    />
+    <ReferencedThreads
+      repository={{ username, repo }}
+      texts={timelineTexts([
+        ...(timeline.data?.timeline ?? []),
+        ...(pending?.data?.review ? [pending.data.review] : []),
+      ])}
+    >
+      <ReviewDiff
+        // a new head or base remounts, so the viewed marks, patches and blobs all come from one render
+        key={`${summary.data.from}..${summary.data.to}`}
+        username={username}
+        repo={repo}
+        number={Number(number)}
+        viewer={viewer}
+        canModerate={atLeast(role, "write")}
+        from={summary.data.from}
+        to={summary.data.to}
+        files={summary.data.files}
+        ignoreWhitespace={ignoreWhitespace}
+        headers={Object.fromEntries(
+          Object.entries(owners).map(([file, logins]) => [
+            file,
+            <OwnersBadge
+              key={file}
+              logins={logins}
+              mine={logins.some((login) => mine.has(login))}
+            />,
+          ]),
+        )}
+        // pinned to the listed range, so a lazy patch never shows a later head than the viewed marks were made against
+        patchUrl={`${API_URL}/api/repositories/${username}/${repo}/pulls/${number}/patch?${new URLSearchParams({ from: summary.data.from, to: summary.data.to })}`}
+        reviews={(timeline.data?.timeline ?? []).filter(
+          (item): item is PullRequestReview => item.kind === "review",
+        )}
+        pending={pending?.data?.review ?? null}
+        // lines placed at another head would put threads on the wrong ones, so a mismatch places none
+        lines={
+          threads.data?.from === summary.data.from &&
+          threads.data.to === summary.data.to
+            ? threads.data.lines
+            : null
+        }
+        checkAnnotations={checkAnnotations}
+        open={pull.data.state === "open"}
+        isAuthor={viewer === pull.data.authorUsername}
+        baseBlobUrl={`${API_URL}/api/repositories/${username}/${repo}/blob`}
+        blobUrl={
+          pull.data.head.username &&
+          `${API_URL}/api/repositories/${pull.data.head.username}/${pull.data.head.slug}/blob`
+        }
+      />
+    </ReferencedThreads>
   );
 }

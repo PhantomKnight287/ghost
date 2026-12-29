@@ -606,6 +606,18 @@
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
+  .markdown a.reference {
+    font-weight: 500;
+    color: inherit;
+    text-decoration: none;
+  }
+  .markdown a.reference:hover {
+    text-decoration: underline;
+  }
+  .markdown .reference-number {
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
   .markdown img {
     display: inline;
     max-width: 100%;
