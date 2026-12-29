@@ -25,6 +25,7 @@ const idOf = (link: Link, side: Side) =>
 /** The `Store` in memory, for the `sync/*`, pipeline and route tests. `store.test.ts` runs the same assertions against it and the Postgres store. */
 export function fakeStore(seed: { syncs?: SyncRow[] } = {}): FakeStore {
   let jobIds = 0;
+  let activityIds = 0;
   const store: FakeStore = {
     links: [],
     refs: [],
@@ -108,13 +109,30 @@ export function fakeStore(seed: { syncs?: SyncRow[] } = {}): FakeStore {
       );
     },
     async addActivity(entry) {
-      store.activity.push({ ...entry, at: new Date() });
+      store.activity.push({ ...entry, id: ++activityIds, at: new Date() });
     },
-    async listActivity(syncId, limit) {
+    async listActivity(syncId, limit, filter = {}) {
+      const { before, direction, problems, kinds } = filter;
+      const search = filter.search?.toLowerCase();
       return store.activity
-        .filter((a) => a.syncId === syncId)
+        .filter(
+          (a) =>
+            a.syncId === syncId &&
+            (!before || a.id < before) &&
+            (!direction || a.direction === direction) &&
+            (!problems || a.error !== null) &&
+            (!kinds || kinds.includes(a.kind)) &&
+            (!search ||
+              a.summary.toLowerCase().includes(search) ||
+              a.error?.toLowerCase().includes(search)),
+        )
         .slice(-limit)
         .reverse();
+    },
+    async hasActivity(syncId, summary) {
+      return store.activity.some(
+        (a) => a.syncId === syncId && a.summary === summary,
+      );
     },
     async getSync(id) {
       return store.syncs.find((s) => s.id === id) ?? null;
@@ -167,9 +185,6 @@ export function fakeStore(seed: { syncs?: SyncRow[] } = {}): FakeStore {
     },
     async prune(now) {
       const day = 24 * 60 * 60 * 1000;
-      store.activity = store.activity.filter(
-        (a) => now.getTime() - a.at.getTime() <= 30 * day,
-      );
       store.deliveries = store.deliveries.filter(
         (d) => now.getTime() - d.receivedAt.getTime() <= 7 * day,
       );

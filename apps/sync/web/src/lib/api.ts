@@ -32,12 +32,15 @@ export type FlaggedRef = {
   reason: string;
 };
 export type Activity = {
+  id: number;
   at: string;
   direction: Side | null;
   kind: string;
   summary: string;
   error: string | null;
 };
+/** `next` is the `before` of the page after this one, or null at the end of the log. */
+export type ActivityPage = { entries: Activity[]; next: number | null };
 export type LinkKind =
   | "issue"
   | "pull"
@@ -52,7 +55,6 @@ export type SyncDetail = {
   sync: Sync;
   flagged: FlaggedRef[];
   counts: SyncCounts;
-  activity: Activity[];
   installUrl: Record<Side, string>;
   webUrl: Record<Side, string>;
 };

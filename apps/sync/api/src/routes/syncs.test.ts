@@ -20,6 +20,7 @@ function setup() {
   const rest = fakeRest();
   const reconciled: string[] = [];
   const removed: string[] = [];
+  const cleaned: string[] = [];
   const deps: RouteDeps = {
     store,
     currentUser: async (c) =>
@@ -35,6 +36,7 @@ function setup() {
     },
     compareRefs: async () => ({ toGhost: 0, toGitHub: 0, diverged: 0 }),
     reconcileNow: (id) => reconciled.push(id),
+    cleanUpNow: (id) => cleaned.push(id),
     removeMirror: async (id) => {
       removed.push(id);
     },
@@ -42,7 +44,7 @@ function setup() {
   const app = syncRoutes(deps);
   const call = (method: string, path: string, user: string | null = "user-1") =>
     app.request(path, { method, headers: user ? { "x-test-user": user } : {} });
-  return { call, store, rest, reconciled, removed };
+  return { call, store, rest, reconciled, removed, cleaned };
 }
 
 describe("reading", () => {
@@ -54,7 +56,7 @@ describe("reading", () => {
     expect(body.syncs.map((s) => s.id)).toEqual(["mine"]);
   });
 
-  test("GET /api/syncs/:id has flagged refs and recent activity, newest first", async () => {
+  test("GET /api/syncs/:id has flagged refs and the install links", async () => {
     const { call, store } = setup();
     await store.flagRef("mine", "refs/heads/main", {
       ghost: "b",
@@ -62,34 +64,70 @@ describe("reading", () => {
       reason: "diverged",
     });
     await store.setBase("mine", "refs/heads/ok", "a");
-    await store.addActivity({
-      syncId: "mine",
-      direction: "github",
-      kind: "issue",
-      summary: "first",
-      error: null,
-    });
-    await store.addActivity({
-      syncId: "mine",
-      direction: "ghost",
-      kind: "pull",
-      summary: "second",
-      error: null,
-    });
     const body = (await (await call("GET", "/api/syncs/mine")).json()) as {
       sync: { id: string };
       flagged: unknown[];
-      activity: { summary: string }[];
     };
     expect(body.sync.id).toBe("mine");
     expect(body.flagged).toEqual([
       { name: "refs/heads/main", ghost: "b", github: "c", reason: "diverged" },
     ]);
-    expect(body.activity.map((a) => a.summary)).toEqual(["second", "first"]);
     expect((body as unknown as { installUrl: unknown }).installUrl).toEqual({
       ghost: "g",
       github: "h",
     });
+  });
+
+  test("the log comes a page at a time, newest first, until none is left", async () => {
+    const { call, store } = setup();
+    for (let n = 1; n <= 51; n++)
+      await store.addActivity({
+        syncId: "mine",
+        direction: null,
+        kind: "refs",
+        summary: `entry ${n}`,
+        error: null,
+      });
+    const page = async (query = "") =>
+      (await (
+        await call("GET", `/api/syncs/mine/activity${query}`)
+      ).json()) as {
+        entries: { summary: string }[];
+        next: number | null;
+      };
+    const first = await page();
+    expect(first.entries).toHaveLength(50);
+    expect(first.entries[0]?.summary).toBe("entry 51");
+    const second = await page(`?before=${first.next}`);
+    expect(second.entries.map((e) => e.summary)).toEqual(["entry 1"]);
+    expect(second.next).toBeNull();
+  });
+
+  test("the log narrows by every filter at once, and refuses one it does not know", async () => {
+    const { call, store } = setup();
+    const add = (
+      kind: string,
+      summary: string,
+      error: string | null = null,
+      direction: "ghost" | "github" = "ghost",
+    ) => store.addActivity({ syncId: "mine", direction, kind, summary, error });
+    await add("review", "wanted", "refused");
+    await add("review", "fine");
+    await add("issue", "wanted", "refused");
+    await add("review_comment", "wanted", "refused", "github");
+    const response = await call(
+      "GET",
+      "/api/syncs/mine/activity?direction=ghost&problems=true&kinds=review,review_comment&search=REFUSED",
+    );
+    const body = (await response.json()) as { entries: { kind: string }[] };
+    expect(body.entries).toEqual([
+      expect.objectContaining({ kind: "review", summary: "wanted" }),
+    ]);
+    for (const query of ["before=x", "search=a%00b"])
+      expect(
+        (await call("GET", `/api/syncs/mine/activity?${query}`)).status,
+      ).toBe(400);
+    expect((await call("GET", "/api/syncs/theirs/activity")).status).toBe(404);
   });
 
   test("GET /api/syncs/:id counts synced refs and paired items", async () => {
@@ -137,6 +175,15 @@ describe("reading", () => {
 });
 
 describe("actions", () => {
+  test("cleanup is logged and queued", async () => {
+    const { call, store, cleaned } = setup();
+    expect((await call("POST", "/api/syncs/mine/cleanup")).status).toBe(200);
+    expect(cleaned).toEqual(["mine"]);
+    expect(store.activity.map((a) => a.summary)).toEqual([
+      "Fork branch cleanup requested",
+    ]);
+  });
+
   test("pause, then resume reconciles", async () => {
     const { call, store, reconciled } = setup();
     expect((await call("POST", "/api/syncs/mine/pause")).status).toBe(200);

@@ -1,7 +1,9 @@
 import type { Remote } from "../git.ts";
+import { RateLimitedError } from "../rest.ts";
 import { other, type Side } from "../side.ts";
 import type { RefFlag } from "../store.ts";
-import type { SyncContext } from "./context.ts";
+import { repoPath, type SyncContext } from "./context.ts";
+import { isHistory } from "./history.ts";
 import { syncStatuses } from "./statuses.ts";
 
 export type RefState = {
@@ -42,10 +44,34 @@ export function decideRef({
 
 const short = (sha: string | null) => sha?.slice(0, 7) ?? "deleted";
 
-/** Brings every branch and tag (or only `only`) into agreement. `ghost-pr/*` heads belong to pull requests. Returns each side's refs as last fetched. */
-export async function syncRefs(ctx: SyncContext, only?: string[]) {
+/** The branch that stands on the other side for the head of `side`'s fork pull request `number`, since a host cannot see the other's forks. */
+export const forkBranch = (side: Side, number: number) =>
+  `${side}-pr/${number}`;
+/** Any branch under a kept name: the side whose fork it stands for, and the pull request's number unless a person named it. */
+export const FORK_BRANCH = /^refs\/heads\/(ghost|github)-pr\/(\d+$)?/;
+/** How long before a fetch an item must have last changed for that fetch to have seen its commits, allowing for clocks that differ. */
+const CLOCK_MARGIN_MS = 60_000;
+
+async function fetchRefs(ctx: SyncContext, remotes: Record<Side, Remote>) {
+  const at = Date.now();
+  const refs = await ctx.git.fetchBoth(ctx.dir, remotes);
+  ctx.fetched = { at, refs };
+  return refs;
+}
+
+/** Brings every branch and tag (or only `only`) into agreement. `ghost-pr/*` and `github-pr/*` heads belong to pull requests. `changedAt`, when the item asking last changed, lets a run over many items reuse a fetch made since; a stale one only costs a refused push, as every push names the commit it replaces. Returns each side's refs as last fetched. */
+export async function syncRefs(
+  ctx: SyncContext,
+  only?: string[],
+  changedAt?: string,
+) {
   const remotes = await ctx.remote();
-  let fetched = await ctx.git.fetchBoth(ctx.dir, remotes);
+  let fetched =
+    ctx.fetched &&
+    changedAt &&
+    Date.parse(changedAt) < ctx.fetched.at - CLOCK_MARGIN_MS
+      ? ctx.fetched.refs
+      : await fetchRefs(ctx, remotes);
   const stored = await ctx.store.listRefs(ctx.sync.id);
   const names = new Set([
     ...fetched.ghost.keys(),
@@ -65,30 +91,87 @@ export async function syncRefs(ctx: SyncContext, only?: string[]) {
       fetched.github.get(name) === setup.github[name]
     )
       continue;
-    if (name.startsWith("refs/heads/ghost-pr/")) continue;
+    const reserved = FORK_BRANCH.exec(name);
+    if (reserved) {
+      const [, fork, number] = reserved;
+      const side = fork as Side;
+      const row = stored.find((r) => r.name === name);
+      // A stand-in has a number, is never on its fork's own side, and was pushed by Ghost Sync; any other branch here is a person's.
+      if (
+        !number ||
+        fetched[side].has(name) ||
+        (!row && !(await ctx.store.findLink(ctx.sync.id, "pull", side, number)))
+      )
+        await noteReserved(ctx, name);
+      else if (!only && row?.diverged)
+        await ctx.store.enqueueJob(ctx.sync.id, {
+          kind: "pull",
+          from: side,
+          number: Number(number),
+        });
+      continue;
+    }
     for (let attempt = 1; ; attempt++) {
-      const outcome = await syncRef(
-        ctx,
-        remotes,
-        name,
-        fetched.ghost.get(name) ?? null,
-        fetched.github.get(name) ?? null,
-      );
+      const outcome = await syncRef(ctx, remotes, name, fetched);
       // A lease failure means a person pushed between our fetch and our push: compare again once against what they pushed.
       if (outcome !== "lease" || attempt === 2) break;
-      fetched = await ctx.git.fetchBoth(ctx.dir, remotes);
+      fetched = await fetchRefs(ctx, remotes);
     }
   }
   return fetched;
+}
+
+/** Says once that a person's branch is not synced for its name. */
+async function noteReserved(ctx: SyncContext, name: string) {
+  const summary = `${name.slice("refs/heads/".length)} is not synced: names under ghost-pr/ and github-pr/ are kept for pull requests from forks`;
+  if (await ctx.store.hasActivity(ctx.sync.id, summary)) return;
+  await ctx.store.addActivity({
+    syncId: ctx.sync.id,
+    direction: null,
+    kind: "refs",
+    summary,
+    error: null,
+  });
+}
+
+/** Queues every open pull request `branch` was holding up while its sides differed: one not copied yet, or one whose other half already closed. Nothing else would bring them back until someone touched them. */
+async function requeueWaiting(ctx: SyncContext, branch: string) {
+  const open = { ghost: new Set<string>(), github: new Set<string>() };
+  for (const side of ["ghost", "github"] as const)
+    for (const filter of [
+      `base=${encodeURIComponent(branch)}`,
+      `head=${encodeURIComponent(`${ctx.repo[side].owner}:${branch}`)}`,
+    ])
+      for await (const pull of ctx.rest[side].paginate<{
+        number: number;
+        updated_at?: string;
+      }>(`${repoPath(ctx, side)}/pulls?state=open&${filter}`))
+        if (!isHistory(ctx, null, pull.updated_at))
+          open[side].add(String(pull.number));
+  for (const side of ["ghost", "github"] as const) {
+    const to = other(side);
+    for (const number of open[side]) {
+      const link = await ctx.store.findLink(ctx.sync.id, "pull", side, number);
+      const half = link && (to === "ghost" ? link.ghostId : link.githubId);
+      if (half && open[to].has(half)) continue;
+      await ctx.store.enqueueJob(
+        ctx.sync.id,
+        half
+          ? { kind: "pull", from: to, number: Number(half) }
+          : { kind: "pull", from: side, number: Number(number) },
+      );
+    }
+  }
 }
 
 async function syncRef(
   ctx: SyncContext,
   remotes: Record<Side, Remote>,
   name: string,
-  ghost: string | null,
-  github: string | null,
+  fetched: Record<Side, Map<string, string>>,
 ) {
+  const ghost = fetched.ghost.get(name) ?? null;
+  const github = fetched.github.get(name) ?? null;
   const row = await ctx.store.getRef(ctx.sync.id, name);
   // A ref both sides agreed on when a sync started without backfill has that commit as its base until one is recorded.
   const setup = ctx.sync.refsAtSetup;
@@ -106,14 +189,35 @@ async function syncRef(
   });
 
   // A ref still where both sides had it at setup agrees, but only a recorded base tells pull requests so.
-  if (action.kind === "none" && (row?.baseSha || ghost === null)) return "done";
-  if (action.kind === "record" || action.kind === "none") {
-    await ctx.store.setBase(
-      ctx.sync.id,
-      name,
-      action.kind === "record" ? action.sha : ghost,
-    );
+  if (
+    action.kind === "none" &&
+    !row?.diverged &&
+    (row?.baseSha || ghost === null)
+  )
+    return "done";
+  // Queued before the flag is cleared, so a failure here leaves the flag for the next pass to try again, and must not stop the remaining refs from syncing.
+  const settle = async (sha: string | null) => {
+    if (row?.diverged && name.startsWith("refs/heads/")) {
+      const branch = name.slice("refs/heads/".length);
+      try {
+        await requeueWaiting(ctx, branch);
+      } catch (error) {
+        if (error instanceof RateLimitedError) throw error;
+        await ctx.store.addActivity({
+          syncId: ctx.sync.id,
+          direction: null,
+          kind: "refs",
+          summary: `Could not list the pull requests waiting for ${branch}`,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
+    }
+    await ctx.store.setBase(ctx.sync.id, name, sha);
     await forgetSetup(ctx, name);
+  };
+  if (action.kind === "record" || action.kind === "none") {
+    await settle(action.kind === "record" ? action.sha : ghost);
     return "done";
   }
   if (action.kind === "diverged") {
@@ -133,7 +237,9 @@ async function syncRef(
     action.expected,
   );
   if (pushed.ok) {
-    await ctx.store.setBase(ctx.sync.id, name, action.sha);
+    if (action.sha === null) fetched[action.to].delete(name);
+    else fetched[action.to].set(name, action.sha);
+    await settle(action.sha);
     const verb =
       action.sha === null
         ? "Deleted"
@@ -148,7 +254,6 @@ async function syncRef(
       summary,
       error: null,
     });
-    await forgetSetup(ctx, name);
     // Statuses reported before the commit arrived were skipped then; the commit is here now.
     if (action.sha !== null)
       await syncStatuses(ctx, other(action.to), action.sha);

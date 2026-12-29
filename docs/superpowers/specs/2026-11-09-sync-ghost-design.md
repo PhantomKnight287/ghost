@@ -96,7 +96,7 @@ Who can do what: a signed-in user who is an admin of both repositories, both cov
 
 ### Lifecycle (Claude's calls; the user saw them and did not object)
 
-- **Delete:** stops syncing and removes the sync's links, bases, activity and bare repository. Both repositories are left untouched; neither is ever deleted. `ghost-pr/*` branches already on GitHub are left too.
+- **Delete:** stops syncing and removes the sync's links, bases, activity and bare repository. Both repositories are left untouched; neither is ever deleted. `ghost-pr/*` branches already on GitHub and `github-pr/*` branches on Ghost are left too.
 - **Pause:** incoming webhooks for the sync are acknowledged and dropped. Resume runs a reconcile to catch up. Deletions made while paused are not caught (as with downtime).
 - **Owner lost access** (user decision, 2026-11-09): every reconcile checks, with the creator's user tokens (refreshed as needed), that the creator still exists and is an admin of both repositories. If not, the sync stops with status `disconnected` and the reason "owner lost access". Webhooks for it are dropped. It resumes only if the creator regains admin on both and presses Resume (or another admin of both deletes it and creates a new one).
 - **Disconnected:** an app uninstalled or suspended, or a repository removed from an installation, on either side (from `installation.*` / `installation_repositories` events, or a 401/404 on use). Sync stops; the page says which side and links to fix it. Nothing is deleted. When the installation covers the repository again, the sync resumes with a reconcile.
@@ -127,8 +127,8 @@ Branches and tags sync both ways. Ghost Sync keeps, per sync and ref, the **base
 Pull requests sync both ways, whichever side they are opened on. The bot opens the counterpart with the same head, base, title, body (attributed) and draft state, after the head and base refs are synced. Edits, closing, reopening, ready for review and converting to draft follow both ways.
 
 - **Merged on one side:** the base branch's new commits reach the other side through Code. The counterpart is then marked merged if that host sees it as merged (a plain merge), otherwise the bot closes it with a "Merged on Ghost" / "Merged on GitHub" comment. If the base has diverged, the counterpart stays open and the divergence is flagged.
-- **Pull requests from forks on Ghost:** the head is fetched from the base repository's `refs/pull/<number>/head` and pushed to `ghost-pr/<number>` on GitHub, which heads the GitHub pull request. This branch belongs to Ghost Sync: it follows the fork's head exactly (including force-pushes) and is deleted when the pull request closes (Claude's call; the user confirmed fork pull requests are mirrored).
-- **Pull requests from forks on GitHub:** not synced (user decision, 2026-11-09, for the first sync; Claude's call to keep it for later ones, since on a public mirror it would push any stranger's code into the Ghost repository). They are listed as skipped in activity.
+- **Pull requests from forks on Ghost:** the head is fetched from the base repository's `refs/pull/<number>/head` and pushed to `ghost-pr/<number>` on GitHub, which heads the GitHub pull request. This branch belongs to Ghost Sync: it follows the fork's head exactly (including force-pushes) while the pull request is open, and stays when it closes (Claude's call; the user confirmed fork pull requests are mirrored).
+- **Pull requests from forks on GitHub:** copied to Ghost the same way, from `github-pr/<number>` there. See [0050](../../0050-ghost-sync-copies-github-forks-to-a-branch.md).
 
 ### Reviews
 
@@ -153,9 +153,9 @@ Both ways, never with power: a review from one side lands on the other as a comm
 A new sync has no base for any ref. The first reconcile:
 
 1. **Refs:** a ref on one side only is created on the other. A ref on both sides at the same commit records the base. A ref on both sides at different commits fast-forwards if one contains the other, otherwise it is diverged and flagged. Nothing is overwritten or deleted.
-2. **Open pull requests on both sides** (except fork pull requests on GitHub), with their reviews, review comments, comments and labels, are copied to the other side and linked. A pull request whose head or base ref is diverged is still created if both refs exist on the other side; otherwise it is skipped with an activity entry and picked up once the refs agree.
+2. **Open pull requests on both sides** (forks' included), with their reviews, review comments, comments and labels, are copied to the other side and linked. A pull request whose head or base ref is diverged is skipped with an activity entry and picked up once the refs agree.
 3. **Open issues on both sides**, with comments and labels, are copied and linked.
-4. Closed issues and pull requests are copied too, by the same rules as open ones (user decision, 2026-11-09). A closed or merged pull request is created on the other side and then closed (with a "Merged on X" comment if it was merged) when the host accepts it. When the host refuses (head branch gone, or no commits between base and head, as for most merged pull requests), it is skipped with an activity entry (user decision, 2026-11-09). No placeholder issue is made.
+4. Closed issues and pull requests are copied too, by the same rules as open ones (user decision, 2026-11-09). A closed or merged pull request is created on the other side and then closed (with a "Merged on X" comment if it was merged) when the host accepts it. When the host refuses (head branch gone, or no commits between base and head, as for most merged pull requests), it is skipped with an activity entry (user decision, 2026-11-09). A fork's pull request that closed before it was copied is always skipped, with an activity entry. No placeholder issue is made.
 5. **Twins are paired, not copied** (user decision, 2026-11-23). People who kept both sides by hand before Ghost Sync have the same issue or pull request on each side. Before copying an unlinked item, Ghost Sync looks on the other side for its twin. For an issue, the twin is the only unlinked issue there with the exact same title. For a pull request, it is the only unlinked pull request from the same head branch into the same base, or, among several, the only one with the same title. Items Ghost Sync wrote are never twins. A twin is linked and nothing is written: fields that differ, such as bodies that link each other, are agreed to differ and stay as they are until a person changes one side. From then on the pair follows each other like any linked pair, but each twin keeps its own comments, reviews and line comments from before pairing: only those written after are copied. Without exactly one twin, the item is copied as before.
 
 **Skip history** (user decision, 2026-11-23). The new-sync form has a "Skip history" checkbox, off by default. With it on, the first run copies nothing: it records where every ref stands on each side and goes straight to active. From then on only work done after the sync started is copied. A ref is synced once someone moves it, or a webhook or pull request names it. An issue or pull request is copied once someone works on it, without the comments and reviews written before the sync started. Reconcile never looks back past the sync's start.
@@ -221,7 +221,7 @@ Tables in `@ghost/sync-db` (shape is the builder's; this is what must be stored)
   - Labels keyed on Ghost by UUID and on GitHub by name.
   - Check runs keyed by their ids on both sides.
 - `delivery`: `(side, delivery_id, received_at)`. Seen before means acknowledge and drop. Pruned after 7 days.
-- `activity`: `(sync, at, direction, kind, summary, error)`, feeding the sync page. Pruned after 30 days (Claude's call). Summaries name items and people, never tokens or bodies.
+- `activity`: `(sync, at, direction, kind, summary, error)`, feeding the sync page, which loads it a page at a time. Kept for as long as the sync. Summaries name items and people, never tokens or bodies.
 
 Repository ids, not names, identify a sync's repositories, so a rename on either side does not break it. Names are refreshed for display.
 

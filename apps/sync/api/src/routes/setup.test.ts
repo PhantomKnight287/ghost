@@ -64,6 +64,7 @@ function setup(
     },
     compareRefs: async () => ({ toGhost: 1, toGitHub: 2, diverged: 0 }),
     reconcileNow: (syncId) => reconciled.push(syncId),
+    cleanUpNow: () => {},
     removeMirror: async () => {},
   };
   const app = setupRoutes(deps);
