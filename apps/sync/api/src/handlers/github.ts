@@ -20,7 +20,7 @@ type GitHubPayload = {
   changes?: { name?: { from: string } };
   check_run?: { id: number };
   sha?: string;
-  release?: { id: number; tag_name: string };
+  release?: { id: number; tag_name: string; draft?: boolean };
 };
 
 const PULL_ACTIONS = new Set([
@@ -151,11 +151,14 @@ function actionOf(event: string, body: GitHubPayload): SyncAction | null {
     case "release":
       if (!body.release) return null;
       if (verb === "deleted")
-        return {
-          kind: "release_deleted",
-          from: "github",
-          key: String(body.release.id),
-        };
+        // A draft is its own side's business, one taken back from a published release included.
+        return body.release.draft
+          ? null
+          : {
+              kind: "release_deleted",
+              from: "github",
+              key: String(body.release.id),
+            };
       return verb === "published" || verb === "edited"
         ? { kind: "release", from: "github", tag: body.release.tag_name }
         : null;

@@ -83,6 +83,9 @@ function latestReleaseId(repositoryId: string) {
   return sql`(select ${schema.release.id} from ${schema.release} where ${schema.release.repositoryId} = ${repositoryId} and not ${schema.release.isDraft} and not ${schema.release.isPrerelease} order by ${schema.release.latestAt} desc nulls last, ${schema.release.publishedAt} desc, ${schema.release.id} desc limit 1)`;
 }
 
+const isLatestIn = (repositoryId: string) =>
+  sql<boolean>`coalesce(${schema.release.id} = ${latestReleaseId(repositoryId)}, false)`;
+
 @Injectable()
 export class ReleasesService {
   constructor(
@@ -304,12 +307,20 @@ export class ReleasesService {
 
     const updated = await this.db.transaction(async (tx) => {
       const [before] = await tx
-        .select(editableColumns)
+        .select({ ...editableColumns, publishedAt: schema.release.publishedAt })
         .from(schema.release)
         .where(this.ownRelease(repository, id))
         .for('update');
       if (!before) throw new ReleaseNotFoundError();
       const staysDraft = body.isDraft ?? before.isDraft;
+      const isLatest = async () => {
+        const [found] = await tx
+          .select({ latest: isLatestIn(repository.id) })
+          .from(schema.release)
+          .where(this.ownRelease(repository, id));
+        return found?.latest ?? false;
+      };
+      const wasLatest = makeLatest !== undefined && (await isLatest());
 
       const [row] = await tx
         .update(schema.release)
@@ -327,10 +338,8 @@ export class ReleasesService {
             publishedAt: sql`coalesce(${schema.release.publishedAt}, now())`,
           }),
           ...(makeLatest === undefined &&
-            before.isDraft &&
-            !staysDraft && {
-              latestAt: sql`coalesce(${schema.release.latestAt}, now())`,
-            }),
+            before.publishedAt === null &&
+            !staysDraft && { latestAt: new Date() }),
           ...(makeLatest === true && !staysDraft && { latestAt: new Date() }),
           ...(makeLatest === false && { latestAt: null }),
         })
@@ -342,7 +351,7 @@ export class ReleasesService {
         actorId: target.requesterId,
       };
       // GitHub sends `edited` only for a change, so publishing an already published release again is silent.
-      const changes = await recordEdit(tx, {
+      const edited = await recordEdit(tx, {
         repositoryId: repository.id,
         targetType: 'release',
         targetId: row.id,
@@ -355,7 +364,15 @@ export class ReleasesService {
           isPrerelease: row.isPrerelease,
         },
       });
-      if (changes) {
+      // The mark is not text whose earlier versions are kept, so it is only told of.
+      const latest = makeLatest !== undefined && (await isLatest());
+      const changes = {
+        ...edited,
+        ...(latest !== wasLatest && {
+          isLatest: { from: wasLatest, to: latest },
+        }),
+      };
+      if (Object.keys(changes).length > 0) {
         await publishEvent(tx, {
           type: 'release.edited',
           ...event,
@@ -390,6 +407,7 @@ export class ReleasesService {
         id: schema.release.id,
         tagName: schema.release.tagName,
         name: schema.release.name,
+        isDraft: schema.release.isDraft,
       })
       .from(schema.release)
       .where(this.ownRelease(repository, id));
@@ -590,7 +608,7 @@ export class ReleasesService {
         body: schema.release.body,
         isDraft: schema.release.isDraft,
         isPrerelease: schema.release.isPrerelease,
-        isLatest: sql<boolean>`coalesce(${schema.release.id} = ${latestReleaseId(repository.id)}, false)`,
+        isLatest: isLatestIn(repository.id),
         authorUsername: schema.user.username,
         authorName: schema.user.name,
         sourceCommitSha: schema.release.sourceCommitSha,

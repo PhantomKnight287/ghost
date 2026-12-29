@@ -153,6 +153,8 @@ Both ways, never with power: a review from one side lands on the other as a comm
 - Published releases, from either side: title, notes, pre-release mark, files, and which release is the latest. Edits and deletions carry over. The notes are copied as written, without attribution.
 - Drafts stay on their own side, and so does taking a release back to a draft.
 - A release waits until its tag is at the same commit on both sides, so neither host makes a tag of its own.
+- A copy with files is made as a draft and published once they are in. A release GitHub moves to another tag is made again on Ghost the same way, and the old one goes last.
+- Files count as the same only when their bytes match, since deleting one deletes its copy.
 - Releases both sides already have for a tag are paired; each keeps its own text until someone edits it, and gets the files it lacks.
 - Neither host sends an event for a file added to or removed from a published release, so the reconcile pass carries those.
 

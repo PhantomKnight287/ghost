@@ -337,14 +337,216 @@ describe.skipIf(!databaseUrl)("releases", () => {
       expect(view(side)[0]?.assets).toEqual(["a: 1"]);
   });
 
-  test("a different file of the same name on each side is left alone", async () => {
+  for (const other of ["other", "two"])
+    test(`a different file of the same name on each side is left alone, whatever its size: ${other}`, async () => {
+      syncId = await world.pair();
+      await publish("ghost", "v1");
+      await world.settle();
+      await upload("ghost", "v1", "a", "one");
+      await upload("github", "v1", "a", other);
+      await reconcile();
+      const [asset] = release("ghost", "v1")?.assets ?? [];
+      await as("ghost").request(
+        "DELETE",
+        `/repos/${REPO.ghost}/releases/assets/${asset?.id}`,
+      );
+      await reconcile();
+      for (const side of ["ghost", "github"] as const)
+        expect(view(side)[0]?.assets).toEqual([`a: ${other}`]);
+    });
+
+  test("deleting a release taken back to a draft leaves the published copy", async () => {
+    syncId = await world.pair();
+    for (const [side, tag] of [
+      ["ghost", "v1"],
+      ["github", "v2"],
+    ] as const) {
+      await publish(side, tag, {}, { a: "1" });
+      await world.settle();
+      await edit(side, tag, { draft: true });
+      await world.settle();
+      await remove(side, tag);
+      await world.settle();
+    }
+    expect(view("github").map((each) => each.tag)).toEqual(["v1"]);
+    expect(view("ghost").map((each) => each.tag)).toEqual(["v2"]);
+  });
+
+  test("deleting a release forgets its files too", async () => {
+    syncId = await world.pair();
+    await publish("ghost", "v1", {}, { a: "1" });
+    await world.settle();
+    expect(await world.store.countLinks(syncId)).toMatchObject({
+      release_asset: 1,
+    });
+    await remove("ghost", "v1");
+    await world.settle();
+    expect(await world.store.countLinks(syncId)).toEqual({});
+  });
+
+  test("a copy moved to another tag keeps its files and mark, and the old one stays until the tag syncs", async () => {
+    syncId = await world.pair();
+    await publish("ghost", "v1", { body: "Notes" }, { a: "1" });
+    await world.settle();
+    await upload("ghost", "v1", "late", "2");
+    world.ghost.tag(REPO.ghost, "v2", main);
+    const elsewhere = world.github.push(REPO.github, "other", "elsewhere");
+    world.github.tag(REPO.github, "v2", elsewhere);
+    await edit("github", "v1", { tag_name: "v2" });
+    await world.settle();
+    expect(view("ghost")).toMatchObject([
+      { tag: "v1", assets: ["a: 1", "late: 2"] },
+    ]);
+
+    world.github.tag(REPO.github, "v2", main);
+    await world.settle();
+    world.ghost.settings.refuseUploads = true;
+    await reconcile();
+    expect(release("ghost", "v1")?.assets).toHaveLength(2);
+    expect(release("ghost", "v2")?.draft).toBe(true);
+    world.ghost.settings.refuseUploads = false;
+    const ids = () => release("github", "v2")?.assets.map(({ id }) => id);
+    const before = ids();
+    await reconcile();
+    expect(ids()).toEqual(before);
+    await reconcile();
+    for (const side of ["ghost", "github"] as const)
+      expect(view(side)).toMatchObject([
+        { tag: "v2", body: "Notes", assets: ["a: 1", "late: 2"] },
+      ]);
+    expect(latest()).toEqual(["v2", "v2"]);
+    expect(await world.store.countLinks(syncId)).toMatchObject({
+      release: 1,
+      release_asset: 2,
+    });
+  });
+
+  test("files wait while the tag stands at different commits", async () => {
+    await publish("ghost", "v1", {}, { a: "1" });
+    const elsewhere = world.github.push(REPO.github, "other", "elsewhere");
+    world.github.tag(REPO.github, "v1", elsewhere);
+    await as("github").request("POST", `/repos/${REPO.github}/releases`, {
+      tag_name: "v1",
+    });
+    syncId = await world.pair();
+    expect(view("github")[0]?.assets).toEqual([]);
+    expect(await problems()).toContain("Ghost release v1 waits for its tag");
+  });
+
+  test("a side that cannot take the latest mark does not take the other's back", async () => {
+    syncId = await world.pair();
+    await publish("github", "v1");
+    await publish("github", "v2");
+    await world.settle();
+    await edit("github", "v1", { make_latest: "true" });
+    await world.settle();
+    await edit("ghost", "v2", { draft: true });
+    await world.settle();
+    await edit("github", "v2", { make_latest: "true" });
+    await world.settle();
+    await reconcile();
+    await reconcile();
+    expect(latest()).toEqual(["v1", "v2"]);
+  });
+
+  test("a move onto a tag another release still holds waits, mixing nothing", async () => {
+    syncId = await world.pair();
+    await publish("github", "v1", { body: "One" }, { a: "1" });
+    await publish("github", "v2", { body: "Two" }, { a: "2" });
+    await world.settle();
+    world.github.tag(REPO.github, "v3", main);
+    await edit("github", "v2", { tag_name: "v3" });
+    await edit("github", "v1", { tag_name: "v2" });
+    world.github.takeDeliveries();
+    for (let i = 0; i < 3; i++) await reconcile();
+    for (const side of ["ghost", "github"] as const)
+      expect(view(side)).toMatchObject([
+        { tag: "v2", body: "One", assets: ["a: 1"] },
+        { tag: "v3", body: "Two", assets: ["a: 2"] },
+      ]);
+  });
+
+  test("an interrupted copy is finished by the next reconcile", async () => {
+    syncId = await world.pair();
+    await publish("ghost", "v1", {}, { a: "1" });
+    await world.settle();
+    // As the crash left it: made and linked, neither filled nor published.
+    const copy = release("github", "v1");
+    if (!copy) throw new Error("not copied");
+    Object.assign(copy, { draft: true, assets: [] });
+    const link = await world.store.findLink(
+      syncId,
+      "release",
+      "github",
+      String(copy.id),
+    );
+    if (!link) throw new Error("not linked");
+    await world.store.saveLink({
+      ...link,
+      synced: { ...link.synced, staged: true },
+    });
+    await world.store.deleteLink(
+      syncId,
+      "release_asset",
+      "ghost",
+      String(release("ghost", "v1")?.assets[0]?.id),
+    );
+    await reconcile();
+    expect(copy.draft).toBe(false);
+    expect(view("github")).toEqual(view("ghost"));
+  });
+
+  test("a repository with immutable releases gets the files", async () => {
+    world.github.settings.immutable = true;
+    syncId = await world.pair();
+    await publish("ghost", "v1", {}, { a: "1" });
+    await world.settle();
+    expect(view("github")[0]?.assets).toEqual(["a: 1"]);
+    expect(latest()).toEqual(["v1", "v1"]);
+  });
+
+  test("files whose names differ only in punctuation are both copied", async () => {
+    syncId = await world.pair();
+    await publish("ghost", "v1", {}, { "app_1.sha256": "aaa" });
+    await world.settle();
+    await upload("ghost", "v1", "app-1.sha256", "bbb");
+    await reconcile();
+    expect(view("github")).toEqual(view("ghost"));
+  });
+
+  test("taking the latest back to a draft leaves the other side's mark, until a newer release", async () => {
+    syncId = await world.pair();
+    await publish("ghost", "v1");
+    await publish("ghost", "v2");
+    await world.settle();
+    await edit("ghost", "v2", { draft: true });
+    await world.settle();
+    await reconcile();
+    expect(latest()).toEqual(["v1", "v2"]);
+    await publish("ghost", "v3");
+    await world.settle();
+    expect(latest()).toEqual(["v3", "v3"]);
+  });
+
+  test("deleting a release leaves a counterpart taken back to a draft", async () => {
     syncId = await world.pair();
     await publish("ghost", "v1");
     await world.settle();
-    await upload("ghost", "v1", "a", "one");
-    await upload("github", "v1", "a", "other");
+    await edit("github", "v1", { draft: true });
+    await remove("ghost", "v1");
+    await world.settle();
+    expect(release("github", "v1")?.draft).toBe(true);
+  });
+
+  test("a host that will not list its releases does not stop issues", async () => {
+    syncId = await world.pair();
+    world.github.settings.refuseReleases = true;
+    await as("ghost").request("POST", `/repos/${REPO.ghost}/issues`, {
+      title: "Missed",
+    });
+    world.ghost.takeDeliveries();
     await reconcile();
-    expect(view("ghost")[0]?.assets).toEqual(["a: one"]);
-    expect(view("github")[0]?.assets).toEqual(["a: other"]);
+    expect(world.github.repo(REPO.github).items.size).toBe(1);
+    expect(await problems()).toContain("Releases not reconciled");
   });
 });

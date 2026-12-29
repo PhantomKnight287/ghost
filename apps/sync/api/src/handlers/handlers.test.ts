@@ -313,6 +313,13 @@ describe("Ghost events", () => {
       g({ kind: "release_deleted", from: "ghost", key: "r-1" }),
     ],
     [
+      "release.deleted for a draft",
+      ghost("release.deleted", {
+        release: { id: "r-1", tagName: "v1", isDraft: true },
+      }),
+      null,
+    ],
+    [
       "release.created, which a draft sends too",
       ghost("release.created", { release: { id: "r-1", tagName: "v1" } }),
       null,
@@ -626,6 +633,12 @@ describe("GitHub events", () => {
       "release",
       github("deleted", { release: { id: 7, tag_name: "v1" } }),
       h({ kind: "release_deleted", from: "github", key: "7" }),
+    ],
+    [
+      "release deleted while a draft",
+      "release",
+      github("deleted", { release: { id: 7, tag_name: "v1", draft: true } }),
+      null,
     ],
     [
       "release unpublished",

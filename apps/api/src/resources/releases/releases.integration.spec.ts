@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 
 import { createDatabase, type Database, type Pool, schema } from '@ghost/db';
+import { eq } from 'drizzle-orm';
 import { ConfigService } from '@nestjs/config';
 import { inArray } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -436,6 +437,40 @@ describe.skipIf(!CONNECTION)('releases', () => {
     expect(await latest()).toBe('v2');
     await update(draft.id, { isDraft: false });
     expect(await latest()).toBe('v3');
+
+    // only the first publication takes the mark
+    await update(draft.id, {}, false);
+    await update(draft.id, { isDraft: true });
+    await update(draft.id, { isDraft: false });
+    expect(await latest()).toBe('v2');
+  });
+
+  it('tells of a changed latest mark, and only of a change', async () => {
+    await releases.createRelease({ ...owner, body: { tagName: 'v1' } });
+    const { id } = await releases.createRelease({
+      ...owner,
+      body: { tagName: 'v2' },
+      makeLatest: false,
+    });
+    for (const makeLatest of [true, true, false])
+      await releases.updateRelease({ ...owner, id, body: {}, makeLatest });
+
+    const events = await db
+      .select({ payload: schema.outboxEvent.payload })
+      .from(schema.outboxEvent)
+      .where(eq(schema.outboxEvent.type, 'release.edited'))
+      .orderBy(schema.outboxEvent.createdAt);
+    expect(
+      events
+        .map(
+          ({ payload }) => payload as { releaseId: string; changes: unknown },
+        )
+        .filter(({ releaseId }) => releaseId === id)
+        .map(({ changes }) => changes),
+    ).toEqual([
+      { isLatest: { from: false, to: true } },
+      { isLatest: { from: true, to: false } },
+    ]);
   });
 
   it('pages newest first and rejects a malformed cursor', async () => {

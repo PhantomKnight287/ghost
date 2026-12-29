@@ -190,7 +190,23 @@ export async function reconcileSync(
       const head = refs[side].get(`refs/heads/${default_branch}`);
       if (head) await syncStatuses(run, side, head);
     }
-    await reconcileReleases(run);
+    try {
+      await reconcileReleases(run);
+    } catch (error) {
+      // Issues and pull requests must not wait for a host that will not list its releases.
+      if (
+        error instanceof RateLimitedError ||
+        (error instanceof RestError && error.status === 401)
+      )
+        throw error;
+      await store.addActivity({
+        syncId: sync.id,
+        direction: null,
+        kind: "reconcile",
+        summary: "Releases not reconciled",
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
     for (const side of resume
       ? SIDES.slice(SIDES.indexOf(resume.side))
       : SIDES) {

@@ -102,7 +102,12 @@ export type EventPayloads = {
   'release.published': { releaseId: string };
   'release.edited': { releaseId: string; changes: EditChanges };
   'release.deleted': {
-    release: { id: string; tagName: string; name: string | null };
+    release: {
+      id: string;
+      tagName: string;
+      name: string | null;
+      isDraft?: boolean;
+    };
   };
   'commit_status.created': { statusId: string };
   'check_run.created': { checkRunId: string };

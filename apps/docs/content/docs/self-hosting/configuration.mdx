@@ -371,6 +371,12 @@ Turning it on takes two apps, both registered by hand:
 | Repository permissions | Contents, pull requests, issues, checks and statuses: write. Metadata: read | The same, plus administration: write, so Ghost Sync can create a repository for a new sync |
 | Events | Push, pull requests, pull request review threads, issues, labels, check suites, check runs, commit statuses, releases and installations | Push, create, delete, pull request, issues, issue comment, label, pull request review, pull request review comment, pull request review thread, check run, status, release, installation and installation repositories |
 
+Apps registered before Ghost Sync copied releases lack the release events.
+Without them, deleting a release does not carry over and everything else about
+releases waits for the next reconcile. Add **releases** to the Ghost App's events
+and **Release** to the GitHub App's, then accept what the Ghost App now asks for
+[on each installation](/apps/installing#review-new-permissions).
+
 Generate a private key for each app and keep the `.pem` file: the setup
 script asks for its path and stores the key in `.env`.
 

@@ -17,7 +17,7 @@ type GhostPayload = {
   checkRun?: { numericId: number; headSha: string };
   checkSuite?: { headSha: string };
   status?: { sha: string };
-  release?: { id: string; tagName: string };
+  release?: { id: string; tagName: string; isDraft?: boolean };
 };
 
 const PULL_EVENTS = new Set([
@@ -156,7 +156,10 @@ function actionOf(event: string, body: GhostPayload): SyncAction | null {
     case "release":
       if (!body.release) return null;
       if (verb === "deleted")
-        return { kind: "release_deleted", from: "ghost", key: body.release.id };
+        // A draft is its own side's business, one taken back from a published release included.
+        return body.release.isDraft
+          ? null
+          : { kind: "release_deleted", from: "ghost", key: body.release.id };
       return verb === "published" || verb === "edited"
         ? { kind: "release", from: "ghost", tag: body.release.tagName }
         : null;

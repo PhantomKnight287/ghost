@@ -43,7 +43,7 @@ Every `*.edited` event except a ruleset's carries `changes`, which holds each fi
 | `pull_request.review_edited` | `body` |
 | `pull_request.review_comment_edited` | `body` |
 | `label.edited` | `name`, `color`, `description` |
-| `release.edited` | `name`, `body`, `isDraft`, `isPrerelease` |
+| `release.edited` | `name`, `body`, `isDraft`, `isPrerelease`, `isLatest` |
 | `repository.edited` | `name`, `description`, `visibility`, `defaultBranch` |
 
 `changes` is stored with the event, so a retry sends what was true at the edit. Events published before Ghost kept edits have no `changes`. Deleting a revision does not reach back into events already stored or delivered, which can still be read and redelivered from the webhook's page, so replace a leaked secret as well as deleting it.

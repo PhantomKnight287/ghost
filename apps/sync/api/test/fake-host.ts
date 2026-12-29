@@ -179,7 +179,13 @@ export function createFakeHost(opts: {
   let ids = 1000;
   let marks = 0;
   let installed = true;
-  const settings = { refuseDeleteIssue: false, refuseUploads: false };
+  const settings = {
+    refuseDeleteIssue: false,
+    refuseUploads: false,
+    refuseReleases: false,
+    /** GitHub's immutable releases: files are fixed once published. */
+    immutable: false,
+  };
 
   const nodeId = (
     prefix: string,
@@ -534,7 +540,12 @@ export function createFakeHost(opts: {
   const latestOf = (repo: Repo) =>
     repo.releases
       .filter((each) => !each.draft && !each.prerelease)
-      .sort((a, b) => (b.latestAt ?? 0) - (a.latestAt ?? 0))[0];
+      .sort(
+        (a, b) =>
+          (b.latestAt ?? 0) - (a.latestAt ?? 0) ||
+          Number(b.publishedAt) - Number(a.publishedAt) ||
+          b.id - a.id,
+      )[0];
   function emitRelease(
     repo: Repo,
     release: Release,
@@ -542,10 +553,20 @@ export function createFakeHost(opts: {
     actor: string,
   ) {
     emit(repo, actor, `release.${verb}`, "release", {
-      ghost: { release: { id: release.uuid, tagName: release.tag } },
+      ghost: {
+        release: {
+          id: release.uuid,
+          tagName: release.tag,
+          isDraft: release.draft,
+        },
+      },
       github: {
         action: verb,
-        release: { id: release.id, tag_name: release.tag },
+        release: {
+          id: release.id,
+          tag_name: release.tag,
+          draft: release.draft,
+        },
       },
     });
   }
@@ -558,6 +579,7 @@ export function createFakeHost(opts: {
 
   api.get("/repos/:owner/:name/releases", (c) => {
     const repo = c.get("repo");
+    if (settings.refuseReleases) return c.json({ message: "Forbidden" }, 403);
     return c.json(
       repo.releases.toReversed().map((each) => releaseJson(repo, each)),
     );
@@ -622,7 +644,7 @@ export function createFakeHost(opts: {
     release.updatedAt = new Date();
     if (publishing) release.publishedAt ??= new Date();
     if (body.make_latest === "false") release.latestAt = null;
-    else if (publishing || body.make_latest === "true")
+    else if (publishing || (body.make_latest === "true" && !release.draft))
       release.latestAt = ++marks;
     emitRelease(
       repo,
@@ -649,6 +671,8 @@ export function createFakeHost(opts: {
     const content = await c.req.text();
     if (Number(c.req.header("content-length")) !== content.length)
       return refused(c, "Content-Length required");
+    if (settings.immutable && !release.draft)
+      return refused(c, "Cannot upload assets to an immutable release");
     if (settings.refuseUploads) return refused(c, "Over the storage quota");
     const asked = c.req.query("name") ?? "";
     const name = ghost ? asked : asked.replace(/[^\w.-]+/g, ".");

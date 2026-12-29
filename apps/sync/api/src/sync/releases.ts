@@ -23,6 +23,8 @@ type Asset = {
   state: string;
   content_type: string;
   size: number;
+  /** `sha256:<hex>`; null on Ghost, and on files GitHub took before it kept digests. */
+  digest?: string | null;
   updated_at?: string;
   uploader: { login: string } | null;
 };
@@ -62,6 +64,9 @@ const releasesPath = (ctx: SyncContext, side: Side, rest = "") =>
 const restIdOn = (link: Link, side: Side) =>
   Number(side === "ghost" ? link.ghostRestId : link.githubId);
 const called = (side: Side, tag: string) => `${SIDE_NAME[side]} release ${tag}`;
+
+/** A file's name as near as GitHub's rewriting of special characters lets two spellings be compared. */
+const plain = (name: string) => name.replace(/[^a-z0-9]+/gi, ".");
 
 async function read(ctx: SyncContext, side: Side, rest: string) {
   try {
@@ -151,7 +156,8 @@ const saveAssetLink = (ctx: SyncContext, pair: Record<Side, Asset>) =>
     }),
   });
 
-async function copyAsset(
+/** Sends one file to `target`, answering the copy. Linking the two is the caller's. */
+async function transfer(
   ctx: SyncContext,
   from: Side,
   asset: Asset,
@@ -161,7 +167,7 @@ async function copyAsset(
   // GitHub keeps the name of an upload that died until someone deletes it.
   const dead = target.assets.find(
     (each) =>
-      each.name === asset.name &&
+      plain(each.name) === plain(asset.name) &&
       each.state !== "uploaded" &&
       each.uploader?.login === ctx.bot[to],
   );
@@ -174,35 +180,66 @@ async function copyAsset(
     name: asset.name,
     ...(asset.label && { label: asset.label }),
   });
-  const copy = await ctx.rest[to].upload<Asset>(
-    `${target.upload_url.replace(/\{.*$/, "")}?${query}`,
-    {
-      body: await ctx.rest[from].download(
-        releasesPath(ctx, from, `/assets/${asset.id}`),
-      ),
-      type: asset.content_type || "application/octet-stream",
-      size: asset.size,
-    },
+  const body = await ctx.rest[from].download(
+    releasesPath(ctx, from, `/assets/${asset.id}`),
   );
-  await saveAssetLink(
-    ctx,
-    from === "ghost"
-      ? { ghost: asset, github: copy }
-      : { ghost: copy, github: asset },
-  );
+  let copy: Asset;
+  try {
+    copy = await ctx.rest[to].upload<Asset>(
+      `${target.upload_url.replace(/\{.*$/, "")}?${query}`,
+      {
+        body,
+        type: asset.content_type || "application/octet-stream",
+        size: asset.size,
+      },
+    );
+  } catch (error) {
+    // A refusal can come before the file is read, which would leave its download open; one already being read cannot be cancelled and ends with the request.
+    await body.cancel().catch(() => {});
+    throw error;
+  }
   await done(
     ctx,
     to,
     "release",
     `Copied ${asset.name} to ${called(to, target.tag_name)}`,
   );
+  return copy;
 }
+
+/** Pairs of files read and found to differ, so a reconcile does not download both again every time; a restart reads them once more. */
+const knownToDiffer = new Set<string>();
+
+async function digestOf(ctx: SyncContext, side: Side, asset: Asset) {
+  if (asset.digest) return asset.digest;
+  const hash = new Bun.CryptoHasher("sha256");
+  for await (const chunk of await ctx.rest[side].download(
+    releasesPath(ctx, side, `/assets/${asset.id}`),
+  ))
+    hash.update(chunk);
+  return `sha256:${hash.digest("hex")}`;
+}
+
+/** Whether two files hold the same bytes. Linked files are deleted together, so a matching name and size is not enough. */
+async function sameContent(ctx: SyncContext, pair: Record<Side, Asset>) {
+  const key = `${ctx.sync.id} ${pair.ghost.id} ${pair.github.id}`;
+  if (pair.ghost.size !== pair.github.size || knownToDiffer.has(key))
+    return false;
+  const same =
+    (await digestOf(ctx, "ghost", pair.ghost)) ===
+    (await digestOf(ctx, "github", pair.github));
+  if (!same) knownToDiffer.add(key);
+  return same;
+}
+
+const uploaded = (release: Release) =>
+  release.assets.filter((each) => each.state === "uploaded");
 
 /** Brings the files of a linked pair into agreement: deletions first, so a file replaced under its own name frees that name, then renames, then files only one side has. */
 async function syncAssets(ctx: SyncContext, releases: Record<Side, Release>) {
   const assets = {
-    ghost: releases.ghost.assets.filter((each) => each.state === "uploaded"),
-    github: releases.github.assets.filter((each) => each.state === "uploaded"),
+    ghost: uploaded(releases.ghost),
+    github: uploaded(releases.github),
   };
   const linkOf = (side: Side, asset: Asset) =>
     ctx.store.findLink(ctx.sync.id, "release_asset", side, String(asset.id));
@@ -269,47 +306,44 @@ async function syncAssets(ctx: SyncContext, releases: Record<Side, Release>) {
     );
   }
 
-  const plain = (name: string) => name.replace(/[^a-z0-9]+/gi, ".");
   for (const from of SIDES) {
     const to = other(from);
     for (const asset of assets[from]) {
       if (await linkOf(from, asset)) continue;
-      const twin =
-        assets[to].find((each) => each.name === asset.name) ??
-        assets[to].find(
-          (each) =>
-            each.size === asset.size && plain(each.name) === plain(asset.name),
-        );
       const what = `${asset.name} to ${called(to, releases[to].tag_name)}`;
-      if (!twin) {
-        await attempt(ctx, to, `Could not copy ${what}`, () =>
-          copyAsset(ctx, from, asset, releases[to]),
-        );
-      } else if (twin.size === asset.size && !(await linkOf(to, twin))) {
-        await saveAssetLink(
-          ctx,
+      await attempt(ctx, to, `Could not copy ${what}`, async () => {
+        const pairWith = (half: Asset) =>
           from === "ghost"
-            ? { ghost: asset, github: twin }
-            : { ghost: twin, github: asset },
+            ? { ghost: asset, github: half }
+            : { ghost: half, github: asset };
+        const named = assets[to].find((each) => each.name === asset.name);
+        const alike = assets[to].filter(
+          (each) => each !== named && plain(each.name) === plain(asset.name),
         );
-      } else {
+        for (const half of named ? [named, ...alike] : alike)
+          if (
+            !(await linkOf(to, half)) &&
+            (await sameContent(ctx, pairWith(half)))
+          )
+            return saveAssetLink(ctx, pairWith(half));
+        if (!named)
+          return saveAssetLink(
+            ctx,
+            pairWith(await transfer(ctx, from, asset, releases[to])),
+          );
         await noteOnce(
           ctx,
           to,
           `Did not copy ${what}`,
-          `A different file is already there under that name, so each side keeps its own`,
+          "A different file is already there under that name, so each side keeps its own",
         );
-      }
+      });
     }
   }
 }
 
-/** Links two releases that were not linked before. Their files' old links go first: one left from an earlier pairing would read as a file someone deleted. */
-async function linkReleases(
-  ctx: SyncContext,
-  releases: Record<Side, Release>,
-  extra: { synced: SyncedFields; pairedAt?: Date },
-) {
+/** Forgets which files `releases` were paired with. */
+async function forgetAssets(ctx: SyncContext, releases: Record<Side, Release>) {
   for (const side of SIDES)
     for (const asset of releases[side].assets)
       await ctx.store.deleteLink(
@@ -318,6 +352,15 @@ async function linkReleases(
         side,
         String(asset.id),
       );
+}
+
+/** Links two releases that were not linked before. Their files' old links go first: one left from an earlier pairing would read as a file someone deleted. */
+async function linkReleases(
+  ctx: SyncContext,
+  releases: Record<Side, Release>,
+  extra: { synced: SyncedFields; pairedAt?: Date },
+) {
+  await forgetAssets(ctx, releases);
   await ctx.store.saveLink({
     syncId: ctx.sync.id,
     kind: "release",
@@ -328,12 +371,158 @@ async function linkReleases(
   });
 }
 
-/** Whether both sides hold the release's tag at the same commit, after syncing it, so neither host makes a tag of its own for the copy. */
-async function tagIsSynced(ctx: SyncContext, release: Release) {
+/** Whether both sides hold the release's tag at the same commit, syncing it first when they do not. Until then neither host may make a tag of its own for a copy, and a file built for one commit must not land on a release of another. */
+async function tagAgrees(ctx: SyncContext, from: Side, release: Release) {
   const ref = `refs/tags/${release.tag_name}`;
-  const refs = await syncRefs(ctx, [ref], release.published_at ?? undefined);
-  const sha = refs.ghost.get(ref);
-  return sha !== undefined && sha === refs.github.get(ref);
+  const agree = (refs: Record<Side, Map<string, string>> | undefined) =>
+    refs?.ghost.has(ref) && refs.ghost.get(ref) === refs.github.get(ref);
+  if (
+    agree(ctx.fetched?.refs) ||
+    agree(await syncRefs(ctx, [ref], release.published_at ?? undefined))
+  )
+    return true;
+  await noteOnce(
+    ctx,
+    other(from),
+    `${called(from, release.tag_name)} waits for its tag`,
+    "The tag is not at the same commit on both sides",
+  );
+  return false;
+}
+
+/** Makes `source` on `to`: as a draft when it has files, since a release can refuse them once published and nobody should be told of one without them. */
+function create(ctx: SyncContext, to: Side, source: Release, draft: boolean) {
+  const fields = releaseFields(source);
+  return createOnce<Release>(
+    ctx,
+    to,
+    releasesPath(ctx, to),
+    {
+      tag_name: source.tag_name,
+      name: fields.title ?? "",
+      body: fields.body ?? "",
+      draft,
+      prerelease: fields.prerelease,
+      make_latest: "false",
+    },
+    async () =>
+      draft
+        ? ownDraft(ctx, to, source.tag_name)
+        : ((await readPublished(ctx, to, source.tag_name)) ?? undefined),
+  );
+}
+
+/** The draft an interrupted run left on `tag`. */
+async function ownDraft(ctx: SyncContext, side: Side, tag: string) {
+  for await (const release of ctx.rest[side].paginate<Release>(
+    releasesPath(ctx, side, "?per_page=100"),
+  ))
+    if (
+      release.draft &&
+      release.tag_name === tag &&
+      release.author?.login === ctx.bot[side]
+    )
+      return release;
+}
+
+/** Gives a copy made as a draft its files, publishes it, and deletes the release it `replaces`. The link says `staged` until all of that is done, so an interrupted run is picked up where it stopped. */
+async function finishCopy(
+  ctx: SyncContext,
+  to: Side,
+  releases: Record<Side, Release>,
+) {
+  const find = () =>
+    ctx.store.findLink(ctx.sync.id, "release", to, keyOf(to, releases[to]));
+  await syncAssets(ctx, releases);
+  const link = await find();
+  if (!link) return;
+  const { staged: _staged, replaces, ...synced } = link.synced ?? {};
+  if (typeof replaces === "string" && (await read(ctx, to, `/${replaces}`)))
+    await ctx.rest[to].request("DELETE", releasesPath(ctx, to, `/${replaces}`));
+  await ctx.rest[to].request(
+    "PATCH",
+    releasesPath(ctx, to, `/${releases[to].id}`),
+    { draft: false, make_latest: String(synced.latest === true) },
+  );
+  await ctx.store.saveLink({ ...link, synced });
+  await done(
+    ctx,
+    to,
+    "release",
+    `Copied ${called(other(to), releases[to].tag_name)}`,
+  );
+}
+
+/** Follows a release GitHub moved to another tag, which Ghost cannot do: makes it again there, and deletes the old one only once the new one has every file. */
+async function moveTag(
+  ctx: SyncContext,
+  link: Link,
+  releases: Record<Side, Release>,
+) {
+  if (!(await tagAgrees(ctx, "github", releases.github))) return;
+  const old = releases.ghost;
+  const keep = (reason: string) =>
+    noteOnce(
+      ctx,
+      "ghost",
+      `Kept ${called("ghost", old.tag_name)}, which GitHub moved to ${releases.github.tag_name}`,
+      reason,
+    );
+  if (await readPublished(ctx, "ghost", releases.github.tag_name))
+    return keep("Ghost already has a release on that tag");
+
+  // Files only Ghost has reach GitHub here, and from there the new release.
+  await syncAssets(ctx, releases);
+  for (const { id } of uploaded(old))
+    if (
+      !(await ctx.store.findLink(
+        ctx.sync.id,
+        "release_asset",
+        "ghost",
+        String(id),
+      ))
+    )
+      return keep("It has files that could not be copied to GitHub");
+
+  const github = await read(ctx, "github", `/${releases.github.id}`);
+  if (!github) return;
+  const ghost =
+    (await ownDraft(ctx, "ghost", github.tag_name)) ??
+    (await create(ctx, "ghost", github, true));
+  const copies = new Map<Asset, Asset>();
+  for (const asset of uploaded(github)) {
+    if (uploaded(ghost).some((each) => each.name === asset.name)) continue;
+    // Left unlinked for now: the old release's files still hold the links.
+    const copied = await attempt(
+      ctx,
+      "ghost",
+      `Could not copy ${asset.name} to ${called("ghost", ghost.tag_name)}`,
+      async () => {
+        copies.set(asset, await transfer(ctx, "github", asset, ghost));
+      },
+    );
+    if (!copied) return;
+  }
+
+  const fields = releaseFields(github);
+  await linkReleases(
+    ctx,
+    { ghost, github },
+    {
+      synced: {
+        ...fields,
+        staged: true,
+        replaces: String(old.id),
+        latest: link.synced?.latest === true,
+      },
+    },
+  );
+  for (const [asset, copy] of copies)
+    await saveAssetLink(ctx, { ghost: copy, github: asset });
+  await finishCopy(ctx, "ghost", {
+    ghost: { ...ghost, assets: [...ghost.assets, ...copies.values()] },
+    github,
+  });
 }
 
 /** Brings one published release and its counterpart into agreement, creating or pairing the counterpart when there is no `link` yet. */
@@ -341,15 +530,20 @@ async function copyRelease(
   ctx: SyncContext,
   from: Side,
   source: Release,
-  target: Release | null,
-  link: Link | null,
+  found: Release | null,
+  known: Link | null,
 ): Promise<void> {
   const to = other(from);
   const tag = source.tag_name;
+  // One made again under the same tag stands in for a counterpart that is gone.
+  const again = known && !found ? await readPublished(ctx, to, tag) : null;
+  const target = found ?? again;
+  const link = again ? null : known;
 
   if (link) {
     // A draft stays on its own side, and so does taking a release back to one.
-    if (!target || target.draft) {
+    const staged = link.synced?.staged === true;
+    if (!target || (target.draft && !staged)) {
       await noteOnce(
         ctx,
         to,
@@ -362,33 +556,6 @@ async function copyRelease(
       from === "ghost"
         ? { ghost: source, github: target }
         : { ghost: target, github: source };
-    if (target.tag_name !== tag) {
-      // Only GitHub can move a release to another tag, so Ghost's is made again on the new one.
-      const { ghost, github } = releases;
-      await ctx.rest.ghost.request(
-        "DELETE",
-        releasesPath(ctx, "ghost", `/${ghost.id}`),
-      );
-      await ctx.store.deleteLink(
-        ctx.sync.id,
-        "release",
-        "github",
-        String(github.id),
-      );
-      await done(
-        ctx,
-        "ghost",
-        "release",
-        `Deleted ${called("ghost", ghost.tag_name)}, as GitHub moved it to ${github.tag_name}`,
-      );
-      return copyRelease(
-        ctx,
-        "github",
-        github,
-        await readPublished(ctx, "ghost", github.tag_name),
-        null,
-      );
-    }
     await attempt(ctx, to, `Could not copy an edit of release ${tag}`, () =>
       followBoth(
         ctx,
@@ -420,11 +587,28 @@ async function copyRelease(
         },
       ),
     );
-    await syncAssets(ctx, releases);
+    if (target.tag_name !== tag) return moveTag(ctx, link, releases);
+    if (staged) {
+      if (await tagAgrees(ctx, from, source))
+        await finishCopy(ctx, to, releases);
+    } else if (
+      source.assets.length + target.assets.length > 0 &&
+      (await tagAgrees(ctx, from, source))
+    )
+      await syncAssets(ctx, releases);
     return;
   }
 
   if (target) {
+    // Still the other half of a release that moved to another tag, until that move is done.
+    const taken = await ctx.store.findLink(
+      ctx.sync.id,
+      "release",
+      to,
+      keyOf(to, target),
+    );
+    if (taken && (await read(ctx, from, `/${restIdOn(taken, from)}`))) return;
+    if (!(await tagAgrees(ctx, from, source))) return;
     const releases =
       from === "ghost"
         ? { ghost: source, github: target }
@@ -443,36 +627,18 @@ async function copyRelease(
 
   // Our own copy, whose original's link is gone.
   if (source.author?.login === ctx.bot[from]) return;
-  if (!(await tagIsSynced(ctx, source))) {
-    await noteOnce(
-      ctx,
-      to,
-      `${called(from, tag)} waits for its tag`,
-      `The tag is not at the same commit on both sides`,
-    );
-    return;
-  }
-  const fields = releaseFields(source);
-  const created = await createOnce<Release>(
-    ctx,
-    to,
-    releasesPath(ctx, to),
-    {
-      tag_name: tag,
-      name: fields.title ?? "",
-      body: fields.body ?? "",
-      prerelease: fields.prerelease,
-      make_latest: "false",
-    },
-    async () => (await readPublished(ctx, to, tag)) ?? undefined,
-  );
+  if (!(await tagAgrees(ctx, from, source))) return;
+  const staged = uploaded(source).length > 0;
+  const created = await create(ctx, to, source, staged);
   const releases =
     from === "ghost"
       ? { ghost: source, github: created }
       : { ghost: created, github: source };
-  await linkReleases(ctx, releases, { synced: fields });
-  await done(ctx, to, "release", `Copied ${called(from, tag)}`);
-  await syncAssets(ctx, releases);
+  await linkReleases(ctx, releases, {
+    synced: { ...releaseFields(source), ...(staged && { staged }) },
+  });
+  if (staged) await finishCopy(ctx, to, releases);
+  else await done(ctx, to, "release", `Copied ${called(from, tag)}`);
 }
 
 type LatestMove = { from: Side; latest: Record<Side, Release | null> };
@@ -484,18 +650,29 @@ async function movedLatest(ctx: SyncContext): Promise<LatestMove | null> {
     github: await read(ctx, "github", "/latest"),
   };
   const agreed = await ctx.store.findLatestRelease(ctx.sync.id);
-  const moved = SIDES.filter(
-    (side) =>
-      latest[side] && latest[side].id !== (agreed && restIdOn(agreed, side)),
-  );
+  const publishedAt = (release: Release | null | undefined) =>
+    Date.parse(release?.published_at ?? "") || 0;
+  const moved: Side[] = [];
+  for (const side of SIDES) {
+    const now = latest[side];
+    if (!now || now.id === (agreed && restIdOn(agreed, side))) continue;
+    // Taking the latest back to a draft hands its mark to an older release; that stays on its own side like the draft does.
+    const before =
+      agreed && (await read(ctx, side, `/${restIdOn(agreed, side)}`));
+    if (
+      before?.draft &&
+      publishedAt(now) <=
+        (publishedAt(before) || publishedAt(latest[other(side)]))
+    )
+      continue;
+    moved.push(side);
+  }
   // With both moved, a copy we made says nothing about what a person chose; of two that do, the newest wins.
   const chosen = moved.filter(
     (side) => latest[side]?.author?.login !== ctx.bot[side],
   );
-  const publishedAt = (side: Side) =>
-    Date.parse(latest[side]?.published_at ?? "") || 0;
   const [from] = (chosen.length > 0 && moved.length > 1 ? chosen : moved).sort(
-    (a, b) => publishedAt(b) - publishedAt(a),
+    (a, b) => publishedAt(latest[b]) - publishedAt(latest[a]),
   );
   return from ? { from, latest } : null;
 }
@@ -522,6 +699,9 @@ async function followLatest(ctx: SyncContext, move: LatestMove | null) {
           releasesPath(ctx, to, `/${restIdOn(link, to)}`),
           { make_latest: "true" },
         );
+        // Ghost accepts this for a draft and leaves the mark where it was.
+        if ((await read(ctx, to, "/latest"))?.id !== restIdOn(link, to))
+          throw new Error("The host kept another release as the latest");
         await done(ctx, to, "release", `Marked ${what}`);
       },
     );
@@ -571,11 +751,13 @@ export async function deleteRelease(ctx: SyncContext, from: Side, key: string) {
   const to = other(from);
   const move = await movedLatest(ctx);
   const target = await read(ctx, to, `/${restIdOn(link, to)}`);
-  if (target) {
+  if (target && (!target.draft || link.synced?.staged === true)) {
     await ctx.rest[to].request(
       "DELETE",
       releasesPath(ctx, to, `/${target.id}`),
     );
+    for (const { id } of target.assets)
+      await ctx.store.deleteLink(ctx.sync.id, "release_asset", to, String(id));
     await done(ctx, to, "release", `Deleted ${called(to, target.tag_name)}`);
   }
   await ctx.store.deleteLink(ctx.sync.id, kind, from, key);
@@ -593,7 +775,8 @@ export async function reconcileReleases(ctx: SyncContext) {
       lists[side].push(release);
 
   const seen = new Set<Release>();
-  for (const from of SIDES) {
+  // GitHub first: a move to another tag starts there, and must be done before the Ghost release it replaces is looked at.
+  for (const from of ["github", "ghost"] as const) {
     const to = other(from);
     const published = lists[from]
       .filter((release) => !release.draft)
@@ -624,11 +807,12 @@ export async function reconcileReleases(ctx: SyncContext) {
         `${called(from, source.tag_name)} not synced`,
         () => copyRelease(ctx, from, source, target, link),
       );
-      // Moved to another tag, which deleted Ghost's; what now stands on the old tag must not pair with it.
-      if (target && target.tag_name !== source.tag_name)
-        lists.ghost = lists.ghost.filter(
-          (release) => release !== source && release !== target,
-        );
+      // Replaced by one on another tag, just now or before an interruption.
+      lists.ghost = lists.ghost.filter(
+        ({ id }) =>
+          (target?.tag_name === source.tag_name || id !== target?.id) &&
+          String(id) !== link?.synced?.replaces,
+      );
     }
   }
   await followLatest(ctx, move);
