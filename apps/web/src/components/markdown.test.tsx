@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { ReferencedThread } from "@/lib/references";
 import { Markdown } from "./markdown";
 
 /** The rendered markdown, without the wrapper or the image preloads React hoists ahead of it. */
@@ -19,6 +21,30 @@ function render(
 }
 
 const REPOSITORY = { username: "me", repo: "app" };
+
+/** Issue text in me/app, with the threads the reader's browser has looked up so far. */
+function renderReferences(
+  markdown: string,
+  threads: Record<string, Partial<ReferencedThread> | null> = {},
+) {
+  const client = new QueryClient();
+  for (const [reference, thread] of Object.entries(threads))
+    client.setQueryData(
+      ["referenced-thread", reference],
+      thread && {
+        reference,
+        state: "open",
+        isDraft: false,
+        isPullRequest: false,
+        ...thread,
+      },
+    );
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <Markdown repository={REPOSITORY}>{markdown}</Markdown>
+    </QueryClientProvider>,
+  );
+}
 
 describe("Markdown", () => {
   it("hands a fenced block with a language to the highlighter, without its trailing newline, and leaves other code as written", () => {
@@ -147,10 +173,8 @@ describe("Markdown", () => {
   });
 
   it("links references in issue text, but not in code, links or files", () => {
-    const html = renderToStaticMarkup(
-      <Markdown repository={{ username: "me", repo: "app" }}>
-        {"Fixes #1 and them/lib#2, cc @bob. `#3` [#4](https://x.io)"}
-      </Markdown>,
+    const html = renderReferences(
+      "Fixes #1 and them/lib#2, cc @bob. `#3` [#4](https://x.io)",
     );
 
     expect(html).toContain('href="/me/app/issues/1"');
@@ -194,5 +218,49 @@ describe("Markdown task lists", () => {
       "live",
       "disabled",
     ]);
+  });
+
+  it("shows a reference's title, kind and state beside what was typed", () => {
+    const html = renderReferences("#1, them/lib#2, #3", {
+      "me/app#1": { title: "Crash <b>now</b>", state: "closed" },
+      "them/lib#2": { title: "Add x", state: "merged", isPullRequest: true },
+      "me/app#3": { title: "Try y", isDraft: true, isPullRequest: true },
+    });
+    expect(html.replace(/<[^>]+>/g, "")).toBe(
+      "Crash &lt;b&gt;now&lt;/b&gt; #1, Add x them/lib#2, Try y #3",
+    );
+    for (const label of [
+      "closed issue",
+      "merged pull request",
+      "draft pull request",
+    ])
+      expect(html).toContain(`aria-label="${label}"`);
+    expect(html).toContain("lucide-git-merge");
+    expect(html).toContain("lucide-git-pull-request-draft");
+  });
+
+  it("leaves a reference the reader cannot see as it was typed", () => {
+    expect(
+      renderReferences("see them/secret#2", { "them/secret#2": null }),
+    ).toBe(
+      '<div class="markdown"><p>see <a href="/them/secret/issues/2">them/secret#2</a></p></div>',
+    );
+  });
+
+  it("links references again after an author's own link ends", () => {
+    expect(renderReferences('<a href="https://x.io">#1</a> #2')).toContain(
+      '<a href="https://x.io">#1</a> <a href="/me/app/issues/2">#2</a>',
+    );
+  });
+
+  it("puts no title on a link an author wrote to look like a reference", () => {
+    const threads = { "me/app#1": { title: "Trusted" } };
+    for (const markdown of [
+      '<a href="https://evil.test" data-reference="me/app#1">#1</a>',
+      '<a href="https://evil.test">see **#1**</a>',
+      "[#1](/me/app/issues/1)",
+      "`#1`",
+    ])
+      expect(renderReferences(markdown, threads)).not.toContain("Trusted");
   });
 });

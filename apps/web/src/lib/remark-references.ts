@@ -29,6 +29,14 @@ export function remarkReferences(repository: {
         type: "link",
         url,
         children: [{ type: "text", value: text }],
+        // Names the issue in full for the link that shows its title.
+        ...(reference.kind === "issue" && {
+          data: {
+            hProperties: {
+              dataReference: `${reference.owner ?? repository.username}/${reference.repo ?? repository.repo}#${reference.number}`,
+            },
+          },
+        }),
       });
       cursor = reference.index + reference.length;
     }
@@ -46,8 +54,13 @@ export function remarkReferences(repository: {
       return;
     // Text only ever sits where phrasing content is allowed, so its replacements are valid children of the same parent.
     const children: Nodes[] = node.children;
+    // Raw HTML is one node per tag, so what an author's `<a>` holds sits beside it here.
+    let inAnchor = false;
     (node as { children: Nodes[] }).children = children.flatMap<Nodes>(
       (child) => {
+        if (child.type === "html" && /^<\/?a[\s>]/i.test(child.value))
+          inAnchor = !child.value.startsWith("</");
+        if (inAnchor) return [child];
         if (child.type === "text") return linkify(child);
         walk(child);
         return [child];

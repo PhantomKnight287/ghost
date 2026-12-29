@@ -1,13 +1,10 @@
 "use client";
 
-import { UserName } from "@/components/users/user-link";
-import { ProfileAvatar } from "@/components/users/profile-avatar";
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Bold,
   Code,
-  GitPullRequest,
   Heading,
   Italic,
   Link,
@@ -15,7 +12,6 @@ import {
   ListChecks,
   ListOrdered,
   type LucideIcon,
-  CircleDot,
   Paperclip,
   Quote,
 } from "lucide-react";
@@ -37,6 +33,11 @@ import {
 } from "@/lib/markdown-editor";
 import { suggestIssues, suggestUsers } from "@/lib/suggestions";
 import { cn } from "@/lib/utils";
+import {
+  completionOf,
+  type Suggestion,
+  SuggestionList,
+} from "./suggestion-list";
 import { uploadAttachment } from "./upload-attachment";
 
 const TOOLBAR: [Format, LucideIcon, string][][] = [
@@ -65,14 +66,6 @@ const SHORTCUTS: Record<string, Format> = {
   "Shift+Digit8": "bulleted",
   "Shift+Digit7": "numbered",
 };
-
-type Suggestion =
-  | Awaited<ReturnType<typeof suggestUsers>>[number]
-  | Awaited<ReturnType<typeof suggestIssues>>[number];
-
-/** What completing to `suggestion` types after its `@` or `#`. */
-const completionOf = (suggestion: Suggestion) =>
-  "username" in suggestion ? suggestion.username : String(suggestion.number);
 
 /** The one place Ghost takes Markdown: Write and Preview tabs, a formatting toolbar and shortcuts, `@` and `#` completion, and files attached by dropping, pasting or picking them. */
 export function MarkdownEditor({
@@ -387,57 +380,14 @@ export function MarkdownEditor({
         />
 
         {open && tab === "write" && (
-          <ul
-            role="listbox"
-            className="absolute inset-x-2 top-full z-50 mt-1 max-w-sm overflow-hidden rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
-          >
-            {suggestions.map((suggestion, index) => (
-              <li
-                key={completionOf(suggestion)}
-                role="option"
-                aria-selected={index === highlighted}
-                className={cn(
-                  "flex cursor-default items-center gap-2 rounded-md px-2 py-1",
-                  index === highlighted && "bg-accent text-accent-foreground",
-                )}
-                onMouseEnter={() => setHighlighted(index)}
-                // before the textarea's blur closes the list
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  complete(suggestion);
-                }}
-              >
-                {"username" in suggestion ? (
-                  <>
-                    <ProfileAvatar
-                      name={suggestion.username}
-                      image={suggestion.image}
-                      className="size-5"
-                      fallbackClassName="text-[10px]"
-                    />
-                    <span className="flex items-center gap-1 font-medium">
-                      <UserName username={suggestion.username} />
-                    </span>
-                    <span className="truncate text-muted-foreground">
-                      {suggestion.name}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    {suggestion.isPullRequest ? (
-                      <GitPullRequest className="size-4 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <CircleDot className="size-4 shrink-0 text-muted-foreground" />
-                    )}
-                    <span className="font-medium">#{suggestion.number}</span>
-                    <span className="truncate text-muted-foreground">
-                      {suggestion.title}
-                    </span>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
+          <SuggestionList
+            textarea={textarea}
+            start={mention.start}
+            suggestions={suggestions}
+            highlighted={highlighted}
+            onHighlight={setHighlighted}
+            onChoose={complete}
+          />
         )}
       </div>
 

@@ -4,6 +4,7 @@ import {
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
+  GitPullRequestDraft,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -62,13 +63,21 @@ export function threadStateStyle(
 
 export function ThreadStateIcon({
   isPullRequest,
+  isDraft = false,
   state,
   className,
 }: {
   isPullRequest: boolean;
+  isDraft?: boolean;
   state: "open" | "closed" | "merged";
   className?: string;
 }) {
+  if (isDraft && state === "open")
+    return (
+      <GitPullRequestDraft
+        className={cn("size-4 shrink-0 text-muted-foreground", className)}
+      />
+    );
   const { Icon, text } = threadStateStyle(isPullRequest, state);
   return <Icon className={cn("size-4 shrink-0", text, className)} />;
 }
