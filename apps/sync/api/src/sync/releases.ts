@@ -764,6 +764,26 @@ export async function deleteRelease(ctx: SyncContext, from: Side, key: string) {
   await followLatest(ctx, move);
 }
 
+/** Drops the links of releases and files neither side has any more, such as a pair deleted on both before either deletion was handled. */
+async function forgetGone(ctx: SyncContext, lists: Record<Side, Release[]>) {
+  for (const kind of ["release", "release_asset"] as const) {
+    const idsOn = (side: Side) => {
+      const items: { id: number }[] =
+        kind === "release"
+          ? lists[side]
+          : lists[side].flatMap((each) => each.assets);
+      return new Set(items.map(({ id }) => String(id)));
+    };
+    const there = { ghost: idsOn("ghost"), github: idsOn("github") };
+    for (const link of await ctx.store.listLinks(ctx.sync.id, kind))
+      if (
+        !there.ghost.has(link.ghostRestId ?? link.ghostId) &&
+        !there.github.has(link.githubId)
+      )
+        await ctx.store.deleteLink(ctx.sync.id, kind, "ghost", link.ghostId);
+  }
+}
+
 /** Every published release on both sides, oldest first, so copies list in the order their originals do. Neither host tells of a file added or removed, so this is also what carries those. */
 export async function reconcileReleases(ctx: SyncContext) {
   const move = await movedLatest(ctx);
@@ -774,6 +794,7 @@ export async function reconcileReleases(ctx: SyncContext) {
     ))
       lists[side].push(release);
 
+  await forgetGone(ctx, lists);
   const seen = new Set<Release>();
   // GitHub first: a move to another tag starts there, and must be done before the Ghost release it replaces is looked at.
   for (const from of ["github", "ghost"] as const) {

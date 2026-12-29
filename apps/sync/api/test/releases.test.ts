@@ -384,6 +384,27 @@ describe.skipIf(!databaseUrl)("releases", () => {
     expect(await world.store.countLinks(syncId)).toEqual({});
   });
 
+  test("a release or file deleted on both sides at once leaves no link behind", async () => {
+    syncId = await world.pair();
+    await publish("ghost", "v1", {}, { a: "1" });
+    await publish("ghost", "v2", {}, { b: "2", c: "3" });
+    await world.settle();
+    for (const side of ["ghost", "github"] as const) {
+      const file = release(side, "v2")?.assets.find(({ name }) => name === "b");
+      await as(side).request(
+        "DELETE",
+        `/repos/${REPO[side]}/releases/assets/${file?.id}`,
+      );
+      await remove(side, "v1");
+    }
+    await world.settle();
+    await reconcile();
+    expect(await world.store.countLinks(syncId)).toEqual({
+      release: 1,
+      release_asset: 1,
+    });
+  });
+
   test("a copy moved to another tag keeps its files and mark, and the old one stays until the tag syncs", async () => {
     syncId = await world.pair();
     await publish("ghost", "v1", { body: "Notes" }, { a: "1" });
