@@ -425,7 +425,7 @@ async function ownDraft(ctx: SyncContext, side: Side, tag: string) {
       return release;
 }
 
-/** Gives a copy made as a draft its files, publishes it, and deletes the release it `replaces`. The link says `staged` until all of that is done, so an interrupted run is picked up where it stopped. */
+/** Gives a copy made as a draft its files, publishes it, and only then deletes the release it `replaces`. The link says `staged` until all of that is done, so an interrupted run is picked up where it stopped. */
 async function finishCopy(
   ctx: SyncContext,
   to: Side,
@@ -437,13 +437,26 @@ async function finishCopy(
   const link = await find();
   if (!link) return;
   const { staged: _staged, replaces, ...synced } = link.synced ?? {};
+  // The old release holds the only other copy, so it outlives any file the new one still lacks.
+  if (replaces !== undefined)
+    for (const { id } of uploaded(releases[other(to)]))
+      if (
+        !(await ctx.store.findLink(
+          ctx.sync.id,
+          "release_asset",
+          other(to),
+          String(id),
+        ))
+      )
+        return;
+  if (releases[to].draft)
+    await ctx.rest[to].request(
+      "PATCH",
+      releasesPath(ctx, to, `/${releases[to].id}`),
+      { draft: false, make_latest: String(synced.latest === true) },
+    );
   if (typeof replaces === "string" && (await read(ctx, to, `/${replaces}`)))
     await ctx.rest[to].request("DELETE", releasesPath(ctx, to, `/${replaces}`));
-  await ctx.rest[to].request(
-    "PATCH",
-    releasesPath(ctx, to, `/${releases[to].id}`),
-    { draft: false, make_latest: String(synced.latest === true) },
-  );
   await ctx.store.saveLink({ ...link, synced });
   await done(
     ctx,
@@ -627,6 +640,14 @@ async function copyRelease(
 
   // Our own copy, whose original's link is gone.
   if (source.author?.login === ctx.bot[from]) return;
+  // About to go: GitHub moved it to another tag, and its replacement is not finished.
+  if (
+    from === "ghost" &&
+    (await ctx.store.listLinks(ctx.sync.id, "release")).some(
+      ({ synced }) => synced?.replaces === String(source.id),
+    )
+  )
+    return;
   if (!(await tagAgrees(ctx, from, source))) return;
   const staged = uploaded(source).length > 0;
   const created = await create(ctx, to, source, staged);

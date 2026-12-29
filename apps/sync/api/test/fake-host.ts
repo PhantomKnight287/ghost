@@ -183,6 +183,7 @@ export function createFakeHost(opts: {
     refuseDeleteIssue: false,
     refuseUploads: false,
     refuseReleases: false,
+    refusePublishing: false,
     /** GitHub's immutable releases: files are fixed once published. */
     immutable: false,
   };
@@ -636,6 +637,7 @@ export function createFakeHost(opts: {
     if (ghost && body.tag_name && body.tag_name !== release.tag)
       return refused(c, "Ghost cannot move a release to another tag");
     const publishing = release.draft && body.draft === false;
+    if (publishing && settings.refusePublishing) return refused(c, "Refused");
     release.tag = body.tag_name ?? release.tag;
     release.name = body.name ?? release.name;
     release.body = body.body ?? release.body;

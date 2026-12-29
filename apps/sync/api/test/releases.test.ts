@@ -470,6 +470,47 @@ describe.skipIf(!databaseUrl)("releases", () => {
     expect(latest()).toEqual(["v1", "v2"]);
   });
 
+  test("the old release outlives a replacement that cannot be published or filled", async () => {
+    syncId = await world.pair();
+    await publish("github", "v1", { body: "Notes" }, { a: "1" });
+    await world.settle();
+    world.github.tag(REPO.github, "v2", main);
+    world.ghost.settings.refusePublishing = true;
+    await edit("github", "v1", { tag_name: "v2" });
+    await world.settle();
+    expect(release("ghost", "v2")?.draft).toBe(true);
+    const kept = () => {
+      expect(release("ghost", "v1")).toMatchObject({
+        draft: false,
+        assets: [{ name: "a", content: "1" }],
+      });
+      expect(releases("github").map(({ tag }) => tag)).toEqual(["v2"]);
+    };
+    kept();
+
+    // As a crash before the file was copied leaves it.
+    const [file] = release("github", "v2")?.assets ?? [];
+    await world.store.deleteLink(
+      syncId,
+      "release_asset",
+      "github",
+      String(file?.id),
+    );
+    Object.assign(release("ghost", "v2") ?? {}, { assets: [] });
+    world.ghost.settings.refusePublishing = false;
+    world.ghost.settings.refuseUploads = true;
+    await edit("ghost", "v1", { body: "Edited meanwhile" });
+    await world.settle();
+    await reconcile();
+    kept();
+
+    world.ghost.settings.refuseUploads = false;
+    await reconcile();
+    expect(view("ghost")).toEqual(view("github"));
+    expect(view("ghost")).toMatchObject([{ tag: "v2", assets: ["a: 1"] }]);
+    expect(latest()).toEqual(["v2", "v2"]);
+  });
+
   test("a move onto a tag another release still holds waits, mixing nothing", async () => {
     syncId = await world.pair();
     await publish("github", "v1", { body: "One" }, { a: "1" });
