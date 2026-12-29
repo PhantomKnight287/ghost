@@ -8,12 +8,9 @@ description: What runs on every push to a pull request, and how a version is cut
 <Source path=".github/workflows/ci.yml" /> runs on every pull request and every push to `main`. Each job starts with `bun install --frozen-lockfile`.
 
 - `workspace-tests`: `turbo run test` for every workspace that needs no services, so all but the API, sync API and delivery.
-- `test`, for the API:
-  1. Map `ghost.test` to 127.0.0.1 and allow binding port 443, for the `gh` suite
-  2. `turbo run check-types --filter=@ghost/api` (builds the workspace packages it imports)
-  3. Unit tests, then end-to-end tests, against Postgres, RustFS and Redis service containers, with `--no-file-parallelism`
-  4. Upload the `gh-capture` artifact
-  5. Fail if `apps/api/github.schema.gql` changed (it must be committed current)
+- `test`, for the API, in three jobs against Postgres, RustFS and Redis service containers. Each fails if `apps/api/github.schema.gql` changed (it must be committed current):
+  - `e2e 1/2` and `e2e 2/2`: half of the end-to-end files each
+  - `unit and gh`: type-check, the unit tests, then the `gh` suites, for which it maps `ghost.test` to 127.0.0.1 and allows binding port 443. Uploads the `gh-capture` artifact
 - `delivery`: migrate a database, then `go vet` and `go test` in `apps/delivery`.
 - `sync`: type-check and test `apps/sync/api` against Postgres.
 - `docker`: build the image of every app a change affects.

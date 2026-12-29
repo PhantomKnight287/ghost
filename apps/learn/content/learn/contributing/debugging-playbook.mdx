@@ -21,7 +21,7 @@ Many of Ghost's hardest bugs passed every test and appeared only at real size, r
 | Large SSH fetches truncated | The connection closed before the channel drained | same |
 | `gh` fails with a GraphQL validation error naming a field | The field or type is missing; check `gh-capture.spec` and the conformance test | **GitHub compatibility** |
 | `gh` can't paginate | Missing `Link` header | `linkHeader` |
-| e2e tests time out or collide | Run with `--no-file-parallelism`; check the root `.env` is not leaking config into the test app | **Testing** |
+| e2e tests time out or collide | Check the root `.env` is not leaking config into the test app | **Testing** |
 | An integration test changed your data | It ran against your dev database. Never set `TEST_DATABASE_URL` to it | **Testing** |
 | Docker image build fails at `bun install --frozen-lockfile` | A workspace was added without copying its `package.json` in that Dockerfile | **Self-hosting** |
 

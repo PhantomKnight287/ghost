@@ -13,23 +13,32 @@ import {
   S3_ENDPOINT,
   s3Credentials,
 } from './harness.js';
-import { migrateTestDatabase } from './migrate.js';
+import {
+  bucketOf,
+  createWorkerDatabases,
+  redisOf,
+  workersOf,
+} from './worker-backends.js';
+import type { TestProject } from 'vitest/node';
 import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-export default async function setup() {
+export default async function setup(project: TestProject) {
   if (!hasBackends || !DATABASE_URL) return;
 
-  await migrateTestDatabase(DATABASE_URL);
+  const workers = workersOf(project);
+  // Before anything is created or flushed, so a number past the last database stops the run first.
+  const redisUrls = workers.map((worker) => redisOf(REDIS_URL!, worker));
+  return createWorkerDatabases(DATABASE_URL, workers, () =>
+    prepareRest(workers, redisUrls),
+  );
+}
 
-  // Counters left by an earlier run would carry over into this one's windows.
-  const redis = new Redis(REDIS_URL!);
-  await redis.flushdb();
-  await redis.quit();
-
+/** The workers' buckets and Redis databases, and the gh suites' certificate. */
+async function prepareRest(workers: number[], redisUrls: string[]) {
   // Not `auto`: RustFS rejects it as a bucket's location constraint, and us-east-1 sends none.
-  await new S3Client({
+  const s3 = new S3Client({
     endpoint: S3_ENDPOINT,
     region: 'us-east-1',
     forcePathStyle: true,
@@ -37,11 +46,23 @@ export default async function setup() {
       accessKeyId: s3Credentials.S3_ACCESS_KEY_ID,
       secretAccessKey: s3Credentials.S3_SECRET_ACCESS_KEY,
     },
-  })
-    .send(new CreateBucketCommand({ Bucket: s3Credentials.S3_BUCKET }))
-    .catch((error: unknown) => {
-      if (!(error instanceof BucketAlreadyOwnedByYou)) throw error;
-    });
+  });
+  for (const [index, worker] of workers.entries()) {
+    // Counters left by an earlier run would carry over into this one's windows.
+    const redis = new Redis(redisUrls[index]);
+    await redis.flushdb();
+    await redis.quit();
+
+    await s3
+      .send(
+        new CreateBucketCommand({
+          Bucket: bucketOf(s3Credentials.S3_BUCKET, worker),
+        }),
+      )
+      .catch((error: unknown) => {
+        if (!(error instanceof BucketAlreadyOwnedByYou)) throw error;
+      });
+  }
 
   const host = process.env.GH_E2E_HOST;
   if (host) {

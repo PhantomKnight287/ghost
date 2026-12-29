@@ -214,8 +214,10 @@ describe.skipIf(!CONNECTION)('secret encryption', () => {
     await expect(secrets.decrypt(app, TOKEN, sealed)).rejects.toThrow(
       UnknownMasterKeyError,
     );
+    // Read first: waiting for it between starting `encrypt` and expecting it to fail leaves its rejection unhandled.
+    const { masterKeyId } = await dataKeyOf(app);
     await expect(secrets.encrypt(app, OTHER, 'hunter3')).rejects.toThrow(
-      (await dataKeyOf(app)).masterKeyId,
+      masterKeyId,
     );
   });
 
