@@ -59,12 +59,13 @@ async function agreed(ctx: SyncContext, ref: string) {
   return Boolean(row?.baseSha) && !row?.diverged;
 }
 
-/** Moves the branch that stands for open fork pull request `number` of `side` on the other side to the fork's head. `refs` is where the other side's refs were last seen. Returns whether the other side now holds the head. */
+/** Moves the branch that stands for fork pull request `number` of `side` on the other side to the fork's head. `refs` is where the other side's refs were last seen, and `linked` whether the pull request has its copy. A refusal is flagged, so every full pass tries again. Returns whether the other side now holds the head. */
 async function syncForkHead(
   ctx: SyncContext,
   side: Side,
   number: number,
   refs: Map<string, string>,
+  linked: boolean,
 ) {
   const to = other(side);
   const branch = forkBranch(side, number);
@@ -72,25 +73,50 @@ async function syncForkHead(
   const remotes = await ctx.remote();
   const current = refs.get(ref) ?? null;
   const wanted = await ctx.git.fetchPullHead(ctx.dir, remotes[side], number);
-  if (wanted === current) return true;
-  const pushed = await ctx.git.pushRef(
-    ctx.dir,
-    remotes[to],
-    ref,
-    wanted,
-    current,
-  );
-  if (!pushed.ok) {
+  const row = await ctx.store.getRef(ctx.sync.id, ref);
+  const refused = async (reason: string) => {
+    const before = row?.diverged;
+    if (before?.[side] === wanted && before.reason === reason) return false;
+    await ctx.store.flagRef(
+      ctx.sync.id,
+      ref,
+      side === "ghost"
+        ? { ghost: wanted, github: current, reason }
+        : { ghost: current, github: wanted, reason },
+    );
     await skipped(
       ctx,
       to,
       "pull",
       `Could not update ${branch} for ${SIDE_NAME[side]} pull request #${number}`,
-      `${pushed.reason}: ${pushed.message}`,
+      reason,
     );
     return false;
+  };
+  if (wanted !== current) {
+    // Before the copy exists, a branch by this name that Ghost Sync did not push is a person's.
+    if (
+      !linked &&
+      current !== null &&
+      !row?.baseSha &&
+      !(await ctx.git.isAncestor(ctx.dir, current, wanted))
+    )
+      return refused(
+        `${branch} already exists on ${SIDE_NAME[to]} with other commits; rename or delete it and syncing resumes`,
+      );
+    const pushed = await ctx.git.pushRef(
+      ctx.dir,
+      remotes[to],
+      ref,
+      wanted,
+      current,
+    );
+    if (!pushed.ok) return refused(`${pushed.reason}: ${pushed.message}`);
+    refs.set(ref, wanted);
   }
-  refs.set(ref, wanted);
+  if (row?.baseSha !== wanted || row.diverged)
+    await ctx.store.setBase(ctx.sync.id, ref, wanted);
+  if (wanted === current) return true;
   await done(
     ctx,
     to,
@@ -100,6 +126,13 @@ async function syncForkHead(
   // Statuses reported before the commit arrived were skipped then; the commit is here now.
   await syncStatuses(ctx, side, wanted);
   return true;
+}
+
+/** Stops retrying a refused head once its pull request has closed. */
+async function dropRefusal(ctx: SyncContext, side: Side, number: number) {
+  const ref = `refs/heads/${forkBranch(side, number)}`;
+  const row = await ctx.store.getRef(ctx.sync.id, ref);
+  if (row?.diverged) await ctx.store.setBase(ctx.sync.id, ref, row.baseSha);
 }
 
 /** Brings pull request `number` on `from` into agreement on the other side: branches first, then the pull request itself. */
@@ -172,17 +205,15 @@ export async function syncPull(ctx: SyncContext, from: Side, number: number) {
 
   if (!link) {
     if (fork && source.state === "closed") {
-      await ctx.store.addActivity({
-        syncId: ctx.sync.id,
-        direction: to,
-        kind: "pull",
-        summary: `${SIDE_NAME[from]} pull request #${number} from a fork closed before it was copied, so it stays on ${SIDE_NAME[from]} only`,
-        error: null,
-      });
+      await dropRefusal(ctx, from, number);
+      // Every review and comment on it asks for its copy again.
+      const summary = `${SIDE_NAME[from]} pull request #${number} from a fork closed before it was copied, so it stays on ${SIDE_NAME[from]} only`;
+      if (!(await ctx.store.hasActivity(ctx.sync.id, summary)))
+        await done(ctx, to, "pull", summary);
       return;
     }
     const headOnTarget = fork
-      ? await syncForkHead(ctx, from, number, refs[to])
+      ? await syncForkHead(ctx, from, number, refs[to], false)
       : await agreed(ctx, head);
     const targetHead = fork ? forkBranch(from, number) : source.head.ref;
     if (!headOnTarget || !(await agreed(ctx, base))) {
@@ -205,10 +236,27 @@ export async function syncPull(ctx: SyncContext, from: Side, number: number) {
     `${repoPath(ctx, to)}/pulls/${counterpart}`,
   );
 
+  // Either half may be the fork's: our own writes bring no event back, so a pass from the copy has to keep the branch right too.
+  const followFork = async (open: boolean) => {
+    if (!fork && !isFork(target)) return true;
+    const [side, forkNumber] = fork ? [from, number] : [to, counterpart];
+    const there = refs[other(side)];
+    // The last commits may arrive in the same pass as the close; a branch someone deleted since is not brought back for them.
+    if (
+      open ||
+      ((source.state === "open" || target.state === "open") &&
+        there.has(`refs/heads/${forkBranch(side, forkNumber)}`))
+    )
+      return syncForkHead(ctx, side, forkNumber, there, true);
+    await dropRefusal(ctx, side, forkNumber);
+    return true;
+  };
+
   // A merge reaches the other side through its branches; the copy only needs closing when the host did not see the merge itself.
   if (source.merged) {
     // A twin merged before pairing was agreed to differ from its open twin; only a merge since then is news.
     if (keptApartSince(link.synced, "state", from, "closed")) return;
+    await followFork(false);
     if (target.merged || target.state === "closed") return;
     // A base moves without its pull requests changing, so a fetch reused from earlier in the run cannot say it agrees now.
     if (ctx.fetched && ctx.fetched.at < startedAt) await syncRefs(ctx, [base]);
@@ -239,15 +287,9 @@ export async function syncPull(ctx: SyncContext, from: Side, number: number) {
     link.synced,
     isNewer(source, target),
   );
-  // Hosts refuse to reopen a pull request with no head branch, so the branch comes before the state. Either half may be the fork's: our own writes bring no event back, so a pass from the copy has to keep the branch right too.
-  if ((write.state ?? target.state) === "open") {
-    const held = fork
-      ? await syncForkHead(ctx, from, number, refs[to])
-      : !isFork(target) ||
-        (await syncForkHead(ctx, to, counterpart, refs[from]));
-    // Reopened now, it would show an old head or none; nothing is saved, so the next pass tries again.
-    if (!held && write.state) return;
-  }
+  // Hosts refuse to reopen a pull request with no head branch, so the branch comes before the state. Without it nothing is written or saved, and the flag on the branch brings the pull request back.
+  const held = await followFork((write.state ?? target.state) === "open");
+  if (!held && write.state === "open") return;
   const { draft, labels, ...rest } = write;
   if (Object.keys(rest).length > 0) {
     await ctx.rest[to].request(

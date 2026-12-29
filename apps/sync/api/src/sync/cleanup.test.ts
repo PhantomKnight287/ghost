@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { fakeGit } from "../lib/fake-git.ts";
 import { testContext } from "../lib/test-context.ts";
+import { RateLimitedError } from "../rest.ts";
 import { deleteClosedForkBranches } from "./cleanup.ts";
 
 const fork = (state: "open" | "closed", sha: string, repo = 99) => ({
@@ -13,6 +14,22 @@ const copy = (state: "open" | "closed", sha: string, ref: string) => ({
   head: { ref, sha, repo: { id: 1 } },
   base: { ref: "main", sha: "m", repo: { id: 1 } },
 });
+
+const pulls = (repo: string, owner: string, branch: string) => ({
+  head: `GET /repos/${repo}/pulls?state=open&head=${owner}:${branch}`,
+  base: `GET /repos/${repo}/pulls?state=open&base=${branch}`,
+});
+/** No open pull request on Ghost into or from github-pr/<n>. */
+const unused = (...numbers: number[]) =>
+  Object.fromEntries(
+    numbers.flatMap((n) => {
+      const { head, base } = pulls("acme/app", "acme", `github-pr/${n}`);
+      return [
+        [head, []],
+        [base, []],
+      ];
+    }),
+  );
 
 test("only branches both of whose pull requests closed, still at the fork's head, are deleted", async () => {
   const git = fakeGit({
@@ -34,6 +51,8 @@ test("only branches both of whose pull requests closed, still at the fork's head
   const ctx = testContext({
     git,
     github: {
+      [pulls("acme-gh/app", "acme-gh", "ghost-pr/7").head]: [],
+      [pulls("acme-gh/app", "acme-gh", "ghost-pr/7").base]: [],
       "GET /repos/acme-gh/app/pulls/1": fork("closed", "a"),
       "GET /repos/acme-gh/app/pulls/2": fork("open", "b"),
       "GET /repos/acme-gh/app/pulls/3": fork("closed", "c"),
@@ -44,6 +63,7 @@ test("only branches both of whose pull requests closed, still at the fork's head
       "GET /repos/acme-gh/app/pulls/70": copy("closed", "g", "ghost-pr/7"),
     },
     ghost: {
+      ...unused(1, 2, 3, 4, 6, 8, 9),
       "GET /repos/acme/app/pulls/10": copy("closed", "a", "github-pr/1"),
       "GET /repos/acme/app/pulls/20": copy("open", "b", "github-pr/2"),
       // Left open when its original merged into a base that had diverged.
@@ -94,4 +114,82 @@ test("only branches both of whose pull requests closed, still at the fork's head
     "Kept github-pr/6 on Ghost",
     "Fork branch cleanup finished: 2 deleted",
   ]);
+});
+
+/** GitHub fork pull requests #1 and #2, both closed with their copies #10 and #20. */
+async function twoClosed(ghost: Record<string, unknown> = {}) {
+  const ctx = testContext({
+    git: fakeGit({
+      ghost: { "refs/heads/github-pr/1": "a", "refs/heads/github-pr/2": "b" },
+    }),
+    github: {
+      "GET /repos/acme-gh/app/pulls/1": fork("closed", "a"),
+      "GET /repos/acme-gh/app/pulls/2": fork("closed", "b"),
+    },
+    ghost: {
+      ...unused(1, 2),
+      "GET /repos/acme/app/pulls/10": copy("closed", "a", "github-pr/1"),
+      "GET /repos/acme/app/pulls/20": copy("closed", "b", "github-pr/2"),
+      ...ghost,
+    },
+  });
+  for (const n of ["1", "2"])
+    await ctx.store.saveLink({
+      syncId: ctx.sync.id,
+      kind: "pull",
+      ghostId: `${n}0`,
+      ghostRestId: null,
+      githubId: n,
+    });
+  return ctx;
+}
+const left = (ctx: Awaited<ReturnType<typeof twoClosed>>) => [
+  ...ctx.git.repos.ghost.keys(),
+];
+
+test("the original reopened while its copy is still closed keeps the branch", async () => {
+  const ctx = await twoClosed();
+  ctx.github.routes["GET /repos/acme-gh/app/pulls/1"] = fork("open", "a");
+  await deleteClosedForkBranches(ctx);
+  expect(left(ctx)).toEqual(["refs/heads/github-pr/1"]);
+});
+
+test.each(["head", "base"] as const)(
+  "a branch that is the %s of another open pull request is kept",
+  async (use) => {
+    const ctx = await twoClosed({
+      [pulls("acme/app", "acme", "github-pr/1")[use]]: [{ number: 30 }],
+    });
+    await deleteClosedForkBranches(ctx);
+    expect(left(ctx)).toEqual(["refs/heads/github-pr/1"]);
+    expect(ctx.store.activity[0]).toMatchObject({
+      summary: "Kept github-pr/1 on Ghost",
+      error: "Another open pull request uses it",
+    });
+  },
+);
+
+test("a head Ghost Sync pushed is deleted though the fork has moved on", async () => {
+  const ctx = await twoClosed();
+  ctx.git.repos.ghost.set("refs/heads/github-pr/1", "older");
+  await ctx.store.setBase(ctx.sync.id, "refs/heads/github-pr/1", "older");
+  await deleteClosedForkBranches(ctx);
+  expect(left(ctx)).toEqual([]);
+  expect(await ctx.store.listRefs(ctx.sync.id)).toEqual([]);
+});
+
+test("one unreadable pull request leaves the rest to be cleaned up, but a rate limit stops the run", async () => {
+  const ctx = await twoClosed();
+  delete ctx.github.routes["GET /repos/acme-gh/app/pulls/1"];
+  await deleteClosedForkBranches(ctx);
+  expect(left(ctx)).toEqual(["refs/heads/github-pr/1"]);
+  expect(ctx.store.activity.at(-1)?.summary).toBe(
+    "Fork branch cleanup finished: 1 deleted",
+  );
+  ctx.github.routes["GET /repos/acme-gh/app/pulls/1"] = () => {
+    throw new RateLimitedError(429, 1000);
+  };
+  await expect(deleteClosedForkBranches(ctx)).rejects.toBeInstanceOf(
+    RateLimitedError,
+  );
 });

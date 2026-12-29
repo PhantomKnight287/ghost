@@ -123,9 +123,10 @@ describe("reading", () => {
     expect(body.entries).toEqual([
       expect.objectContaining({ kind: "review", summary: "wanted" }),
     ]);
-    expect(
-      (await call("GET", "/api/syncs/mine/activity?before=x")).status,
-    ).toBe(400);
+    for (const query of ["before=x", "search=a%00b"])
+      expect(
+        (await call("GET", `/api/syncs/mine/activity?${query}`)).status,
+      ).toBe(400);
     expect((await call("GET", "/api/syncs/theirs/activity")).status).toBe(404);
   });
 

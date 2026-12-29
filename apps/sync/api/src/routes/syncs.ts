@@ -8,8 +8,18 @@ const activityQuery = z.object({
   direction: z.enum(["ghost", "github"]).optional(),
   problems: z.literal("true").optional(),
   /** Comma-separated. */
-  kinds: z.string().max(200).optional(),
-  search: z.string().trim().max(200).optional(),
+  kinds: z
+    .string()
+    .max(200)
+    .regex(/^[a-z_,]+$/)
+    .optional(),
+  search: z
+    .string()
+    .trim()
+    .max(200)
+    // Postgres text cannot hold one, so it would refuse the query.
+    .refine((text) => !text.includes("\0"))
+    .optional(),
 });
 
 /** The dashboard and a sync's page: list, read, its log, pause, resume, resync, clean up, delete. Another user's sync answers 404, as if it did not exist. */

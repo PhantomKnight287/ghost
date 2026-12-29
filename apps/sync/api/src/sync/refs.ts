@@ -1,4 +1,5 @@
 import type { Remote } from "../git.ts";
+import { RateLimitedError } from "../rest.ts";
 import { other, type Side } from "../side.ts";
 import type { RefFlag } from "../store.ts";
 import { repoPath, type SyncContext } from "./context.ts";
@@ -92,10 +93,22 @@ export async function syncRefs(
       continue;
     const reserved = FORK_BRANCH.exec(name);
     if (reserved) {
-      // A stand-in has a number and is never on its fork's own side; any other branch here is a person's.
-      const [, side, number] = reserved;
-      if (!number || fetched[side as Side].has(name))
+      const [, fork, number] = reserved;
+      const side = fork as Side;
+      const row = stored.find((r) => r.name === name);
+      // A stand-in has a number, is never on its fork's own side, and was pushed by Ghost Sync; any other branch here is a person's.
+      if (
+        !number ||
+        fetched[side].has(name) ||
+        (!row && !(await ctx.store.findLink(ctx.sync.id, "pull", side, number)))
+      )
         await noteReserved(ctx, name);
+      else if (!only && row?.diverged)
+        await ctx.store.enqueueJob(ctx.sync.id, {
+          kind: "pull",
+          from: side,
+          number: Number(number),
+        });
       continue;
     }
     for (let attempt = 1; ; attempt++) {
@@ -182,15 +195,29 @@ async function syncRef(
     (row?.baseSha || ghost === null)
   )
     return "done";
-  // Queued before the flag is cleared, so a failure here leaves the flag for the next pass to try again.
+  // Queued before the flag is cleared, so a failure here leaves the flag for the next pass to try again, and must not stop the remaining refs from syncing.
   const settle = async (sha: string | null) => {
-    if (row?.diverged && name.startsWith("refs/heads/"))
-      await requeueWaiting(ctx, name.slice("refs/heads/".length));
+    if (row?.diverged && name.startsWith("refs/heads/")) {
+      const branch = name.slice("refs/heads/".length);
+      try {
+        await requeueWaiting(ctx, branch);
+      } catch (error) {
+        if (error instanceof RateLimitedError) throw error;
+        await ctx.store.addActivity({
+          syncId: ctx.sync.id,
+          direction: null,
+          kind: "refs",
+          summary: `Could not list the pull requests waiting for ${branch}`,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
+    }
     await ctx.store.setBase(ctx.sync.id, name, sha);
+    await forgetSetup(ctx, name);
   };
   if (action.kind === "record" || action.kind === "none") {
     await settle(action.kind === "record" ? action.sha : ghost);
-    await forgetSetup(ctx, name);
     return "done";
   }
   if (action.kind === "diverged") {
@@ -227,7 +254,6 @@ async function syncRef(
       summary,
       error: null,
     });
-    await forgetSetup(ctx, name);
     // Statuses reported before the commit arrived were skipped then; the commit is here now.
     if (action.sha !== null)
       await syncStatuses(ctx, other(action.to), action.sha);

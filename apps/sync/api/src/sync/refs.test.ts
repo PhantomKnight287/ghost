@@ -563,7 +563,12 @@ describe("syncRefs", () => {
     const reused = await syncRefs(ctx, [main], "2020-01-01T00:00:00Z");
     expect(fetches).toBe(1);
     expect(reused.github.get(main)).toBe("b");
-    await syncRefs(ctx, [main], new Date().toISOString());
+    // Changed just before the fetch: its commits may not have been in it.
+    await syncRefs(
+      ctx,
+      [main],
+      new Date((ctx.fetched?.at ?? 0) - 1000).toISOString(),
+    );
     await syncRefs(ctx, [main]);
     expect(fetches).toBe(3);
   });
@@ -571,7 +576,10 @@ describe("syncRefs", () => {
   test("a person's branch under a kept name is not synced, and the log says so once", async () => {
     const ctx = testContext({
       git: fakeGit({
-        ghost: { "refs/heads/github-pr/notes": "x" },
+        ghost: {
+          "refs/heads/github-pr/notes": "x",
+          "refs/heads/github-pr/9": "z",
+        },
         github: { "refs/heads/github-pr/8": "y" },
       }),
     });
@@ -580,8 +588,45 @@ describe("syncRefs", () => {
     expect(ctx.git.pushes).toEqual([]);
     expect(ctx.store.activity.map((a) => a.summary)).toEqual([
       "github-pr/notes is not synced: names under ghost-pr/ and github-pr/ are kept for pull requests from forks",
+      "github-pr/9 is not synced: names under ghost-pr/ and github-pr/ are kept for pull requests from forks",
       "github-pr/8 is not synced: names under ghost-pr/ and github-pr/ are kept for pull requests from forks",
     ]);
+  });
+
+  test("a refused stand-in brings its pull request back on every full pass", async () => {
+    const ctx = testContext({
+      git: fakeGit({ ghost: { "refs/heads/github-pr/8": "old" } }),
+    });
+    await ctx.store.flagRef(ctx.sync.id, "refs/heads/github-pr/8", {
+      ghost: "old",
+      github: "new",
+      reason: "rejected",
+    });
+    await syncRefs(ctx, ["refs/heads/github-pr/8"]);
+    expect(ctx.store.jobs).toEqual([]);
+    await syncRefs(ctx);
+    expect(ctx.store.jobs.map((job) => job.action)).toEqual([
+      { kind: "pull", from: "github", number: 8 },
+    ]);
+  });
+
+  test("a failed listing of waiting pull requests keeps the flag and lets other refs sync", async () => {
+    const ctx = testContext({
+      git: fakeGit({
+        ghost: { [main]: "m", "refs/heads/zed": "z" },
+        github: { [main]: "m" },
+      }),
+    });
+    await ctx.store.flagRef(ctx.sync.id, main, {
+      ghost: "b",
+      github: "c",
+      reason: "diverged",
+    });
+    await syncRefs(ctx);
+    expect(ctx.git.repos.github.get("refs/heads/zed")).toBe("z");
+    expect(
+      (await ctx.store.getRef(ctx.sync.id, main))?.diverged,
+    ).not.toBeNull();
   });
 
   test("ghost-pr/* and github-pr/* branches are left to pull requests", async () => {
@@ -591,6 +636,8 @@ describe("syncRefs", () => {
         ghost: { "refs/heads/github-pr/8": "y" },
       }),
     });
+    await ctx.store.setBase(ctx.sync.id, "refs/heads/ghost-pr/3", "x");
+    await ctx.store.setBase(ctx.sync.id, "refs/heads/github-pr/8", "y");
     await syncRefs(ctx);
     expect(ctx.git.pushes).toEqual([]);
     expect(ctx.store.activity).toEqual([]);
