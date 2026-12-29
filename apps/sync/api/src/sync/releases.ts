@@ -332,7 +332,11 @@ async function syncAssets(ctx: SyncContext, releases: Record<Side, Release>) {
             ctx,
             pairWith(
               await transfer(ctx, from, asset, releases[to]).catch((error) => {
-                if (!(error instanceof RestError) || error.status >= 500)
+                if (
+                  !(error instanceof RestError) ||
+                  error.status >= 500 ||
+                  error.status === 408
+                )
                   settled = false;
                 throw error;
               }),

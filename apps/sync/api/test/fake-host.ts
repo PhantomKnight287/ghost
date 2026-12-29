@@ -184,8 +184,8 @@ export function createFakeHost(opts: {
     refuseUploads: false,
     refuseReleases: false,
     refusePublishing: false,
-    /** Uploads answer 502, as in an outage. */
-    failUploads: false,
+    /** The status uploads fail with, as in an outage. */
+    failUploads: null as 408 | 502 | null,
     /** GitHub's immutable releases: files are fixed once published. */
     immutable: false,
   };
@@ -688,7 +688,8 @@ export function createFakeHost(opts: {
       return refused(c, "Content-Length required");
     if (settings.immutable && !release.draft)
       return refused(c, "Cannot upload assets to an immutable release");
-    if (settings.failUploads) return c.json({ message: "Bad Gateway" }, 502);
+    if (settings.failUploads)
+      return c.json({ message: "Try again" }, settings.failUploads);
     if (settings.refuseUploads) return refused(c, "Over the storage quota");
     const asked = c.req.query("name") ?? "";
     const name = ghost ? asked : asked.replace(/[^\w.-]+/g, ".");

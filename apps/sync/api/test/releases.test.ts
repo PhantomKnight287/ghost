@@ -650,27 +650,28 @@ describe.skipIf(!databaseUrl)("releases", () => {
     expect(await problems()).toContain("Releases not reconciled");
   });
 
-  test("a copy waits as a draft through an outage, then is published whole", async () => {
-    world.github.settings.immutable = true;
-    world.github.settings.failUploads = true;
-    syncId = await world.pair();
-    await publish("ghost", "v1", {}, { a: "1" });
-    await world.settle();
-    expect(release("github", "v1")?.draft).toBe(true);
-    world.github.settings.failUploads = false;
-    await reconcile();
-    expect(release("github", "v1")?.draft).toBe(false);
-    expect(view("github")).toEqual(view("ghost"));
-  });
+  for (const status of [408, 502] as const)
+    test(`a copy waits as a draft while uploads answer ${status}, then is published whole`, async () => {
+      world.github.settings.immutable = true;
+      world.github.settings.failUploads = status;
+      syncId = await world.pair();
+      await publish("ghost", "v1", {}, { a: "1" });
+      await world.settle();
+      expect(release("github", "v1")?.draft).toBe(true);
+      world.github.settings.failUploads = null;
+      await reconcile();
+      expect(release("github", "v1")?.draft).toBe(false);
+      expect(view("github")).toEqual(view("ghost"));
+    });
 
   test("a draft left by a crash before it was linked is used again, with the text as it is now", async () => {
     syncId = await world.pair();
-    world.github.settings.failUploads = true;
+    world.github.settings.failUploads = 502;
     await publish("ghost", "v1", { body: "Old" }, { a: "1" });
     await world.settle();
     const left = release("github", "v1");
     await world.store.deleteLink(syncId, "release", "github", String(left?.id));
-    world.github.settings.failUploads = false;
+    world.github.settings.failUploads = null;
     await edit("ghost", "v1", { body: "New" });
     await world.settle();
     expect(releases("github")).toHaveLength(1);
