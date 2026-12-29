@@ -488,14 +488,7 @@ describe.skipIf(!databaseUrl)("releases", () => {
     };
     kept();
 
-    // As a crash before the file was copied leaves it.
-    const [file] = release("github", "v2")?.assets ?? [];
-    await world.store.deleteLink(
-      syncId,
-      "release_asset",
-      "github",
-      String(file?.id),
-    );
+    // The file goes missing from the unfinished copy while its link stays.
     Object.assign(release("ghost", "v2") ?? {}, { assets: [] });
     world.ghost.settings.refusePublishing = false;
     world.ghost.settings.refuseUploads = true;
@@ -503,6 +496,7 @@ describe.skipIf(!databaseUrl)("releases", () => {
     await world.settle();
     await reconcile();
     kept();
+    expect(view("github")[0]?.assets).toEqual(["a: 1"]);
 
     world.ghost.settings.refuseUploads = false;
     await reconcile();

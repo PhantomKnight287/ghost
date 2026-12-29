@@ -433,6 +433,27 @@ async function finishCopy(
 ) {
   const find = () =>
     ctx.store.findLink(ctx.sync.id, "release", to, keyOf(to, releases[to]));
+  // A file the unfinished copy lacks is one still to send, never one someone deleted.
+  const from = other(to);
+  for (const { id } of uploaded(releases[from])) {
+    const link = await ctx.store.findLink(
+      ctx.sync.id,
+      "release_asset",
+      from,
+      String(id),
+    );
+    const half = to === "ghost" ? link?.ghostId : link?.githubId;
+    if (
+      half &&
+      !uploaded(releases[to]).some((each) => String(each.id) === half)
+    )
+      await ctx.store.deleteLink(
+        ctx.sync.id,
+        "release_asset",
+        from,
+        String(id),
+      );
+  }
   await syncAssets(ctx, releases);
   const link = await find();
   if (!link) return;
