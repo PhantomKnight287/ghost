@@ -1,7 +1,9 @@
-import { migrateTestDatabase } from './migrate.js';
+import type { TestProject } from 'vitest/node';
 
-// Integration specs share TEST_DATABASE_URL; migrating up front means none depends on another spec having migrated first.
-export default async function setup() {
+import { createWorkerDatabases, workersOf } from './worker-backends.js';
+
+// Migrating up front means no integration spec depends on another having migrated first.
+export default async function setup(project: TestProject) {
   const url = process.env.TEST_DATABASE_URL;
-  if (url) await migrateTestDatabase(url);
+  if (url) await createWorkerDatabases(url, workersOf(project));
 }

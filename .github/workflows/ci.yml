@@ -118,9 +118,15 @@ jobs:
           # Only main writes, so pull requests reuse its layers without filling the repository's 10 GB cache.
           cache-to: ${{ github.event_name == 'push' && format('type=gha,mode=max,scope={0}', matrix.app) || '' }}
 
+  # The API's tests, split so each part takes about as long. Within one, files run side by side, each worker with a database, bucket and Redis database of its own (apps/api/test/worker-backends.ts).
   test:
+    name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [unit and gh, e2e 1/2, e2e 2/2]
     services:
       postgres:
         image: postgres:16-alpine
@@ -162,38 +168,53 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      # gh refuses a port in GH_HOST, so the gh suite serves HTTPS on 443 for a name only this runner resolves.
+      # The data is thrown away, so nothing is gained by waiting for the disk.
+      - name: Turn off Postgres durability
+        run: psql "$TEST_DATABASE_URL" -c 'alter system set fsync = off' -c 'alter system set synchronous_commit = off' -c 'alter system set full_page_writes = off' -c 'select pg_reload_conf()'
+
+      # The workspace packages the API imports from dist.
+      - run: bunx turbo run build --filter=@ghost/api^...
+
+      - name: End-to-end tests
+        if: startsWith(matrix.part, 'e2e')
+        working-directory: apps/api
+        run: |
+          part='${{ matrix.part }}'
+          bunx vitest run --config ./vitest.config.e2e.ts --project e2e --shard "${part#e2e }"
+
+      - if: matrix.part == 'unit and gh'
+        run: bunx turbo run check-types --filter=@ghost/api
+
+      - name: Unit tests
+        if: matrix.part == 'unit and gh'
+        working-directory: apps/api
+        run: bunx vitest run
+
+      # gh refuses a port in GH_HOST, so the gh suites serve HTTPS on 443 for a name only this runner resolves.
       - name: Serve ghost.test on 443 without root
+        if: matrix.part == 'unit and gh'
         run: |
           echo "127.0.0.1 ghost.test" | sudo tee -a /etc/hosts
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
 
-      - run: gh --version
-
       # The gh-stack suite drives the real extension, pinned so a new release can't break CI unannounced; installing from github.com needs a token.
       - name: Install gh-stack
-        run: gh extension install github/gh-stack --pin v0.3.0
+        if: matrix.part == 'unit and gh'
+        run: gh --version && gh extension install github/gh-stack --pin v0.3.0
         env:
           GH_TOKEN: ${{ github.token }}
 
-      # Builds the workspace packages the API imports from dist, then type-checks it.
-      - run: bunx turbo run check-types --filter=@ghost/api
-
-      # Integration specs among them migrate the same database, and racing migrators collide on the journal table.
-      - name: Unit tests
+      - name: gh tests
+        if: matrix.part == 'unit and gh'
         working-directory: apps/api
-        run: bunx vitest run --no-file-parallelism
-
-      - name: End-to-end tests
-        working-directory: apps/api
-        run: bunx vitest run --config ./vitest.config.e2e.ts --no-file-parallelism
+        run: bunx vitest run --config ./vitest.config.e2e.ts --project gh
         env:
           GH_CAPTURE_DIR: ${{ runner.temp }}/gh-capture
           GH_STACK_REQUIRED: "1"
 
       # What real gh sent, to refresh apps/api/test/fixtures/gh-capture with `gh run download -n gh-capture`.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && matrix.part == 'unit and gh'
         with:
           name: gh-capture
           path: ${{ runner.temp }}/gh-capture

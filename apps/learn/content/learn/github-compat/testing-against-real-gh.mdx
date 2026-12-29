@@ -29,7 +29,7 @@ macOS allows unprivileged processes to bind 443 only on the wildcard address, an
 ```sh
 # temporarily: in test/harness.ts, listen on '0.0.0.0' instead of '127.0.0.1'
 GH_E2E_HOST=localtest.me GH_CAPTURE_DIR=/tmp/cap \
-TEST_DATABASE_URL=… TEST_S3_ENDPOINT=… \
+TEST_DATABASE_URL=… TEST_S3_ENDPOINT=… TEST_REDIS_URL=… \
   bunx vitest run --config ./vitest.config.e2e.ts test/gh-cli.e2e-spec.ts
 ```
 

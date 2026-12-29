@@ -9,9 +9,9 @@ description: The three kinds of test, what each needs, and how to run them witho
 | --- | --- | --- | --- |
 | Unit | `*.spec.ts` beside the code | Nothing, or real `git` | `bunx vitest run` in `apps/api` |
 | Integration | `*.integration.spec.ts` | Postgres (`TEST_DATABASE_URL`) | the same command |
-| End to end | `apps/api/test/*.e2e-spec.ts` | Postgres and S3 (`TEST_S3_ENDPOINT`) | `bunx vitest run --config ./vitest.config.e2e.ts` |
+| End to end | `apps/api/test/*.e2e-spec.ts` | Postgres, S3 (`TEST_S3_ENDPOINT`) and Redis (`TEST_REDIS_URL`) | `bunx vitest run --config ./vitest.config.e2e.ts` |
 
-Integration specs skip themselves when `TEST_DATABASE_URL` is unset; e2e specs skip without both backends. So a bare `vitest run` always works and simply runs less.
+Integration specs skip themselves when `TEST_DATABASE_URL` is unset; e2e specs skip without all three backends. So a bare `vitest run` always works and simply runs less.
 
 Many "unit" tests run real git. <Source path="apps/api/src/services/git/materializer/" /> pushes real packfiles through an in-memory store and clones the result; `push-transaction.service.spec.ts` streams 2.15 GiB through the commit path to guard against a 2 GiB limit (<Adr file="0015-nothing-holds-a-packfile" />). Prefer the real thing over mocks when the real thing is cheap.
 
@@ -23,14 +23,16 @@ docker run -d --rm --name ghost-test-s3 \
   -e RUSTFS_ACCESS_KEY=ghost -e RUSTFS_SECRET_KEY=ghostsecret \
   -e RUSTFS_VOLUMES=/data -e RUSTFS_ADDRESS=0.0.0.0:9000 \
   -p 59000:9000 rustfs/rustfs:latest
+docker run -d --rm --name ghost-test-redis -p 56379:6379 redis:8-alpine
 
 cd apps/api
 TEST_DATABASE_URL=postgres://postgres:test@localhost:55433/postgres \
 TEST_S3_ENDPOINT=http://localhost:59000 \
-  bunx vitest run --config ./vitest.config.e2e.ts --no-file-parallelism
+TEST_REDIS_URL=redis://localhost:56379 \
+  bunx vitest run --config ./vitest.config.e2e.ts
 ```
 
-`--no-file-parallelism` matters: several files migrate the same database, and racing migrators collide. Set the variables per command; never `export` them in a shell you will reuse.
+Files run side by side, one per CPU core and eight at most. <Source path="apps/api/test/worker-backends.ts" /> gives each worker a database, a bucket and a Redis database of its own, named after the ones you pass with `_w1`, `-w1` and so on, and drops and recreates those databases on every run. So a spec may assume that nothing else writes to its database while it runs, but not that it starts empty: files on the same worker share it. The `gh` suites are the exception and run one at a time, since both need port 443. Set the variables per command; never `export` them in a shell you will reuse.
 
 The e2e harness is <Source path="apps/api/test/harness.ts" />: `startApp()` boots the whole Nest app on a port, `signUp()` creates an account with a session cookie and an API key. Read a short e2e spec such as `test/github-pulls.e2e-spec.ts` to see the pattern: set up a repository, push with real git, call the API, assert.
 
@@ -49,7 +51,7 @@ Note that the e2e app also loads the root `.env`. A variable set there reaches t
 
 ## What CI runs
 
-<Source path=".github/workflows/ci.yml" /> type-checks the API, runs its unit and e2e tests against service containers, fails if the committed `github.schema.gql` is stale, runs `go vet` and `go test` for delivery, tests the sync API and every other workspace, and builds the images a change affects. The root `bun run lint` also runs <Source path="scripts/check-standards.ts" />, which enforces the mechanical code standards.
+<Source path=".github/workflows/ci.yml" /> type-checks the API, runs its unit, `gh` and e2e tests against service containers in three parallel jobs, fails if the committed `github.schema.gql` is stale, runs `go vet` and `go test` for delivery, tests the sync API and every other workspace, and builds the images a change affects. The root `bun run lint` also runs <Source path="scripts/check-standards.ts" />, which enforces the mechanical code standards.
 
 <TryIt>
 Run the unit suite with no backends (`cd apps/api && bunx vitest run`), note how many tests were skipped, then start the throwaway Postgres and run it again with `TEST_DATABASE_URL`. The difference is the integration tier.
@@ -57,13 +59,13 @@ Run the unit suite with no backends (`cd apps/api && bunx vitest run`), note how
 
 <Quiz>
   <Question
-    prompt="Why run e2e tests with --no-file-parallelism?"
+    prompt="Two e2e files run at the same time. Why do they not see each other's rows?"
     options={[
-      "Vitest is faster that way",
-      "Several files migrate the same database, and concurrent migrators collide on the journal table",
-      "Git does not support parallel processes",
+      "Every test runs in a transaction that is rolled back",
+      "Each worker has a database, bucket and Redis database of its own",
+      "Vitest runs one file at a time",
     ]}
     answer={1}
-    explanation="Each file's setup migrates the shared test database; running them at once races the migrations."
+    explanation="Files on the same worker do share a database, one after the other, so a spec cannot assume it starts empty."
   />
 </Quiz>
