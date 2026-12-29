@@ -3,6 +3,7 @@ import { PassThrough, pipeline, type Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 
 import { GitCommandFailedError } from './exec.errors.js';
+import { subprocessEnv } from './subprocess-env.js';
 
 export interface RunGitOptions {
   args: string[];
@@ -18,7 +19,7 @@ export async function runGit(options: RunGitOptions): Promise<string> {
 
 function spawnGit({ args, gitDir, env }: RunGitOptions) {
   return spawn('git', args, {
-    env: { ...process.env, GIT_DIR: gitDir, ...env },
+    env: { ...subprocessEnv(), GIT_DIR: gitDir, ...env },
   });
 }
 

@@ -13,8 +13,14 @@
 # Not `ghost`: that is the development compose project at the repository root, and the two would share volumes.
 name: ghost-server
 
+# Only `api` may hold the master key. Its own `environment` replaces this one, and any other service with an `environment` has to merge it.
+x-no-master-key: &no-master-key
+  SECRETS_MASTER_KEY: ""
+  SECRETS_MASTER_KEY_PREVIOUS: ""
+
 x-app-env: &app-env
   env_file: .env
+  environment: *no-master-key
 
 x-caddy: &caddy
   image: caddy:2
@@ -76,6 +82,7 @@ services:
         condition: service_healthy
         required: false
     environment:
+      <<: *no-master-key
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
       # Not `auto`: RustFS rejects it as a bucket's location constraint, and us-east-1 sends none.
@@ -138,6 +145,7 @@ services:
       dockerfile: apps/importer/Dockerfile
     restart: unless-stopped
     environment:
+      <<: *no-master-key
       GHOST_API_URL: http://api:3001
 
   # No published port: zoekt answers for every repository, private ones included, so only the api, which checks access, may reach it.
@@ -180,6 +188,7 @@ services:
       sync-db:
         condition: service_completed_successfully
     environment:
+      <<: *no-master-key
       SYNC_DATABASE_URL: postgres://ghost:${POSTGRES_PASSWORD}@postgres:5432/ghost_sync
       GHOST_API_URL: ${API_URL}
       GHOST_WEB_URL: ${WEB_APP_URL}

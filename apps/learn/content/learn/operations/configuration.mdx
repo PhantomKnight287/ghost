@@ -29,6 +29,7 @@ All apps read one root `.env` in development (Turborepo passes it through; the A
 | `EMAIL_VERIFICATION_ENABLED` | Requiring verified addresses at sign-up |
 | `DELIVERY_EMAIL=queue` | Thread emails through `apps/delivery` instead of inline |
 | `WEBHOOK_SECRET_KEY`, `WEBHOOK_ALLOW_PRIVATE_NETWORKS`, `WEBHOOK_HOST_CONCURRENCY` | Webhooks |
+| `SECRETS_MASTER_KEY`, `SECRETS_MASTER_KEY_PREVIOUS` | Encrypting stored secrets |
 | `COMMIT_SIGNING_KEY` | Signing commits Ghost writes |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `NEXT_PUBLIC_GITHUB_CLIENT_ID` | GitHub sign-in, required for imports |
 | `IMPORTER_URL`, `IMPORTER_SECRET` | GitHub imports |

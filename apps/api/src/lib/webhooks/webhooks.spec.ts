@@ -1,43 +1,10 @@
-import { createDecipheriv, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import {
   blockedAddress,
-  sealWebhookSecret,
   webhookEventOf,
-  webhookSecretKey,
   webhookUrlProblem,
 } from './webhooks.js';
-
-function open(key: Buffer, sealed: string) {
-  const data = Buffer.from(sealed.replace(/^v1:/, ''), 'base64');
-  const decipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
-  decipher.setAuthTag(data.subarray(data.length - 16));
-  return Buffer.concat([
-    decipher.update(data.subarray(12, data.length - 16)),
-    decipher.final(),
-  ]).toString('utf8');
-}
-
-describe('webhook secrets', () => {
-  it('seal as v1: nonce, ciphertext, tag, which opens with the same key', () => {
-    const key = randomBytes(32);
-    const sealed = sealWebhookSecret(key, 'whsec_abc');
-    expect(sealed).toMatch(/^v1:/);
-    expect(open(key, sealed)).toBe('whsec_abc');
-    expect(sealWebhookSecret(key, 'whsec_abc')).not.toBe(sealed);
-  });
-
-  it('take only a 32-byte key', () => {
-    expect(webhookSecretKey(randomBytes(32).toString('base64'))).toHaveLength(
-      32,
-    );
-    expect(
-      webhookSecretKey(randomBytes(16).toString('base64')),
-    ).toBeUndefined();
-    expect(webhookSecretKey(undefined)).toBeUndefined();
-  });
-});
 
 describe('webhook addresses', () => {
   it.each([

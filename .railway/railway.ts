@@ -255,6 +255,8 @@ export default defineRailway(() => {
       S3_BUCKET: preserve(),
       S3_ENDPOINT: preserve(),
       S3_SECRET_ACCESS_KEY: preserve(),
+      SECRETS_MASTER_KEY: preserve(),
+      SECRETS_MASTER_KEY_PREVIOUS: preserve(),
       STORAGE_QUOTA_BYTES: preserve(),
       WEBHOOK_ALLOW_PRIVATE_NETWORKS: preserve(),
       WEBHOOK_SECRET_KEY: preserve(),

@@ -137,12 +137,16 @@ A version of Ghost from before compaction cannot open a compacted repository, or
 | --- | --- | --- |
 | `BETTER_AUTH_SECRET` | Signs sessions. Changing it signs everyone out | `openssl rand -base64 32` |
 | `WEBHOOK_SECRET_KEY` | Encrypts webhook signing secrets. Changing it breaks every existing webhook | `openssl rand -base64 32` |
+| `SECRETS_MASTER_KEY` | Encrypts the keys that the secrets of repositories and organizations are encrypted with. Saving a secret fails without it, and the API does not start if it is not 32 bytes of base64. If you lose it, see [below](#after-losing-the-master-key). To change it, see [below](#changing-the-master-key) | `openssl rand -base64 32` |
+| `SECRETS_MASTER_KEY_PREVIOUS` | The previous master key, set only while `SECRETS_MASTER_KEY` is being changed | |
 | `GIT_SSH_HOST_KEY` | The server's SSH identity, base64 of an OpenSSH private key. Empty turns SSH off | see below |
 | `COMMIT_SIGNING_KEY` | Signs the commits Ghost writes: pull request merges, squashes and rebases, and applied suggestions. Base64 of an armored OpenPGP private key with no passphrase. Empty leaves them unsigned. Changing it unverifies every commit the old key signed | see below |
 | `POSTGRES_PASSWORD` | Database password. Also inside `DATABASE_URL` | `openssl rand -hex 24` |
 | `WEB_API_SECRET` | Shared by `api` and `web`. Proves a request comes from the web server, so browsing draws from the `web` rate limit, not each visitor's API limit. Never sent to browsers | `openssl rand -hex 32` |
 
-The setup script never replaces a secret that is already in `.env`.
+The setup script never replaces a secret that is already in `.env`. It adds
+a missing `SECRETS_MASTER_KEY` even when you start with the existing
+configuration. If you upgrade without the script, add the variable by hand.
 
 An SSH host key by hand:
 
@@ -165,6 +169,69 @@ Ghost trusts only the key in `COMMIT_SIGNING_KEY`; old keys are not kept, so
 generate it once and back it up with the rest of `.env`. Commits GitHub signed,
 such as the merges in an imported repository, show as verified without any
 setup.
+
+### Changing the master key
+
+Every stored secret stays readable while you change `SECRETS_MASTER_KEY`. If the
+key may have leaked, read [After a leak](#after-a-leak) first.
+
+1. In `.env`, move the current value of `SECRETS_MASTER_KEY` to
+   `SECRETS_MASTER_KEY_PREVIOUS`, and set `SECRETS_MASTER_KEY` to a new key.
+2. Restart Ghost with `docker compose up -d`. Until then the API still uses the
+   old key, and the rotation refuses to run.
+3. Run the rotation, which is safe to run again if it stops halfway:
+
+   ```bash
+   docker compose exec -T api node apps/api/dist/scripts/rotate-master-key.js
+   ```
+
+4. Once it reports that `SECRETS_MASTER_KEY_PREVIOUS` can be removed, delete
+   that line from `.env` and restart Ghost.
+
+Backups of the database from before the rotation still need the old key.
+
+Finish one rotation before you start the next. If one was left unfinished, some
+data keys still need a master key that is no longer configured, and the rotation
+prints the id of that key. Set `SECRETS_MASTER_KEY_PREVIOUS` to it, restart Ghost
+and run the rotation again. To see the id of a key you have:
+
+```bash
+printf %s "$KEY" | base64 -d | sha256sum | cut -c1-16   # macOS: shasum -a 256
+```
+
+### After losing the master key
+
+A repository or organization that already had a secret can neither read its
+secrets nor save new ones without the master key, even once a new
+`SECRETS_MASTER_KEY` is set. Look for the old key in your backups of `.env`
+first. If you find it, set it as `SECRETS_MASTER_KEY_PREVIOUS` and
+[run the rotation](#changing-the-master-key).
+
+If it is gone, so are the secrets it protected. The error on saving a secret
+names the id of the lost key. Delete the data keys that need it:
+
+```bash
+docker compose exec -T postgres psql -U ghost -d ghost -c "delete from data_key where master_key_id = '<id>'"
+```
+
+Then save every secret again, which creates new data keys. Until then, reading an
+old secret fails with an error that names it.
+
+### After a leak
+
+The rotation encrypts the data keys again but does not replace them. Someone who
+had the old master key and could also read the database or a backup of it can
+still read every stored secret, and secrets saved later as well. In that case,
+follow the steps above but delete the data keys instead of running the rotation
+in step 3:
+
+```bash
+docker compose exec -T postgres psql -U ghost -d ghost -c 'delete from data_key'
+```
+
+This makes every stored secret unreadable for good. Replace each secret where it
+was issued, then save the new value in Ghost, which creates new data keys. Remove
+`SECRETS_MASTER_KEY_PREVIOUS` right away, as nothing needs it anymore.
 
 ## Database
 

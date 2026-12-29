@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { Readable, type Writable } from 'node:stream';
+import { subprocessEnv } from '../../../lib/git/exec/subprocess-env.js';
 import {
   protocolEnv,
   toGitBinary,
@@ -41,7 +42,7 @@ export class PackProcessService {
   }): ChildProcessByStdio<Writable, Readable, Readable> {
     return spawn('git', [toGitBinary(service), repoDirectory], {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, ...protocolEnv(protocol) },
+      env: { ...subprocessEnv(), ...protocolEnv(protocol) },
     });
   }
 

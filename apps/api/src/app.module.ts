@@ -51,6 +51,7 @@ import { AppsModule } from './resources/apps/apps.module.js';
 import { InstallationsModule } from './resources/installations/installations.module.js';
 import { ThreadTemplatesModule } from './resources/thread-templates/thread-templates.module.js';
 import { AppPermissionGuard } from './auth/app-permission.guard.js';
+import { MasterKeysService } from './services/encryption/master-keys.service.js';
 import { InstallationAccessService } from './services/apps/installation-access.service.js';
 import { RepositoryAccessService } from './services/git/repository-access/repository-access.service.js';
 
@@ -191,6 +192,8 @@ const parses = (type: string) => (req: IncomingMessage) => {
   controllers: [AppController],
   providers: [
     AppStatsService,
+    // Nothing injects it here; creating it is what refuses to start with a malformed master key.
+    MasterKeysService,
     { provide: APP_GUARD, useClass: ApiKeyAuthGuard },
     // After authentication, so a token or session is counted against its account.
     { provide: APP_GUARD, useExisting: RateLimitGuard },

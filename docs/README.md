@@ -59,6 +59,7 @@ rejected, and the consequences — including the bad ones.
 - [0046 — GitHub's timeline translates Ghost's own](0046-the-github-timeline-translates-ghosts-own.md)
 - [0047 — Edits are one table holding what each edit replaced](0047-edits-are-one-table-with-the-previous-values.md)
 - [0048 — A checkpoint is an optimisation, never the truth](0048-a-checkpoint-is-an-optimisation-never-the-truth.md)
+- [0049 — Stored secrets are encrypted with data keys, which a master key wraps](0049-secrets-are-encrypted-with-wrapped-data-keys.md)
 
 ## Open
 

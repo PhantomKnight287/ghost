@@ -320,7 +320,7 @@ func TestWebhookSendDropsJobForDisabledEndpoint(t *testing.T) {
 	}
 }
 
-// Sealed by sealWebhookSecret in apps/api/src/lib/webhooks/webhooks.ts with 32 bytes of 7 as the key; if this breaks, the API and delivery disagree on the format.
+// Sealed by seal in apps/api/src/lib/encryption/aes-gcm.ts with 32 bytes of 7 as the key. If this breaks, the API and delivery disagree on the format.
 func TestOpenSecretSealedByTheAPI(t *testing.T) {
 	key := bytes.Repeat([]byte{7}, 32)
 	got, err := openSecret(key, "v1:imP+jJazaD8GgSnv6BdCuGKPLoZM2DO5Psxx9jR7ursCPfH6JAzhj4jGDlPn0w==")

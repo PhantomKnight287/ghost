@@ -104,6 +104,16 @@ gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key Ghost ed255
 gpg --armor --export-secret-keys Ghost | base64 | tr -d '\n'
 ```
 
+### Stored secrets
+
+Saving a repository's or organization's secret fails with a 503 until `SECRETS_MASTER_KEY` is set on the `api` service. Generate it once and back it up: losing it makes every stored secret unreadable ([0049](0049-secrets-are-encrypted-with-wrapped-data-keys.md)). The API does not start if the key is not 32 bytes of base64.
+
+```bash
+railway variables --service api --set SECRETS_MASTER_KEY="$(openssl rand -base64 32)"
+```
+
+To change the key, set `SECRETS_MASTER_KEY_PREVIOUS` to the old one and `SECRETS_MASTER_KEY` to the new one. Once the API has redeployed, run `node apps/api/dist/scripts/rotate-master-key.js` in its container, and delete `SECRETS_MASTER_KEY_PREVIOUS` when the script says so. After a leak that is not enough, see [0049](0049-secrets-are-encrypted-with-wrapped-data-keys.md).
+
 ### SSH
 
 The git SSH transport is off until `GIT_SSH_HOST_KEY` is set, so a deployment

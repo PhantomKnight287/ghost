@@ -106,14 +106,16 @@ git pull
 ```
 
 On Windows, run `setup.ps1` the same way. The images are rebuilt, and database
-migrations run before the API starts.
+migrations run before the API starts. The script adds a `SECRETS_MASTER_KEY` to
+`docker/.env` if there is none, so back that file up again afterwards.
 
 ## Back up
 
 Everything that matters is in two places:
 
 - `docker/.env`: every secret. Without it, sign-ins, webhook secrets, the
-  SSH host key and the commit signing key are lost.
+  secrets of repositories and organizations, the SSH host key and the commit
+  signing key are lost.
 - The `ghost-server_postgres` volume, and the bucket (`ghost-server_rustfs` when you use the
   bundled storage). Ghost Sync's database, `ghost_sync`, lives in the same
   Postgres.

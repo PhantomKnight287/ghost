@@ -46,6 +46,7 @@ import {
 
 import type { Executor } from '../../lib/db/executor.js';
 import { isoTimestamp } from '../../lib/db/sql.js';
+import { aesKey, seal } from '../../lib/encryption/aes-gcm.js';
 import { githubOrigins } from '../../lib/github/origins.js';
 import { administeredOrganization } from '../../lib/organizations/administered-organization.js';
 import {
@@ -53,9 +54,7 @@ import {
   WebhooksNotConfiguredError,
 } from '../../lib/webhooks/webhooks.errors.js';
 import {
-  sealWebhookSecret,
   type WebhookOwner,
-  webhookSecretKey,
   webhookUrlProblem,
 } from '../../lib/webhooks/webhooks.js';
 import { AvatarStorageService } from '../../services/avatars/avatar-storage.service.js';
@@ -92,9 +91,7 @@ export class AppsService {
     config: ConfigService,
   ) {
     this.web = githubOrigins(config).web;
-    this.webhookKey = webhookSecretKey(
-      config.get<string>('WEBHOOK_SECRET_KEY'),
-    );
+    this.webhookKey = aesKey(config.get<string>('WEBHOOK_SECRET_KEY'));
     this.allowPrivateWebhooks =
       config.get<string>('WEBHOOK_ALLOW_PRIVATE_NETWORKS') === 'true';
   }
@@ -563,7 +560,7 @@ export class AppsService {
   private sealed(secret: string | null | undefined) {
     if (!secret) return null;
     if (!this.webhookKey) throw new WebhooksNotConfiguredError();
-    return sealWebhookSecret(this.webhookKey, secret);
+    return seal(this.webhookKey, secret);
   }
 
   /** As its owner sees it, with its OAuth client created if it has none yet. */

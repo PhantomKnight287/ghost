@@ -3,6 +3,7 @@ import { readdir } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
 import { runGit } from '../exec/run-git.js';
+import { subprocessEnv } from '../exec/subprocess-env.js';
 import {
   CodeSearchUnavailableError,
   InvalidSearchQueryError,
@@ -82,17 +83,21 @@ export async function indexRepository({
   ]) {
     await runGit({ args: ['config', key, value], gitDir: repoDirectory });
   }
-  await execFileAsync('zoekt-git-index', [
-    '-index',
-    indexDir,
-    '-branches',
-    'HEAD',
-    '-submodules=false',
-    '-file_limit',
-    String(FILE_LIMIT_BYTES),
-    '-disable_ctags',
-    repoDirectory,
-  ]);
+  await execFileAsync(
+    'zoekt-git-index',
+    [
+      '-index',
+      indexDir,
+      '-branches',
+      'HEAD',
+      '-submodules=false',
+      '-file_limit',
+      String(FILE_LIMIT_BYTES),
+      '-disable_ctags',
+      repoDirectory,
+    ],
+    { env: subprocessEnv() },
+  );
   return (await readdir(indexDir)).filter((name) => name.endsWith('.zoekt'));
 }
 

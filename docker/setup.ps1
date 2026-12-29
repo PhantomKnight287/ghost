@@ -7,18 +7,45 @@ $EnvFile = Join-Path $PSScriptRoot '.env'
 
 function Die($msg) { Write-Host "`n$msg" -ForegroundColor Red; exit 1 }
 function Say($msg) { Write-Host "`n$msg" -ForegroundColor White }
+function RandomBytes($n) {
+  $b = New-Object byte[] $n
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+  return ,$b
+}
+# 32 bytes of base64, the only master keys the API starts with.
+function IsKey($value) { $value -match '^[A-Za-z0-9+/_-]{43}=?$' }
+function Random64($n) { [Convert]::ToBase64String((RandomBytes $n)) }
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Die 'Docker is not installed: https://docs.docker.com/desktop/setup/install/windows-install/' }
 docker compose version *> $null; if ($LASTEXITCODE) { Die 'Docker Compose v2 is missing. Update Docker Desktop.' }
 docker info *> $null; if ($LASTEXITCODE) { Die 'Docker is installed but not running. Start Docker Desktop and run this again.' }
 
 $c = @{}
+$expanded = @()
 if (Test-Path $EnvFile) {
   foreach ($line in Get-Content $EnvFile) {
-    if ($line -match "^([A-Z0-9_]+)='(.*)'$") { $c[$Matches[1]] = $Matches[2] }
+    # Every form Compose accepts, as a line edited by hand may have any of them.
+    if ($line -match "^\s*(?:export\s+)?(?<name>[A-Z0-9_]+)\s*[=:]\s*(?:(?<single>'(?<value>[^']*)').*|(?<double>`"(?<value>(?:[^`"\\]|\\.)*)`").*|(?<value>.*?)(?:\s+#.*)?\s*)$") {
+      $entry = $Matches
+      $c[$entry.name] = $entry.value
+      if (-not $entry.single -and ($entry.value.Contains('$') -or ($entry.double -and $entry.value.Contains('\')))) { $expanded += $entry.name }
+    }
+  }
+  foreach ($v in 'SECRETS_MASTER_KEY', 'SECRETS_MASTER_KEY_PREVIOUS') {
+    # Only Compose knows the final value of one it expands; the API checks that when it starts.
+    if ($c[$v] -and $expanded -notcontains $v -and -not (IsKey $c[$v])) { Die "$v in $EnvFile is not 32 bytes of base64. Correct it, or remove the line if no secret was ever saved with it, and run this again." }
   }
   $keep = Read-Host 'Found an existing configuration. Start Ghost with it as is? [Y/n]'
-  if ($keep -notmatch '^[Nn]') { docker compose up -d --build; exit $LASTEXITCODE }
+  if ($keep -notmatch '^[Nn]') {
+    # An .env from before the master key existed. The newline first is for a file whose last line has none.
+    if (-not $c.SECRETS_MASTER_KEY) {
+      [IO.File]::AppendAllText($EnvFile, "`nSECRETS_MASTER_KEY='$(Random64 32)'`n")
+      Say "Added a generated SECRETS_MASTER_KEY to $EnvFile. Back it up: stored secrets are unreadable without it."
+    }
+    docker compose up -d --build; exit $LASTEXITCODE
+  }
+  # This script writes values in single quotes, which would turn these into their literal text.
+  if ($expanded) { Die "Compose expands `$ or \ in the value of $($expanded -join ', '). Write the final value in single quotes in $EnvFile and run this again." }
 }
 
 function Ask($name, $question, $default = '') {
@@ -32,6 +59,15 @@ function AskSecret($name, $question) {
   $s = Read-Host "$question$suffix" -AsSecureString
   $ans = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
   if ($ans) { $c[$name] = $ans }
+}
+# AskSecret for a 32-byte base64 key; empty input leaves it for the caller to generate.
+function AskKey($name) {
+  while ($true) {
+    AskSecret $name "$name (32 bytes, base64)"
+    if (-not $c[$name] -or (IsKey $c[$name])) { return }
+    Write-Host 'Not 32 bytes of base64. Generate one with: openssl rand -base64 32'
+    $c[$name] = ''
+  }
 }
 # Stores the key on one line with literal \n, which Ghost Sync turns back into newlines; empty input keeps the current key.
 function AskPem($name, $question) {
@@ -49,12 +85,6 @@ function AskYesNo($question, $defaultYes = $true) {
   if (-not $ans) { return $defaultYes }
   return $ans -match '^[Yy]'
 }
-function RandomBytes($n) {
-  $b = New-Object byte[] $n
-  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
-  return ,$b
-}
-function Random64($n) { [Convert]::ToBase64String((RandomBytes $n)) }
 function Hex($n) { ((RandomBytes $n) | ForEach-Object { $_.ToString('x2') }) -join '' }
 
 Say 'Where will Ghost live?'
@@ -170,14 +200,17 @@ if (-not $c.DOMAIN) {
 
 Say 'Secrets (press enter to generate)'
 # Existing ones are kept: a new auth secret signs everyone out, a new webhook key
-# makes every stored webhook secret unreadable, a new host key warns every client,
-# a new signing key unverifies every merge commit the old one signed.
+# makes every stored webhook secret unreadable, a new master key does the same to
+# every other stored secret, a new host key warns every client, a new signing key
+# unverifies every merge commit the old one signed.
 if (-not $c.BETTER_AUTH_SECRET) { AskSecret BETTER_AUTH_SECRET 'BETTER_AUTH_SECRET' }
-if (-not $c.WEBHOOK_SECRET_KEY) { AskSecret WEBHOOK_SECRET_KEY 'WEBHOOK_SECRET_KEY (32 bytes, base64)' }
+if (-not $c.WEBHOOK_SECRET_KEY) { AskKey WEBHOOK_SECRET_KEY }
+if (-not $c.SECRETS_MASTER_KEY) { AskKey SECRETS_MASTER_KEY }
 if (-not $c.GIT_SSH_HOST_KEY) { AskSecret GIT_SSH_HOST_KEY 'GIT_SSH_HOST_KEY (base64 private key)' }
 if (-not $c.COMMIT_SIGNING_KEY) { AskSecret COMMIT_SIGNING_KEY 'COMMIT_SIGNING_KEY (base64 armored OpenPGP private key)' }
 if (-not $c.BETTER_AUTH_SECRET) { $c.BETTER_AUTH_SECRET = Random64 32 }
 if (-not $c.WEBHOOK_SECRET_KEY) { $c.WEBHOOK_SECRET_KEY = Random64 32 }
+if (-not $c.SECRETS_MASTER_KEY) { $c.SECRETS_MASTER_KEY = Random64 32 }
 if (-not $c.POSTGRES_PASSWORD) { $c.POSTGRES_PASSWORD = Hex 24 }
 if (-not $c.WEB_API_SECRET) { $c.WEB_API_SECRET = Hex 32 }
 if (-not $c.GIT_SSH_HOST_KEY) {
@@ -203,6 +236,7 @@ $c.AUTH_TRUSTED_ORIGINS = $c.WEB_APP_URL
 $c.ZOEKT_URL = 'http://zoekt:6070'
 $keys = 'COMPOSE_PROFILES', 'DOMAIN', 'WEB_APP_URL', 'API_URL', 'DOCS_URL', 'SSH_CLONE_HOST',
   'POSTGRES_PASSWORD', 'BETTER_AUTH_SECRET', 'AUTH_COOKIE_DOMAIN', 'WEBHOOK_SECRET_KEY', 'WEB_API_SECRET',
+  'SECRETS_MASTER_KEY', 'SECRETS_MASTER_KEY_PREVIOUS',
   'GIT_SSH_HOST_KEY', 'COMMIT_SIGNING_KEY', 'GIT_SSH_PORT', 'S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY',
   'EMAIL_SENDER', 'EMAIL_VERIFICATION_ENABLED', 'EMAIL_PROXY', 'EMAIL_PROXY_SECRET', 'DELIVERY_EMAIL',
   'MAIL_HOST', 'MAIL_PORT', 'MAIL_SECURE', 'MAIL_USER', 'MAIL_PASSWORD',

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { PassThrough, pipeline, type Readable } from 'node:stream';
 
+import { subprocessEnv } from '../exec/subprocess-env.js';
 import {
   type GitServiceName,
   protocolEnv,
@@ -28,7 +29,7 @@ export function spawnPack({
   const child = spawn(
     'git',
     [binary, '--stateless-rpc', ...flags, repoDirectory],
-    { env: { ...process.env, ...protocolEnv(protocol) } },
+    { env: { ...subprocessEnv(), ...protocolEnv(protocol) } },
   );
 
   // Heard here too, since a reply can fail before its reader has attached, and an error nobody listens for ends the process.

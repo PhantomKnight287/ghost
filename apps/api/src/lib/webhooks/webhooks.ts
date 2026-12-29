@@ -1,4 +1,4 @@
-import { createCipheriv, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 
@@ -40,25 +40,6 @@ export function webhookEventOf(type: EventType, isPullRequest: boolean) {
 /** A new signing secret, shown to the user once. */
 export function newWebhookSecret() {
   return `whsec_${randomBytes(24).toString('base64url')}`;
-}
-
-/** Encrypted, not hashed: apps/delivery needs the secret to sign. The format, `v1:` + base64(nonce || ciphertext || tag), is what Go's `gcm.Open` reads. */
-export function sealWebhookSecret(key: Buffer, secret: string) {
-  const nonce = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, nonce);
-  const sealed = Buffer.concat([
-    nonce,
-    cipher.update(secret, 'utf8'),
-    cipher.final(),
-    cipher.getAuthTag(),
-  ]);
-  return `v1:${sealed.toString('base64')}`;
-}
-
-/** The key from `WEBHOOK_SECRET_KEY`: 32 bytes, base64-encoded. */
-export function webhookSecretKey(value: string | undefined) {
-  const key = value ? Buffer.from(value, 'base64') : undefined;
-  return key?.length === 32 ? key : undefined;
 }
 
 // Mirrors apps/delivery/ssrf.go. Delivery checks the address it actually dials on every send; this check only gives a clear error when the endpoint is saved.

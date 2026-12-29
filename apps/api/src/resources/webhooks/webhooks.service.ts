@@ -7,6 +7,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import { isoTimestamp } from '../../lib/db/sql.js';
+import { aesKey, seal } from '../../lib/encryption/aes-gcm.js';
 import { administeredOrganization } from '../../lib/organizations/administered-organization.js';
 import {
   DeliveryNotFoundError,
@@ -16,10 +17,8 @@ import {
 } from '../../lib/webhooks/webhooks.errors.js';
 import {
   newWebhookSecret,
-  sealWebhookSecret,
   type WebhookEvent,
   type WebhookOwner,
-  webhookSecretKey,
   webhookUrlProblem,
 } from '../../lib/webhooks/webhooks.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
@@ -50,7 +49,7 @@ export class WebhooksService {
     private readonly fanout: WebhookFanoutService,
     config: ConfigService,
   ) {
-    this.key = webhookSecretKey(config.get<string>('WEBHOOK_SECRET_KEY'));
+    this.key = aesKey(config.get<string>('WEBHOOK_SECRET_KEY'));
     this.allowPrivate =
       config.get<string>('WEBHOOK_ALLOW_PRIVATE_NETWORKS') === 'true';
   }
@@ -113,7 +112,8 @@ export class WebhooksService {
         repositoryId: 'repositoryId' in owner ? owner.repositoryId : null,
         organizationId: 'organizationId' in owner ? owner.organizationId : null,
         url,
-        secret: sealWebhookSecret(this.key, secret),
+        // apps/delivery signs payloads with the original secret, so a hash would not do.
+        secret: seal(this.key, secret),
         events: [...new Set(events)],
       })
       .returning(webhookColumns);
@@ -164,7 +164,7 @@ export class WebhooksService {
     const secret = newWebhookSecret();
     await this.db
       .update(schema.webhookEndpoint)
-      .set({ secret: sealWebhookSecret(this.key, secret) })
+      .set({ secret: seal(this.key, secret) })
       .where(eq(schema.webhookEndpoint.id, webhookId));
     return { secret };
   }

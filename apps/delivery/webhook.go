@@ -171,7 +171,7 @@ func hmacHex(secret []byte, parts ...[]byte) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// openSecret reads the format sealWebhookSecret in apps/api writes: "v1:" + base64(12-byte nonce || AES-256-GCM ciphertext || tag).
+// openSecret reads the format seal in apps/api/src/lib/encryption/aes-gcm.ts writes: "v1:" + base64(12-byte nonce || AES-256-GCM ciphertext || tag).
 func openSecret(key []byte, sealed string) ([]byte, error) {
 	if len(key) == 0 {
 		return nil, errors.New("WEBHOOK_SECRET_KEY is not set")
