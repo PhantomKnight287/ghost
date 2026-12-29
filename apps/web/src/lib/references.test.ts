@@ -1,7 +1,7 @@
 import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { apiClient } from "@/lib/api/client";
-import { referencedThread, referenceUrl } from "./references";
+import { referenceBatches, referencedThread, referenceUrl } from "./references";
 
 const get = spyOn(apiClient, "GET");
 afterEach(() => {
@@ -64,6 +64,29 @@ describe("referencedThread", () => {
     await expect(referencedThread("me/app#1")).rejects.toThrow("no");
     answering();
     expect(await referencedThread("me/app#1")).toMatchObject({ state: "open" });
+  });
+});
+
+describe("referenceBatches", () => {
+  const repository = { username: "me", repo: "app" };
+
+  test("collects what every text mentions once, in full, but not what code or links hold", () => {
+    expect(
+      referenceBatches(
+        ["#1 and them/lib#2 @bob", null, "`#3` [#4](https://x.io) me/app#1"],
+        repository,
+      ),
+    ).toEqual([["me/app#1", "them/lib#2"]]);
+    expect(referenceBatches(["nothing", undefined], repository)).toEqual([]);
+  });
+
+  test("splits what the API would refuse at once, and drops what it would refuse at all", () => {
+    const text = Array.from({ length: 51 }, (_, n) => `#${n + 1}`).join(" ");
+    const batches = referenceBatches(
+      [text, `${"a".repeat(200)}/app#1`],
+      repository,
+    );
+    expect(batches.map((batch) => batch.length)).toEqual([50, 1]);
   });
 });
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ReferencedThreads } from "@/components/referenced-threads";
 import { ReleaseCard } from "@/components/releases/release-card";
 import { pageLinks } from "@/lib/agent-pages";
 import { createServerClient, notFoundIfHidden } from "@/lib/api/server";
@@ -39,17 +40,22 @@ export default async function ReleasePage({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <nav className="text-sm">
-        <Link
-          href={`/${username}/${repo}/releases`}
-          className="text-primary hover:underline"
-        >
-          Releases
-        </Link>
-        <span className="text-muted-foreground"> / {tagName}</span>
-      </nav>
-      <ReleaseCard username={username} repo={repo} release={release.data} />
-    </div>
+    <ReferencedThreads
+      repository={{ username, repo }}
+      texts={[release.data.body]}
+    >
+      <div className="flex flex-col gap-4">
+        <nav className="text-sm">
+          <Link
+            href={`/${username}/${repo}/releases`}
+            className="text-primary hover:underline"
+          >
+            Releases
+          </Link>
+          <span className="text-muted-foreground"> / {tagName}</span>
+        </nav>
+        <ReleaseCard username={username} repo={repo} release={release.data} />
+      </div>
+    </ReferencedThreads>
   );
 }

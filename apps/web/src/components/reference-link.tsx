@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { ThreadStateIcon } from "@/components/thread-state";
-import { referencedThread } from "@/lib/references";
+import { referencedThread, referencedThreadKey } from "@/lib/references";
 
 /** A mentioned issue or pull request, by its current title and state. Until those arrive, or when the reader cannot see it, it stays as it was typed. */
 export function ReferenceLink({
@@ -19,7 +19,7 @@ export function ReferenceLink({
   children: ReactNode;
 }) {
   const { data: thread } = useQuery({
-    queryKey: ["referenced-thread", reference],
+    queryKey: referencedThreadKey(reference),
     queryFn: () => referencedThread(reference),
     staleTime: 30_000,
     // The text reads fine without it, so a failure is not worth another round.
@@ -28,7 +28,11 @@ export function ReferenceLink({
   if (!thread) return <a href={href}>{children}</a>;
   const { title, state, isDraft, isPullRequest } = thread;
   return (
-    <a href={href} className="reference">
+    <a
+      // As typed, a reference does not say which of the two it names, so it leads to the issue, which redirects.
+      href={isPullRequest ? href.replace(/\/issues\/(\d+)$/, "/pull/$1") : href}
+      className="reference"
+    >
       {/* On the icon, not as hidden text, which copying the sentence would bring along. */}
       <span
         role="img"

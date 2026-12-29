@@ -1,3 +1,5 @@
+import { ReferencedThreads } from "@/components/referenced-threads";
+import { timelineTexts } from "@/components/issues/common";
 import { ReviewDiff } from "@/components/pull-requests/review-diff";
 import { CommitChecks } from "@/components/repositories/commit-checks";
 import { CommitHeader } from "@/components/repositories/commit-header";
@@ -71,48 +73,56 @@ export default async function PullRequestCommitPage({
   const source = `${API_URL}/api/repositories/${owner}/${slug}`;
 
   return (
-    <div className="flex flex-col gap-4">
-      <CommitHeader
-        commit={commit.data}
-        browseHref={`/${owner}/${slug}/tree/${sha}`}
-      >
-        <CommitStepper
-          base={`/${username}/${repo}/pull/${number}/commits`}
-          {...position.data}
+    <ReferencedThreads
+      repository={{ username, repo }}
+      texts={timelineTexts([
+        ...(timeline.data?.timeline ?? []),
+        ...(pending?.data?.review ? [pending.data.review] : []),
+      ])}
+    >
+      <div className="flex flex-col gap-4">
+        <CommitHeader
+          commit={commit.data}
+          browseHref={`/${owner}/${slug}/tree/${sha}`}
+        >
+          <CommitStepper
+            base={`/${username}/${repo}/pull/${number}/commits`}
+            {...position.data}
+          />
+        </CommitHeader>
+
+        <CommitChecks
+          checks={commit.data.checks}
+          repository={{ username, repo }}
+          canRerun={atLeast(role, "write")}
         />
-      </CommitHeader>
 
-      <CommitChecks
-        checks={commit.data.checks}
-        repository={{ username, repo }}
-        canRerun={atLeast(role, "write")}
-      />
-
-      <ReviewDiff
-        // another commit remounts, so an open comment form never carries over to it
-        key={sha}
-        username={username}
-        repo={repo}
-        number={Number(number)}
-        viewer={viewer}
-        canModerate={atLeast(role, "write")}
-        commit={sha}
-        from={threads.data?.from ?? null}
-        to={sha}
-        files={commit.data.files}
-        ignoreWhitespace={w === "1"}
-        patchUrl={`${source}/commits/${sha}/patch`}
-        reviews={(timeline.data?.timeline ?? []).filter(
-          (item): item is PullRequestReview => item.kind === "review",
-        )}
-        pending={pending?.data?.review ?? null}
-        // a commit with no parent has no range to place threads on
-        lines={threads.data?.lines ?? []}
-        open={pull.data.state === "open"}
-        isAuthor={viewer === pull.data.authorUsername}
-        baseBlobUrl={`${source}/blob`}
-        blobUrl={`${source}/blob`}
-      />
-    </div>
+        <ReviewDiff
+          // another commit remounts, so an open comment form never carries over to it
+          key={sha}
+          username={username}
+          repo={repo}
+          number={Number(number)}
+          viewer={viewer}
+          canModerate={atLeast(role, "write")}
+          commit={sha}
+          from={threads.data?.from ?? null}
+          to={sha}
+          files={commit.data.files}
+          ignoreWhitespace={w === "1"}
+          patchUrl={`${source}/commits/${sha}/patch`}
+          reviews={(timeline.data?.timeline ?? []).filter(
+            (item): item is PullRequestReview => item.kind === "review",
+          )}
+          pending={pending?.data?.review ?? null}
+          // a commit with no parent has no range to place threads on
+          lines={threads.data?.lines ?? []}
+          open={pull.data.state === "open"}
+          isAuthor={viewer === pull.data.authorUsername}
+          baseBlobUrl={`${source}/blob`}
+          blobUrl={`${source}/blob`}
+        />
+      </div>
+    </ReferencedThreads>
   );
 }

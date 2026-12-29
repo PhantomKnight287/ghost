@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { IssueTimelineItem } from "@/types/issue";
-import { eventRunAt, eventDescription } from "./common";
+import { eventDescription, eventRunAt, timelineTexts } from "./common";
 
 const event = (id: string, type: string, actorUsername = "ada") =>
   ({
@@ -14,6 +14,21 @@ const comment = (id: string) =>
 
 const ids = (run: ReturnType<typeof eventRunAt>) =>
   run?.map((commit) => commit.id) ?? null;
+
+describe("timelineTexts", () => {
+  it("takes comments, reviews, line comments and their replies, and skips events", () => {
+    const items = [
+      { kind: "comment", body: "a" },
+      { kind: "event", event: { type: "closed" } },
+      {
+        kind: "review",
+        body: "b",
+        comments: [{ body: "c", replies: [{ body: "d" }] }],
+      },
+    ] as unknown as IssueTimelineItem[];
+    expect(timelineTexts(items)).toEqual(["a", "b", "c", "d"]);
+  });
+});
 
 describe("eventRunAt", () => {
   const items = [

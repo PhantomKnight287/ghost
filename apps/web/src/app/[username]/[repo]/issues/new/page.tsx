@@ -1,3 +1,4 @@
+import { ReferencedThreads } from "@/components/referenced-threads";
 import { CreateIssueForm } from "./create-issue-form";
 import { IssueTemplateChooser } from "./issue-template-chooser";
 import { atLeast } from "@ghost/permissions";
@@ -68,53 +69,64 @@ export default async function NewIssuePage({
     !(query.has("blank") && chooser.data.blankIssuesEnabled);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-lg font-semibold">New issue</h1>
-        <p className="text-sm text-muted-foreground">
-          {choosing
-            ? `Choose a template for an issue in ${username}/${repo}.`
-            : template?.kind === "form"
-              ? template.description
-              : `Describe a bug, a task, or an idea for ${username}/${repo}.`}
-        </p>
-      </div>
+    <ReferencedThreads
+      repository={{ username, repo }}
+      texts={
+        template?.kind === "form"
+          ? template.body.map((element) =>
+              element.type === "markdown" ? element.value : element.description,
+            )
+          : []
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div>
+          <h1 className="text-lg font-semibold">New issue</h1>
+          <p className="text-sm text-muted-foreground">
+            {choosing
+              ? `Choose a template for an issue in ${username}/${repo}.`
+              : template?.kind === "form"
+                ? template.description
+                : `Describe a bug, a task, or an idea for ${username}/${repo}.`}
+          </p>
+        </div>
 
-      {choosing ? (
-        <IssueTemplateChooser
-          username={username}
-          repo={repo}
-          chooser={chooser.data}
-          query={query}
-        />
-      ) : (
-        <CreateIssueForm
-          username={username}
-          repo={repo}
-          labels={labels.data?.labels ?? []}
-          viewer={viewer}
-          canTriage={atLeast(role, "triage")}
-          template={template}
-          initial={{
-            ...mergePrefill(
-              template,
-              {
-                title: query.get("title"),
-                body: query.get("body"),
-                labels: names("labels"),
-                assignees: people.flatMap((person) =>
-                  person.data ? [person.data.username] : [],
-                ),
-              },
-              labels.data?.labels ?? [],
-            ),
-            answers:
-              template?.kind === "form"
-                ? initialAnswers(template.body, query)
-                : [],
-          }}
-        />
-      )}
-    </div>
+        {choosing ? (
+          <IssueTemplateChooser
+            username={username}
+            repo={repo}
+            chooser={chooser.data}
+            query={query}
+          />
+        ) : (
+          <CreateIssueForm
+            username={username}
+            repo={repo}
+            labels={labels.data?.labels ?? []}
+            viewer={viewer}
+            canTriage={atLeast(role, "triage")}
+            template={template}
+            initial={{
+              ...mergePrefill(
+                template,
+                {
+                  title: query.get("title"),
+                  body: query.get("body"),
+                  labels: names("labels"),
+                  assignees: people.flatMap((person) =>
+                    person.data ? [person.data.username] : [],
+                  ),
+                },
+                labels.data?.labels ?? [],
+              ),
+              answers:
+                template?.kind === "form"
+                  ? initialAnswers(template.body, query)
+                  : [],
+            }}
+          />
+        )}
+      </div>
+    </ReferencedThreads>
   );
 }

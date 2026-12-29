@@ -235,6 +235,8 @@ describe("Markdown task lists", () => {
       "draft pull request",
     ])
       expect(html).toContain(`aria-label="${label}"`);
+    expect(html).toContain('href="/me/app/issues/1"');
+    expect(html).toContain('href="/them/lib/pull/2"');
     expect(html).toContain("lucide-git-merge");
     expect(html).toContain("lucide-git-pull-request-draft");
   });

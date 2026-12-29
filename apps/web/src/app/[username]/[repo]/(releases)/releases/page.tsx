@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { ReferencedThreads } from "@/components/referenced-threads";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { ReleaseCard } from "@/components/releases/release-card";
 import { pageLinks } from "@/lib/agent-pages";
@@ -41,32 +42,37 @@ export default async function ReleasesPage({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {releases.data.releases.length === 0 ? (
-        <Empty className="border border-dashed">
-          <EmptyHeader>
-            <EmptyTitle>There aren&apos;t any releases here</EmptyTitle>
-            <EmptyDescription>
-              Releases package a tag with notes about what changed.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        releases.data.releases.map((release) => (
-          <ReleaseCard
-            key={release.id}
-            username={username}
-            repo={repo}
-            release={release}
-          />
-        ))
-      )}
+    <ReferencedThreads
+      repository={{ username, repo }}
+      texts={releases.data.releases.map((release) => release.body)}
+    >
+      <div className="flex flex-col gap-4">
+        {releases.data.releases.length === 0 ? (
+          <Empty className="border border-dashed">
+            <EmptyHeader>
+              <EmptyTitle>There aren&apos;t any releases here</EmptyTitle>
+              <EmptyDescription>
+                Releases package a tag with notes about what changed.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          releases.data.releases.map((release) => (
+            <ReleaseCard
+              key={release.id}
+              username={username}
+              repo={repo}
+              release={release}
+            />
+          ))
+        )}
 
-      <CursorPagination
-        pathname={`/${username}/${repo}/releases`}
-        cursor={pageCursor}
-        nextCursor={releases.data.nextCursor}
-      />
-    </div>
+        <CursorPagination
+          pathname={`/${username}/${repo}/releases`}
+          cursor={pageCursor}
+          nextCursor={releases.data.nextCursor}
+        />
+      </div>
+    </ReferencedThreads>
   );
 }

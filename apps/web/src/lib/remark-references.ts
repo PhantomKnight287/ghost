@@ -1,6 +1,8 @@
 import { findReferences } from "@ghost/references";
 import type { Nodes, PhrasingContent, Root, Text } from "mdast";
 
+import { fullReference } from "@/lib/references";
+
 /** Links `#1`, `owner/repo#1`, `@user` and `@org/team` in prose. `#1` is resolved against `repository`; code and existing links are left alone. */
 export function remarkReferences(repository: {
   username: string;
@@ -33,7 +35,7 @@ export function remarkReferences(repository: {
         ...(reference.kind === "issue" && {
           data: {
             hProperties: {
-              dataReference: `${reference.owner ?? repository.username}/${reference.repo ?? repository.repo}#${reference.number}`,
+              dataReference: fullReference(reference, repository),
             },
           },
         }),

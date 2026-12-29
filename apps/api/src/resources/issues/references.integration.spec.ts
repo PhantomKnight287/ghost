@@ -95,7 +95,6 @@ describe.skipIf(!CONNECTION)('referenced threads', () => {
       baseRepositoryId: open.id,
       headRepositoryId: open.id,
       baseRef: 'main',
-      baseSha: 'a',
       headSha: 'b',
     };
     await db.insert(schema.pullRequest).values([

@@ -1,9 +1,19 @@
-import { findReferences } from "@ghost/references";
+import {
+  findReferences,
+  parseReferences,
+  type Reference,
+} from "@ghost/references";
 
 import { apiClient, unwrap } from "@/lib/api/client";
 import type { components } from "@/lib/api/v1";
 
 export type ReferencedThread = components["schemas"]["ReferencedThreadDTO"];
+
+/** Where React Query keeps the thread `owner/repo#number` names, for the server to fill and the page to read. */
+export const referencedThreadKey = (reference: string) => [
+  "referenced-thread",
+  reference,
+];
 
 /** The most the API takes at once. */
 const BATCH = 50;
@@ -13,6 +23,35 @@ const MAX_LENGTH = 200;
 const GATHER_MS = 10;
 
 let waiting = new Map<string, PromiseWithResolvers<ReferencedThread | null>>();
+
+/** `owner/repo#number`, for a reference written in text that lives in `repository`. */
+export const fullReference = (
+  { owner, repo, number }: Extract<Reference, { kind: "issue" }>,
+  repository: { username: string; repo: string },
+) => `${owner ?? repository.username}/${repo ?? repository.repo}#${number}`;
+
+/** Every issue and pull request `texts` mention, each once, in the batches the API takes. */
+export function referenceBatches(
+  texts: (string | null | undefined)[],
+  repository: { username: string; repo: string },
+) {
+  const references = new Set(
+    texts
+      .flatMap((text) => parseReferences(text ?? ""))
+      .flatMap((reference) =>
+        reference.kind === "issue"
+          ? [fullReference(reference, repository)]
+          : [],
+      )
+      .filter(referenceUrl),
+  );
+  return batchesOf([...references]);
+}
+
+const batchesOf = <T>(all: T[]) =>
+  Array.from({ length: Math.ceil(all.length / BATCH) }, (_, index) =>
+    all.slice(index * BATCH, (index + 1) * BATCH),
+  );
 
 /** Where `owner/repo#number` leads, or null when it is not one reference, whole. */
 export function referenceUrl(reference: string) {
@@ -39,8 +78,7 @@ export function referencedThread(reference: string) {
 function flush() {
   const asked = [...waiting];
   waiting = new Map();
-  for (let start = 0; start < asked.length; start += BATCH) {
-    const batch = asked.slice(start, start + BATCH);
+  for (const batch of batchesOf(asked)) {
     unwrap(
       apiClient.GET("/api/references", {
         params: {

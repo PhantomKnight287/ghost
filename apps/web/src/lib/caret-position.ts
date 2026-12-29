@@ -32,15 +32,20 @@ const TEXT_STYLES = [
   "wordSpacing",
 ] as const;
 
-/** Where the character at `index` of a textarea is in the window. A textarea does not say, so a hidden copy of its text is laid out and measured. A line scrolled out of sight counts as at the edge it left by. */
-export function characterBox(
+/** Where the character at `index` sits in a textarea's text, from the textarea's top left corner as if it were not scrolled. A textarea does not say, so a hidden copy of its text is laid out and measured. */
+export function measureCharacter(
   textarea: HTMLTextAreaElement,
   index: number,
 ): Box {
   const copy = document.createElement("div");
   const style = getComputedStyle(textarea);
   for (const property of TEXT_STYLES) copy.style[property] = style[property];
-  const rect = textarea.getBoundingClientRect();
+  // Without the scrollbar, which takes its width from the text.
+  const scrollbar =
+    textarea.offsetWidth -
+    textarea.clientWidth -
+    parseFloat(style.borderLeftWidth) -
+    parseFloat(style.borderRightWidth);
   Object.assign(copy.style, {
     position: "fixed",
     top: "0",
@@ -50,8 +55,7 @@ export function characterBox(
     visibility: "hidden",
     whiteSpace: "pre-wrap",
     overflowWrap: "break-word",
-    // Without the scrollbar, which takes its width from the text.
-    width: `${rect.width - (textarea.offsetWidth - textarea.clientWidth - textarea.clientLeft * 2)}px`,
+    width: `${textarea.getBoundingClientRect().width - scrollbar}px`,
   });
   const character = document.createElement("span");
   character.textContent = textarea.value[index] ?? "";
@@ -63,15 +67,27 @@ export function characterBox(
   );
   document.body.append(copy);
   const origin = copy.getBoundingClientRect();
-  const measured = character.getBoundingClientRect();
+  const { top, bottom, left } = character.getBoundingClientRect();
   copy.remove();
-
-  const inSight = (y: number) => Math.min(Math.max(y, rect.top), rect.bottom);
-  const down = rect.top - origin.top - textarea.scrollTop;
   return {
-    top: inSight(measured.top + down),
-    bottom: inSight(measured.bottom + down),
-    left: rect.left + measured.left - origin.left,
+    top: top - origin.top,
+    bottom: bottom - origin.top,
+    left: left - origin.left,
+  };
+}
+
+/** Where a character `measureCharacter` found is in the window now. A line scrolled out of sight counts as at the edge it left by. */
+export function inWindow(textarea: HTMLTextAreaElement, character: Box): Box {
+  const rect = textarea.getBoundingClientRect();
+  const inSight = (y: number) =>
+    Math.min(
+      Math.max(rect.top + y - textarea.scrollTop, rect.top),
+      rect.bottom,
+    );
+  return {
+    top: inSight(character.top),
+    bottom: inSight(character.bottom),
+    left: rect.left + character.left,
   };
 }
 

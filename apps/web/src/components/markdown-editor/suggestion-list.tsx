@@ -3,7 +3,7 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 
 import { ProfileAvatar } from "@/components/users/profile-avatar";
 import { UserName } from "@/components/users/user-link";
-import { characterBox, placeList } from "@/lib/caret-position";
+import { inWindow, measureCharacter, placeList } from "@/lib/caret-position";
 import type { suggestIssues, suggestUsers } from "@/lib/suggestions";
 import { cn } from "@/lib/utils";
 
@@ -35,12 +35,15 @@ export function SuggestionList({
   const list = useRef<HTMLUListElement>(null);
   // Every render, since typing moves the text and each answer changes the list's size.
   useLayoutEffect(() => {
+    const text = textarea.current;
+    if (!text) return;
+    let character = measureCharacter(text, start);
     const place = () => {
       const element = list.current;
       const parent = element?.offsetParent?.getBoundingClientRect();
-      if (!element || !parent || !textarea.current) return;
+      if (!element || !parent) return;
       const { top, left } = placeList(
-        characterBox(textarea.current, start),
+        inWindow(text, character),
         { width: element.offsetWidth, height: element.offsetHeight },
         {
           width: document.documentElement.clientWidth,
@@ -50,13 +53,18 @@ export function SuggestionList({
       element.style.top = `${top - parent.top}px`;
       element.style.left = `${left - parent.left}px`;
     };
+    // Only a new width wraps the text anew; scrolling moves it as it is.
+    const remeasure = () => {
+      character = measureCharacter(text, start);
+      place();
+    };
     place();
     // Captured, as the textarea's own scrolling does not bubble.
     window.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
+    window.addEventListener("resize", remeasure);
     return () => {
       window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
+      window.removeEventListener("resize", remeasure);
     };
   });
 
