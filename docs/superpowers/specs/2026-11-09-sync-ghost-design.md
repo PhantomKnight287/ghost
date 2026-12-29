@@ -127,7 +127,7 @@ Branches and tags sync both ways. Ghost Sync keeps, per sync and ref, the **base
 Pull requests sync both ways, whichever side they are opened on. The bot opens the counterpart with the same head, base, title, body (attributed) and draft state, after the head and base refs are synced. Edits, closing, reopening, ready for review and converting to draft follow both ways.
 
 - **Merged on one side:** the base branch's new commits reach the other side through Code. The counterpart is then marked merged if that host sees it as merged (a plain merge), otherwise the bot closes it with a "Merged on Ghost" / "Merged on GitHub" comment. If the base has diverged, the counterpart stays open and the divergence is flagged.
-- **Pull requests from forks on Ghost:** the head is fetched from the base repository's `refs/pull/<number>/head` and pushed to `ghost-pr/<number>` on GitHub, which heads the GitHub pull request. This branch belongs to Ghost Sync: it follows the fork's head exactly (including force-pushes) and is deleted when the pull request closes (Claude's call; the user confirmed fork pull requests are mirrored).
+- **Pull requests from forks on Ghost:** the head is fetched from the base repository's `refs/pull/<number>/head` and pushed to `ghost-pr/<number>` on GitHub, which heads the GitHub pull request. This branch belongs to Ghost Sync: it follows the fork's head exactly (including force-pushes) while the pull request is open, and stays when it closes (Claude's call; the user confirmed fork pull requests are mirrored).
 - **Pull requests from forks on GitHub:** the same, from `github-pr/<number>` on Ghost. Not synced in the first version; see [0050](../../0050-ghost-sync-copies-github-forks-to-a-branch.md).
 
 ### Reviews

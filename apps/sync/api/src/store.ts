@@ -71,6 +71,8 @@ export type Store = {
   releaseDelivery(side: Side, deliveryId: string): Promise<void>;
   addActivity(entry: Omit<ActivityRow, "at">): Promise<void>;
   listActivity(syncId: string, limit: number): Promise<ActivityRow[]>;
+  /** Whether an entry with exactly this summary is still in the log. */
+  hasActivity(syncId: string, summary: string): Promise<boolean>;
   getSync(id: string): Promise<SyncRow | null>;
   findSyncByRepo(side: Side, repoId: string): Promise<SyncRow | null>;
   listSyncs(filter: {
@@ -249,6 +251,14 @@ export function createStore(db: PostgresJsDatabase<typeof schema>): Store {
         .where(eq(activity.syncId, syncId))
         .orderBy(desc(activity.at), desc(activity.id))
         .limit(limit),
+    async hasActivity(syncId, summary) {
+      const rows = await db
+        .select({ id: activity.id })
+        .from(activity)
+        .where(and(eq(activity.syncId, syncId), eq(activity.summary, summary)))
+        .limit(1);
+      return rows.length > 0;
+    },
     async getSync(id) {
       const [row] = await db.select().from(sync).where(eq(sync.id, id));
       return row ?? null;

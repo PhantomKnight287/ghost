@@ -340,8 +340,8 @@ GitHub, and pair two repositories they administer.
 
 A pull request from a fork is copied from a branch inside the other repository:
 `github-pr/<number>` on Ghost for a GitHub fork, `ghost-pr/<number>` on GitHub
-for a Ghost one. The branch follows the fork and goes when the pull request
-closes. Its code comes from outside, so leave these branches out of any CI that
+for a Ghost one. The branch follows the fork while the pull request is open, and
+stays when it closes. Its code comes from outside, so leave these branches out of any CI that
 runs on every push and holds secrets.
 
 It needs a domain. GitHub sends its webhooks to `api.sync.<DOMAIN>`, and

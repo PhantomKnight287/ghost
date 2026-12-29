@@ -417,7 +417,7 @@ describe.skipIf(!databaseUrl)("branches and pull requests", () => {
       });
     });
 
-    test("a Ghost fork's pull request is headed on GitHub by ghost-pr/<n>, which goes when it closes", async () => {
+    test("a Ghost fork's pull request is headed on GitHub by ghost-pr/<n>, which stays when it closes", async () => {
       const fork = world.ghost.openForkPull(
         "acme/app",
         "erin",
@@ -440,10 +440,10 @@ describe.skipIf(!databaseUrl)("branches and pull requests", () => {
       expect(copy?.state).toBe("closed");
       expect(
         world.github.sha("acme-gh/app", `refs/heads/ghost-pr/${fork.number}`),
-      ).toBeNull();
+      ).toBe(fork.sha);
     });
 
-    test("a GitHub fork's pull request is headed on Ghost by github-pr/<n>, follows its force pushes, and undoes a push made on Ghost", async () => {
+    async function openFork() {
       const fork = world.github.openForkPull(
         "acme-gh/app",
         "mallory",
@@ -451,10 +451,18 @@ describe.skipIf(!databaseUrl)("branches and pull requests", () => {
         "main",
       );
       const branch = `github-pr/${fork.number}`;
-      const onGhost = () => world.ghost.sha("acme/app", `refs/heads/${branch}`);
       await world.settle();
+      return {
+        fork,
+        branch,
+        onGhost: () => world.ghost.sha("acme/app", `refs/heads/${branch}`),
+        copy: pullTitled(ghostRepo, "Drive-by"),
+      };
+    }
+
+    test("a GitHub fork's pull request is headed on Ghost by github-pr/<n>, follows its force pushes, and undoes a push made on Ghost", async () => {
+      const { fork, branch, onGhost, copy } = await openFork();
       expect(onGhost()).toBe(fork.sha);
-      const copy = pullTitled(ghostRepo, "Drive-by");
       expect(copy).toMatchObject({
         author: BOTS.ghost,
         body: withMarker("from a fork", "github", "mallory"),
@@ -472,14 +480,65 @@ describe.skipIf(!databaseUrl)("branches and pull requests", () => {
       await world.settle();
       expect(onGhost()).toBe(rewritten);
 
-      await world.ghost
-        .as("bob")
-        .request("PATCH", `/repos/acme/app/pulls/${copy?.number}`, {
-          state: "closed",
-        });
+      const setOnGithub = async (state: string) => {
+        await world.github
+          .as("mallory")
+          .request("PATCH", `/repos/acme-gh/app/pulls/${fork.number}`, {
+            state,
+          });
+        await world.settle();
+      };
+      await setOnGithub("closed");
+      expect(copy?.state).toBe("closed");
+      expect(onGhost()).toBe(rewritten);
+
+      world.ghost.deleteBranch("acme/app", branch, "bob");
       await world.settle();
-      expect(pullTitled(githubRepo, "Drive-by")?.state).toBe("closed");
-      expect(onGhost()).toBeNull();
+      await setOnGithub("open");
+      expect(copy?.state).toBe("open");
+      expect(onGhost()).toBe(rewritten);
+    });
+
+    test("a fork's pull request merged on GitHub: the merge reaches Ghost, its copy closes, and the branch stays", async () => {
+      const { fork, onGhost, copy } = await openFork();
+      world.github.merge("acme-gh/app", fork.number, "bob-gh");
+      await world.settle();
+      expect(world.ghost.sha("acme/app", "refs/heads/main")).toBe(fork.sha);
+      expect(copy?.state).toBe("closed");
+      expect(onGhost()).toBe(fork.sha);
+    });
+
+    test("the copy of a fork's pull request merged on Ghost: the merge reaches GitHub and the original closes", async () => {
+      const { fork, copy } = await openFork();
+      world.ghost.merge("acme/app", copy?.number ?? 0, "bob");
+      await world.settle();
+      expect(world.github.sha("acme-gh/app", "refs/heads/main")).toBe(fork.sha);
+      expect(githubRepo.items.get(fork.number)?.state).toBe("closed");
+    });
+
+    test("deleting a fork's branch on Ghost closes both halves", async () => {
+      const { fork, branch, copy } = await openFork();
+      world.ghost.deleteBranch("acme/app", branch, "bob");
+      await world.settle();
+      expect(copy?.state).toBe("closed");
+      expect(githubRepo.items.get(fork.number)?.state).toBe("closed");
+    });
+
+    test("merged while the base had diverged: the copy closes once a person makes the base agree", async () => {
+      const { fork, copy } = await openFork();
+      const ours = world.ghost.push("acme/app", "main", "ghost only");
+      world.github.merge("acme-gh/app", fork.number, "bob-gh");
+      await world.settle();
+      expect(copy?.state).toBe("open");
+
+      world.ghost.push("acme/app", "main", "make them agree", {
+        parents: [ours, fork.sha],
+      });
+      await world.settle();
+      expect(world.github.sha("acme-gh/app", "refs/heads/main")).toBe(
+        world.ghost.sha("acme/app", "refs/heads/main"),
+      );
+      expect(copy?.state).toBe("closed");
     });
   });
 });

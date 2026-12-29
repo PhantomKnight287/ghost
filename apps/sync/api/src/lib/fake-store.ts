@@ -116,6 +116,11 @@ export function fakeStore(seed: { syncs?: SyncRow[] } = {}): FakeStore {
         .slice(-limit)
         .reverse();
     },
+    async hasActivity(syncId, summary) {
+      return store.activity.some(
+        (a) => a.syncId === syncId && a.summary === summary,
+      );
+    },
     async getSync(id) {
       return store.syncs.find((s) => s.id === id) ?? null;
     },

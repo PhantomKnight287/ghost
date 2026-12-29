@@ -10,6 +10,7 @@ import {
   type NewRepository,
   NewGitHubRepository,
 } from "./new-github-repository.tsx";
+import { ForkRisk } from "./fork-risk.tsx";
 import { PreviewSummary } from "./preview-summary.tsx";
 import { RepositoryPicker } from "./repository-picker.tsx";
 import { Step } from "./step.tsx";
@@ -27,6 +28,7 @@ export function NewSyncForm() {
     private: true,
   });
   const [skipHistory, setSkipHistory] = useState(false);
+  const [riskAccepted, setRiskAccepted] = useState(false);
 
   const start = useMutation({
     mutationFn: (body: NewSync) =>
@@ -41,6 +43,7 @@ export function NewSyncForm() {
   });
 
   const ready =
+    riskAccepted &&
     ghost !== "" &&
     (mode === "existing"
       ? github !== ""
@@ -135,6 +138,7 @@ export function NewSyncForm() {
       </Step>
 
       <div className="flex flex-col gap-3 bg-zinc-50 px-6 py-4 dark:bg-zinc-900">
+        <ForkRisk accepted={riskAccepted} onChange={setRiskAccepted} />
         {start.error && (
           <Callout tone="danger" title="The sync was not started">
             {start.error.message}{" "}

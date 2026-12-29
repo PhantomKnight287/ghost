@@ -420,7 +420,7 @@ describe("forks", () => {
     );
   });
 
-  test("ghost-pr/<n> is deleted when the pull request closes", async () => {
+  test("ghost-pr/<n> stays when the pull request closes", async () => {
     const git = repos();
     git.repos.github.set("refs/heads/ghost-pr/3", "fh");
     git.pullHeads.set(3, "fh");
@@ -439,15 +439,8 @@ describe("forks", () => {
     });
     await linked(ctx);
     await syncPull(ctx, "ghost", 3);
-    expect(git.pushes).toContainEqual({
-      side: "github",
-      ref: "refs/heads/ghost-pr/3",
-      sha: null,
-      expected: "fh",
-    });
-    expect(ctx.store.activity.map((a) => a.summary)).toContain(
-      "Deleted ghost-pr/3, as Ghost pull request #3 closed",
-    );
+    expect(writes(ctx.github)).toHaveLength(1);
+    expect(git.pushes).toEqual([]);
   });
 
   const standIn = "refs/heads/github-pr/8";
@@ -481,6 +474,7 @@ describe("forks", () => {
       github: {
         "GET /repos/acme-gh/app/pulls/8": forkPull({ ...pulls.github }),
         "PATCH /repos/acme-gh/app/pulls/8": {},
+        "POST /repos/acme-gh/app/issues/8/comments": {},
       },
       ghost: {
         "GET /repos/acme/app/pulls/3": copyPull({ ...pulls.ghost }),
@@ -533,16 +527,16 @@ describe("forks", () => {
     },
   );
 
-  test("a fork pull request closed before it was copied is noted, not copied, and its branch is cleared", async () => {
+  test("a fork pull request closed before it was copied is noted, not copied", async () => {
     const git = repos();
-    git.repos.ghost.set(standIn, "fh");
+    git.pullHeads.set(8, "fh");
     const ctx = testContext({
       git,
       github: { "GET /repos/acme-gh/app/pulls/8": forkPull(closed) },
     });
     await syncPull(ctx, "github", 8);
     expect(writes(ctx.ghost)).toEqual([]);
-    expect(git.repos.ghost.has(standIn)).toBe(false);
+    expect(git.pushes).toEqual([]);
     expect(ctx.store.activity.at(-1)).toMatchObject({
       summary:
         "GitHub pull request #8 from a fork closed before it was copied, so it stays on GitHub only",
@@ -592,17 +586,24 @@ describe("forks", () => {
     ]);
   });
 
-  test("closed on GitHub: the copy closes while its branch still exists, then the branch goes", async () => {
-    const ctx = await forkLinked({ github: closed }, "fh");
-    let headAtClose: string | undefined;
-    ctx.ghost.routes["PATCH /repos/acme/app/pulls/3"] = () => {
-      headAtClose = ctx.git.repos.ghost.get(standIn);
-      return {};
-    };
-    await syncPull(ctx, "github", 8);
-    expect(headAtClose).toBe("fh");
-    expect(ctx.git.repos.ghost.has(standIn)).toBe(false);
-  });
+  test.each([
+    ["closed on GitHub", { github: closed }, "github"],
+    ["closed on Ghost", { ghost: closed }, "ghost"],
+    ["merged on GitHub", { github: merged }, "github"],
+    ["merged on Ghost", { ghost: merged }, "ghost"],
+  ] as const)(
+    "%s: the other half closes and the branch stays",
+    async (_, pulls, from) => {
+      const ctx = await forkLinked(pulls, "fh");
+      await syncPull(ctx, from, from === "github" ? 8 : 3);
+      const other = from === "github" ? ctx.ghost : ctx.github;
+      expect(writes(other).at(-1)).toMatchObject({
+        method: "PATCH",
+        body: { state: "closed" },
+      });
+      expect(ctx.git.pushes).toEqual([]);
+    },
+  );
 
   test("reopened on GitHub: the branch is back before the copy reopens", async () => {
     const ctx = await forkLinked({ ghost: closed }, null, closed);
@@ -613,41 +614,6 @@ describe("forks", () => {
     };
     await syncPull(ctx, "github", 8);
     expect(headAtReopen).toBe("fh");
-  });
-
-  test("closed on Ghost: the original closes and the branch goes without waiting for GitHub", async () => {
-    const ctx = await forkLinked({ ghost: closed }, "fh");
-    await syncPull(ctx, "ghost", 3);
-    expect(writes(ctx.github)).toEqual([
-      {
-        method: "PATCH",
-        path: "/repos/acme-gh/app/pulls/8",
-        body: { state: "closed" },
-      },
-    ]);
-    expect(ctx.git.repos.ghost.has(standIn)).toBe(false);
-  });
-
-  test("merged on GitHub: the copy closes and the branch goes", async () => {
-    const ctx = await forkLinked({ github: merged }, "fh");
-    await syncPull(ctx, "github", 8);
-    expect(writes(ctx.ghost).at(-1)?.body).toEqual({ state: "closed" });
-    expect(ctx.git.repos.ghost.has(standIn)).toBe(false);
-  });
-
-  test("merged on Ghost and seen as merged by GitHub: only the branch is left to remove", async () => {
-    const ctx = await forkLinked({ ghost: merged, github: merged }, "fh");
-    await syncPull(ctx, "ghost", 3);
-    expect(writes(ctx.github)).toEqual([]);
-    expect(ctx.git.repos.ghost.has(standIn)).toBe(false);
-  });
-
-  test("merged on GitHub while the base has diverged: the copy stays open, so its branch stays", async () => {
-    const ctx = await forkLinked({ github: merged }, "fh");
-    ctx.git.repos.ghost.set(main, "ours");
-    ctx.git.repos.github.set(main, "theirs");
-    await syncPull(ctx, "github", 8);
-    expect(ctx.git.repos.ghost.get(standIn)).toBe("fh");
   });
 });
 
@@ -1045,6 +1011,25 @@ describe("syncPull edge cases", () => {
     await ctx.store.setBase(ctx.sync.id, "refs/heads/next", "n1");
     await syncPull(ctx, "ghost", 3);
     expect(writes(ctx.github)[0]?.body).toMatchObject({ base: "next" });
+  });
+
+  test("pull requests that have not changed lately share one fetch in a run", async () => {
+    const old = { updated_at: "2020-01-01T00:00:00Z" };
+    const ctx = testContext({
+      git: repos(),
+      ghost: { "GET /repos/acme/app/pulls/3": ghostPull(old) },
+      github: { "GET /repos/acme-gh/app/pulls/8": githubPull(old) },
+    });
+    await linked(ctx);
+    let fetches = 0;
+    const { fetchBoth } = ctx.git;
+    ctx.git.fetchBoth = (...args) => {
+      fetches++;
+      return fetchBoth(...args);
+    };
+    await syncPull(ctx, "ghost", 3);
+    await syncPull(ctx, "github", 8);
+    expect(fetches).toBe(1);
   });
 
   test("labels changed on a linked pull request follow", async () => {

@@ -243,6 +243,19 @@ export function createFakeHost(opts: {
     }
   }
 
+  /** Closes the open pull requests whose head or base branch is gone, as both hosts do. */
+  function closeBranchless(repo: Repo, actor: string) {
+    for (const item of repo.items.values()) {
+      if (!item.pull || item.state !== "open") continue;
+      const { head, base } = item.pull;
+      const branches = head.repoId === repo.id ? [head.ref, base] : [base];
+      if (branches.every((branch) => sha(repo, `refs/heads/${branch}`)))
+        continue;
+      Object.assign(item, { state: "closed", updatedAt: new Date() });
+      emitItem(repo, item, "closed", actor);
+    }
+  }
+
   const pinnedIn = (repo?: Repo) =>
     [...(repo?.items.values() ?? [])].filter(
       (item) => item.pinned && !item.pull,
@@ -366,6 +379,7 @@ export function createFakeHost(opts: {
   api.use("/repos/:owner/:name/*", async (c, next) => {
     const repo = repos.get(`${c.req.param("owner")}/${c.req.param("name")}`);
     if (!repo) return notFound(c);
+    closeBranchless(repo, bot);
     c.set("repo", repo);
     await next();
   });
@@ -643,7 +657,8 @@ export function createFakeHost(opts: {
       (item) =>
         item.pull &&
         (state === "all" || item.state === state) &&
-        (!headRef || item.pull.head.ref === headRef),
+        (!headRef || item.pull.head.ref === headRef) &&
+        (!c.req.query("base") || item.pull.base === c.req.query("base")),
     );
     return c.json(pulls.map((item) => pullJson(repo, item)));
   });
@@ -1550,12 +1565,27 @@ export function createFakeHost(opts: {
       emitItem(repo, item, "synchronized", item.author);
       return commit;
     },
+    /** A person deletes a branch, which closes the open pull requests on it. */
+    deleteBranch(fullName: string, branch: string, by: string) {
+      const repo = repoOf(fullName);
+      const ref = `refs/heads/${branch}`;
+      const before = sha(repo, ref);
+      git(repo.bare, "update-ref", "-d", ref);
+      closeBranchless(repo, by);
+      const push = { ref, before, after: "0".repeat(40) };
+      emit(repo, by, "push", "push", { ghost: push, github: push });
+    },
     /** Merges a pull request as the host would: the base moves to the head, the pull request closes as merged. */
     merge(fullName: string, number: number, by: string) {
       const repo = repoOf(fullName);
       const item = repo.items.get(number);
       if (!item?.pull) throw new Error(`No pull request #${number}`);
-      const head = sha(repo, `refs/heads/${item.pull.head.ref}`) as string;
+      const head = sha(
+        repo,
+        item.pull.head.repoId === repo.id
+          ? `refs/heads/${item.pull.head.ref}`
+          : `refs/pull/${number}/head`,
+      ) as string;
       const before = sha(repo, `refs/heads/${item.pull.base}`) as string;
       git(repo.bare, "update-ref", `refs/heads/${item.pull.base}`, head);
       Object.assign(item, { state: "closed", updatedAt: new Date() });

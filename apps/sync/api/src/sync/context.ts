@@ -19,6 +19,8 @@ export type SyncContext = {
   /** A client writing to `to` as the person whose account on `from` has id `authorId`, when they linked both sides; null sends the write through the app. */
   authorRest: (from: Side, authorId: number, to: Side) => Promise<Rest | null>;
   store: Store;
+  /** Both sides' refs as this job last fetched them, kept up to date with its own pushes. */
+  fetched?: { at: number; refs: Record<Side, Map<string, string>> };
 };
 
 /** `/repos/<owner>/<name>` of the sync's repository on `side`, the prefix of every REST path. */

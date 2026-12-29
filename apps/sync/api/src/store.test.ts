@@ -242,6 +242,8 @@ function contract(make: () => Promise<Subject>) {
     expect(
       (await store.listActivity(sync.id, 2)).map((a) => a.summary),
     ).toEqual(["three", "two"]);
+    expect(await store.hasActivity(sync.id, "one")).toBe(true);
+    expect(await store.hasActivity(sync.id, "four")).toBe(false);
   });
 
   test("deleteSync removes its links, refs and activity", async () => {

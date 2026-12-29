@@ -121,6 +121,12 @@ describe("decideRef", () => {
   });
 });
 
+/** No open pull request into or from `main`, as asked once a flag on it clears. */
+const noneOnMain = (repo: string, owner: string) => ({
+  [`GET /repos/${repo}/pulls?state=open&base=main`]: [],
+  [`GET /repos/${repo}/pulls?state=open&head=${owner}:main`]: [],
+});
+
 describe("syncRefs", () => {
   const main = "refs/heads/main";
   const noPulls = { "GET /repos/acme/app/pulls?state=open&head=acme:main": [] };
@@ -199,6 +205,8 @@ describe("syncRefs", () => {
           ghost: { ...setup.ghost, [main]: "b" },
           github: setup.github,
         }),
+        ghost: noneOnMain("acme/app", "acme"),
+        github: noneOnMain("acme-gh/app", "acme-gh"),
       });
       ctx.git.rejects.set(`github ${main}`, "protected branch");
       await syncRefs(ctx);
@@ -432,7 +440,8 @@ describe("syncRefs", () => {
   test("the flag clears once a person makes the sides agree", async () => {
     const ctx = testContext({
       git: fakeGit({ ghost: { [main]: "b" }, github: { [main]: "c" } }),
-      ghost: noPulls,
+      ghost: { ...noPulls, ...noneOnMain("acme/app", "acme") },
+      github: noneOnMain("acme-gh/app", "acme-gh"),
     });
     await ctx.store.setBase(ctx.sync.id, main, "a");
     await syncRefs(ctx);
@@ -481,6 +490,100 @@ describe("syncRefs", () => {
     expect(git.repos.github.get("refs/heads/dev")).toBe("d");
   });
 
+  test("sides put back where they last agreed clear the flag too", async () => {
+    const ctx = testContext({
+      git: fakeGit({ ghost: { [main]: "b" }, github: { [main]: "c" } }),
+      ghost: { ...noPulls, ...noneOnMain("acme/app", "acme") },
+      github: noneOnMain("acme-gh/app", "acme-gh"),
+    });
+    await ctx.store.setBase(ctx.sync.id, main, "a");
+    await syncRefs(ctx);
+    ctx.git.repos.ghost.set(main, "a");
+    ctx.git.repos.github.set(main, "a");
+    await syncRefs(ctx);
+    expect((await ctx.store.getRef(ctx.sync.id, main))?.diverged).toBeNull();
+  });
+
+  test("a flag that clears queues the pull requests it held up, and no others", async () => {
+    const at = (number: number, updated_at = "2026-11-02T00:00:00Z") => ({
+      number,
+      updated_at,
+    });
+    const ctx = testContext({
+      sync: { backfill: false },
+      git: fakeGit({ ghost: { [main]: "m" }, github: { [main]: "m" } }),
+      ghost: {
+        ...noneOnMain("acme/app", "acme"),
+        // #1 is open on both sides, #2's original merged on GitHub, #3 was never copied, #4 is from before the sync.
+        "GET /repos/acme/app/pulls?state=open&base=main": [
+          at(1),
+          at(2),
+          at(3),
+          at(4, "2026-10-01T00:00:00Z"),
+        ],
+      },
+      github: {
+        ...noneOnMain("acme-gh/app", "acme-gh"),
+        "GET /repos/acme-gh/app/pulls?state=open&base=main": [at(11)],
+      },
+    });
+    for (const [ghostId, githubId] of [
+      ["1", "11"],
+      ["2", "12"],
+    ] as const)
+      await ctx.store.saveLink({
+        syncId: ctx.sync.id,
+        kind: "pull",
+        ghostId,
+        ghostRestId: null,
+        githubId,
+      });
+    await ctx.store.flagRef(ctx.sync.id, main, {
+      ghost: "b",
+      github: "c",
+      reason: "diverged",
+    });
+    await syncRefs(ctx);
+    expect(ctx.store.jobs.map((job) => job.action)).toEqual([
+      { kind: "pull", from: "github", number: 12 },
+      { kind: "pull", from: "ghost", number: 3 },
+    ]);
+  });
+
+  test("a fetch is reused for an item that last changed before it, with our own pushes in it", async () => {
+    const git = fakeGit({ ghost: { [main]: "b" } });
+    const ctx = testContext({ git });
+    let fetches = 0;
+    const { fetchBoth } = git;
+    git.fetchBoth = (...args) => {
+      fetches++;
+      return fetchBoth(...args);
+    };
+    await syncRefs(ctx);
+    const reused = await syncRefs(ctx, [main], "2020-01-01T00:00:00Z");
+    expect(fetches).toBe(1);
+    expect(reused.github.get(main)).toBe("b");
+    await syncRefs(ctx, [main], new Date().toISOString());
+    await syncRefs(ctx, [main]);
+    expect(fetches).toBe(3);
+  });
+
+  test("a person's branch under a kept name is not synced, and the log says so once", async () => {
+    const ctx = testContext({
+      git: fakeGit({
+        ghost: { "refs/heads/github-pr/notes": "x" },
+        github: { "refs/heads/github-pr/8": "y" },
+      }),
+    });
+    await syncRefs(ctx);
+    await syncRefs(ctx);
+    expect(ctx.git.pushes).toEqual([]);
+    expect(ctx.store.activity.map((a) => a.summary)).toEqual([
+      "github-pr/notes is not synced: names under ghost-pr/ and github-pr/ are kept for pull requests from forks",
+      "github-pr/8 is not synced: names under ghost-pr/ and github-pr/ are kept for pull requests from forks",
+    ]);
+  });
+
   test("ghost-pr/* and github-pr/* branches are left to pull requests", async () => {
     const ctx = testContext({
       git: fakeGit({
@@ -490,6 +593,7 @@ describe("syncRefs", () => {
     });
     await syncRefs(ctx);
     expect(ctx.git.pushes).toEqual([]);
+    expect(ctx.store.activity).toEqual([]);
   });
 
   test("only the named refs when given", async () => {
