@@ -8,7 +8,10 @@ import type { ReactNode } from "react";
 import { createServerClient } from "@/lib/api/server";
 import { referenceBatches, referencedThreadKey } from "@/lib/references";
 
-/** Looks up what `texts` mention before the page is sent, so references inside carry their titles from the first paint. One missed here, or a lookup that fails, is left for the browser. */
+/** 200 references, more than all but the longest threads mention. */
+const MAX_LOOKUPS = 4;
+
+/** Looks up what `texts` mention before the page is sent, so references inside carry their titles from the first paint. Those past the first `MAX_LOOKUPS` batches, and any whose lookup fails, are left for the browser. */
 export async function ReferencedThreads({
   repository,
   texts,
@@ -19,7 +22,7 @@ export async function ReferencedThreads({
   texts: (string | null | undefined)[];
   children: ReactNode;
 }) {
-  const batches = referenceBatches(texts, repository);
+  const batches = referenceBatches(texts, repository).slice(0, MAX_LOOKUPS);
   if (batches.length === 0) return children;
   const client = await createServerClient();
   const cache = new QueryClient();
