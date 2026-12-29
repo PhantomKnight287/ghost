@@ -442,6 +442,34 @@ describe.skipIf(!databaseUrl)("releases", () => {
     });
   });
 
+  test("the latest mark waits while the tag stands at different commits, but text and the pre-release mark carry over", async () => {
+    syncId = await world.pair();
+    await publish("ghost", "v1");
+    await publish("ghost", "v2");
+    await world.settle();
+    const [ours, theirs] = [
+      world.ghost.push(REPO.ghost, "ours", "ours"),
+      world.github.push(REPO.github, "theirs", "theirs"),
+    ];
+    world.ghost.tag(REPO.ghost, "v1", ours);
+    world.github.tag(REPO.github, "v1", theirs);
+    await edit("ghost", "v1", { body: "Notes", make_latest: "true" });
+    await world.settle();
+    expect(release("github", "v1")?.body).toBe("Notes");
+    expect(latest()).toEqual(["v1", "v2"]);
+
+    world.github.tag(REPO.github, "v1", ours);
+    await world.settle();
+    await reconcile();
+    expect(latest()).toEqual(["v1", "v1"]);
+
+    world.github.tag(REPO.github, "v1", theirs);
+    world.ghost.tag(REPO.ghost, "v1", main);
+    await edit("ghost", "v1", { prerelease: true });
+    await world.settle();
+    expect(release("github", "v1")?.prerelease).toBe(true);
+  });
+
   test("files wait while the tag stands at different commits", async () => {
     await publish("ghost", "v1", {}, { a: "1" });
     const elsewhere = world.github.push(REPO.github, "other", "elsewhere");

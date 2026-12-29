@@ -761,6 +761,8 @@ async function followLatest(ctx: SyncContext, move: LatestMove | null) {
   const link = await find();
   if (!link) return;
   if (latest[to]?.id !== restIdOn(link, to)) {
+    // Downloads follow this mark, so it must not send them to another commit.
+    if (!(await tagAgrees(ctx, from, source))) return;
     const what = `${called(to, source.tag_name)} as the latest`;
     const marked = await attempt(
       ctx,
