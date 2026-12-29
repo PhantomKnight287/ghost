@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
@@ -150,7 +151,14 @@ export const activity = pgTable(
     summary: text("summary").notNull(),
     error: text("error"),
   },
-  (table) => [index().on(table.syncId, table.at)],
+  (table) => [
+    index().on(table.syncId, table.id),
+    index("activity_problems_index")
+      .on(table.syncId, table.id)
+      .where(sql`${table.error} is not null`),
+    // Hashed, since a summary can hold a title longer than a btree entry may be.
+    index().using("hash", table.summary),
+  ],
 );
 
 // better-auth's tables, in the shape its drizzle adapter expects. Users sign in with Ghost and link GitHub; there are no passwords.

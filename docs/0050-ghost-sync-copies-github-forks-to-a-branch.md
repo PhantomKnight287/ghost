@@ -7,7 +7,7 @@
 A pull request from a fork on GitHub is copied to Ghost from `github-pr/<number>`, a branch inside the Ghost repository, as a Ghost fork's is copied to GitHub from `ghost-pr/<number>`. Sync reads the head from the base repository's `refs/pull/<number>/head`, so it needs no access to the fork, and pushes the original commits, so SHAs, authors and signatures stay.
 
 - **The fork's head wins.** The branch follows the fork, force pushes included. A commit pushed to it on the other side is replaced on the next pass, which the push itself starts.
-- **Sync never deletes the branch.** It follows the fork while the pull request is open and stays where it is once that closes or merges, so the copy can be read and reopened. The same now goes for `ghost-pr/*` on GitHub, which used to be deleted. People delete them as they do other branches; reopening the fork's pull request brings its branch back.
+- **Sync never deletes the branch by itself.** It follows the fork while the pull request is open and stays where it is once that closes or merges, so the copy can be read and reopened. The same now goes for `ghost-pr/*` on GitHub, which used to be deleted. **Clean up fork branches** on the sync page deletes those whose pull requests have both closed, except one holding commits that are not the fork's; reopening the fork's pull request brings its branch back.
 - **A fork's pull request that closed before it was copied is not copied.** The activity log says so.
 - **`github-pr/*` holds a stranger's code.** CI on Ghost must treat a pull request headed by it, and a push to it, as coming from a fork: no secrets, and a read-only token. That the branch is in the repository says nothing about who wrote it.
 
@@ -21,4 +21,4 @@ The first design skipped these pull requests, since copying them puts any strang
 - A pull request that was already open when a sync gained this is copied the next time it changes on GitHub.
 - `github-pr/` and `ghost-pr/` are reserved on both sides: other branches under them are not synced, and the activity log says so once.
 - Syncs that existed before this were never asked to accept the risk.
-- Branches of closed pull requests pile up until someone deletes them.
+- Branches of closed pull requests pile up until someone cleans them up.

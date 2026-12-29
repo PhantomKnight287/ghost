@@ -25,6 +25,8 @@ export type RouteDeps = {
     githubFullName: string,
   ) => Promise<RefCounts>;
   reconcileNow: (syncId: string) => unknown;
+  /** Queues the deletion of closed fork pull requests' branches. */
+  cleanUpNow: (syncId: string) => unknown;
   removeMirror: (syncId: string) => Promise<void>;
 };
 

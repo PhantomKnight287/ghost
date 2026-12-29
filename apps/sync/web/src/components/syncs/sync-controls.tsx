@@ -11,6 +11,7 @@ export function SyncControls({ sync }: { sync: Sync }) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["syncs"] });
       await queryClient.invalidateQueries({ queryKey: ["sync", sync.id] });
+      await queryClient.invalidateQueries({ queryKey: ["activity", sync.id] });
     },
   });
   const stopped = sync.status === "paused" || sync.status === "disconnected";

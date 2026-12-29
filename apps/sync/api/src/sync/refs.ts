@@ -46,7 +46,8 @@ const short = (sha: string | null) => sha?.slice(0, 7) ?? "deleted";
 /** The branch that stands on the other side for the head of `side`'s fork pull request `number`, since a host cannot see the other's forks. */
 export const forkBranch = (side: Side, number: number) =>
   `${side}-pr/${number}`;
-const FORK_BRANCH = /^refs\/heads\/(ghost|github)-pr\/(\d+$)?/;
+/** Any branch under a kept name: the side whose fork it stands for, and the pull request's number unless a person named it. */
+export const FORK_BRANCH = /^refs\/heads\/(ghost|github)-pr\/(\d+$)?/;
 /** How long before a fetch an item must have last changed for that fetch to have seen its commits, allowing for clocks that differ. */
 const CLOCK_MARGIN_MS = 60_000;
 

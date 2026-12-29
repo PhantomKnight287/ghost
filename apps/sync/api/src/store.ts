@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   isNull,
   lt,
   notExists,
@@ -27,7 +28,18 @@ export type {
 export type SyncRow = typeof schema.sync.$inferSelect;
 export type Link = typeof schema.link.$inferSelect;
 export type RefRow = typeof schema.ref.$inferSelect;
-export type ActivityRow = Omit<typeof schema.activity.$inferSelect, "id">;
+export type ActivityRow = typeof schema.activity.$inferSelect;
+/** Narrows a sync's log; what is left out does not narrow it. */
+export type ActivityFilter = {
+  /** Only entries older than this one. */
+  before?: number;
+  direction?: Side;
+  /** Only what failed or was skipped. */
+  problems?: boolean;
+  kinds?: string[];
+  /** Text in the summary or the error, in any case. */
+  search?: string;
+};
 /** A job held by one worker; `claimToken` proves the hold, so a worker whose lease lapsed cannot finish a job someone else now runs. */
 export type ClaimedJob = {
   id: number;
@@ -69,9 +81,14 @@ export type Store = {
   claimDelivery(side: Side, deliveryId: string): Promise<boolean>;
   /** Forgets a claimed delivery whose handling failed, so the host's retry is processed rather than dropped as a duplicate. */
   releaseDelivery(side: Side, deliveryId: string): Promise<void>;
-  addActivity(entry: Omit<ActivityRow, "at">): Promise<void>;
-  listActivity(syncId: string, limit: number): Promise<ActivityRow[]>;
-  /** Whether an entry with exactly this summary is still in the log. */
+  addActivity(entry: Omit<ActivityRow, "id" | "at">): Promise<void>;
+  /** Newest first. */
+  listActivity(
+    syncId: string,
+    limit: number,
+    filter?: ActivityFilter,
+  ): Promise<ActivityRow[]>;
+  /** Whether an entry with exactly this summary is in the log. */
   hasActivity(syncId: string, summary: string): Promise<boolean>;
   getSync(id: string): Promise<SyncRow | null>;
   findSyncByRepo(side: Side, repoId: string): Promise<SyncRow | null>;
@@ -109,6 +126,7 @@ export type Store = {
   ): Promise<void>;
   /** Removes the sync with its links, refs and activity. */
   deleteSync(id: string): Promise<void>;
+  /** Forgets old deliveries. Activity is kept for as long as its sync. */
   prune(now: Date): Promise<void>;
   /** Skips the job when an identical one is still waiting: every action reads current state when it runs, so one run covers both. */
   enqueueJob(syncId: string, action: SyncAction): Promise<void>;
@@ -237,20 +255,26 @@ export function createStore(db: PostgresJsDatabase<typeof schema>): Store {
     async addActivity(entry) {
       await db.insert(activity).values(entry);
     },
-    listActivity: (syncId, limit) =>
-      db
-        .select({
-          syncId: activity.syncId,
-          at: activity.at,
-          direction: activity.direction,
-          kind: activity.kind,
-          summary: activity.summary,
-          error: activity.error,
-        })
+    listActivity(syncId, limit, filter = {}) {
+      const conditions = [eq(activity.syncId, syncId)];
+      if (filter.before) conditions.push(lt(activity.id, filter.before));
+      if (filter.direction)
+        conditions.push(eq(activity.direction, filter.direction));
+      if (filter.problems) conditions.push(isNotNull(activity.error));
+      if (filter.kinds) conditions.push(inArray(activity.kind, filter.kinds));
+      if (filter.search) {
+        const text = `%${filter.search.replace(/[\\%_]/g, "\\$&")}%`;
+        conditions.push(
+          sql`(${activity.summary} ilike ${text} or ${activity.error} ilike ${text})`,
+        );
+      }
+      return db
+        .select()
         .from(activity)
-        .where(eq(activity.syncId, syncId))
-        .orderBy(desc(activity.at), desc(activity.id))
-        .limit(limit),
+        .where(and(...conditions))
+        .orderBy(desc(activity.id))
+        .limit(limit);
+    },
     async hasActivity(syncId, summary) {
       const rows = await db
         .select({ id: activity.id })
@@ -309,9 +333,6 @@ export function createStore(db: PostgresJsDatabase<typeof schema>): Store {
       await db.delete(sync).where(eq(sync.id, id));
     },
     async prune(now) {
-      await db
-        .delete(activity)
-        .where(lt(activity.at, new Date(now.getTime() - 30 * DAY_MS)));
       await db
         .delete(delivery)
         .where(lt(delivery.receivedAt, new Date(now.getTime() - 7 * DAY_MS)));

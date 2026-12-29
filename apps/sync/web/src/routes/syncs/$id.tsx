@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { BackToSyncs } from "@/components/layout/back-to-syncs.tsx";
 import { SignedIn } from "@/components/layout/signed-in.tsx";
 import { ActivityList } from "@/components/syncs/activity-list.tsx";
+import { CleanUpBranches } from "@/components/syncs/clean-up-branches.tsx";
 import { DeleteSync } from "@/components/syncs/delete-sync.tsx";
 import { FlaggedRefs } from "@/components/syncs/flagged-refs.tsx";
 import { RepositoryPair } from "@/components/syncs/repository-pair.tsx";
@@ -51,7 +52,7 @@ function SyncView({ id }: { id: string }) {
     );
   if (!detail.data) return <SyncViewSkeleton />;
 
-  const { sync, flagged, counts, activity, installUrl, webUrl } = detail.data;
+  const { sync, flagged, counts, installUrl, webUrl } = detail.data;
   return (
     <div className="flex flex-col gap-10">
       <header className="flex flex-col gap-5">
@@ -68,11 +69,12 @@ function SyncView({ id }: { id: string }) {
         <FlaggedRefs refs={flagged} />
       </header>
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_16rem]">
-        <ActivityList activity={activity} />
+        <ActivityList syncId={sync.id} />
         <aside className="lg:pt-12">
           <SyncStats counts={counts} />
         </aside>
       </div>
+      <CleanUpBranches sync={sync} />
       <DeleteSync sync={sync} />
     </div>
   );

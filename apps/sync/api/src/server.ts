@@ -283,6 +283,7 @@ export function createServer(
     webUrl: { ghost: config.GHOST_WEB_URL, github: "https://github.com" },
     compareRefs,
     reconcileNow: (syncId) => queue.push(syncId, { kind: "reconcile" }),
+    cleanUpNow: (syncId) => queue.push(syncId, { kind: "cleanup" }),
     removeMirror: (syncId) =>
       rm(mirrorOf(syncId), { recursive: true, force: true }),
   };

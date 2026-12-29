@@ -221,7 +221,7 @@ Tables in `@ghost/sync-db` (shape is the builder's; this is what must be stored)
   - Labels keyed on Ghost by UUID and on GitHub by name.
   - Check runs keyed by their ids on both sides.
 - `delivery`: `(side, delivery_id, received_at)`. Seen before means acknowledge and drop. Pruned after 7 days.
-- `activity`: `(sync, at, direction, kind, summary, error)`, feeding the sync page. Pruned after 30 days (Claude's call). Summaries name items and people, never tokens or bodies.
+- `activity`: `(sync, at, direction, kind, summary, error)`, feeding the sync page, which loads it a page at a time. Kept for as long as the sync. Summaries name items and people, never tokens or bodies.
 
 Repository ids, not names, identify a sync's repositories, so a rename on either side does not break it. Names are refreshed for display.
 

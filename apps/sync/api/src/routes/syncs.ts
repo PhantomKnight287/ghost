@@ -1,9 +1,18 @@
 import { Hono, type MiddlewareHandler } from "hono";
+import { z } from "zod";
 import { type RouteDeps, type RouteEnv, signedIn } from "./setup.ts";
 
-const RECENT_ACTIVITY = 100;
+const ACTIVITY_PAGE = 50;
+const activityQuery = z.object({
+  before: z.coerce.number().int().positive().optional(),
+  direction: z.enum(["ghost", "github"]).optional(),
+  problems: z.literal("true").optional(),
+  /** Comma-separated. */
+  kinds: z.string().max(200).optional(),
+  search: z.string().trim().max(200).optional(),
+});
 
-/** The dashboard and a sync's page: list, read, pause, resume, resync, delete. Another user's sync answers 404, as if it did not exist. */
+/** The dashboard and a sync's page: list, read, its log, pause, resume, resync, clean up, delete. Another user's sync answers 404, as if it did not exist. */
 export function syncRoutes(deps: RouteDeps) {
   const app = new Hono<RouteEnv>();
   const owned: MiddlewareHandler<RouteEnv> = async (c, next) => {
@@ -45,9 +54,26 @@ export function syncRoutes(deps: RouteDeps) {
       sync: await deps.store.getSync(id),
       flagged,
       counts,
-      activity: await deps.store.listActivity(id, RECENT_ACTIVITY),
       installUrl: deps.installUrl,
       webUrl: deps.webUrl,
+    });
+  });
+
+  /** A page of the log, newest first; `next` is the `before` of the page after it, or null at the end. */
+  app.get("/api/syncs/:id/activity", async (c) => {
+    const query = activityQuery.safeParse(c.req.query());
+    if (!query.success)
+      return c.json({ error: "That log filter is not valid." }, 400);
+    const { problems, kinds, ...filter } = query.data;
+    const rows = await deps.store.listActivity(
+      c.req.param("id"),
+      ACTIVITY_PAGE + 1,
+      { ...filter, problems: Boolean(problems), kinds: kinds?.split(",") },
+    );
+    const entries = rows.slice(0, ACTIVITY_PAGE);
+    return c.json({
+      entries,
+      next: rows.length > ACTIVITY_PAGE ? (entries.at(-1)?.id ?? null) : null,
     });
   });
 
@@ -82,6 +108,12 @@ export function syncRoutes(deps: RouteDeps) {
   app.post("/api/syncs/:id/resync", async (c) => {
     await log(c.req.param("id"), "Resync requested");
     await deps.reconcileNow(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+
+  app.post("/api/syncs/:id/cleanup", async (c) => {
+    await log(c.req.param("id"), "Fork branch cleanup requested");
+    await deps.cleanUpNow(c.req.param("id"));
     return c.json({ ok: true });
   });
 

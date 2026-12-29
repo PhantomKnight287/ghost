@@ -10,6 +10,7 @@ import {
 } from "./issues.ts";
 import { syncPin } from "./pins.ts";
 import { syncPull } from "./pulls.ts";
+import { deleteClosedForkBranches } from "./cleanup.ts";
 import { syncRefs } from "./refs.ts";
 import {
   deleteReviewComment,
@@ -125,6 +126,9 @@ export async function runAction(
     case "rerun":
       await runSyncCheck(ctx, action.sha);
       await syncCommitChecks(ctx, action.sha);
+      return;
+    case "cleanup":
+      await deleteClosedForkBranches(ctx);
       return;
     case "reconcile":
       await reconcile(ctx, action.resume);

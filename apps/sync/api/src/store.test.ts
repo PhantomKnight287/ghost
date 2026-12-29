@@ -246,6 +246,30 @@ function contract(make: () => Promise<Subject>) {
     expect(await store.hasActivity(sync.id, "four")).toBe(false);
   });
 
+  test("the log pages by id and narrows by side, kind, problem and text, taken literally", async () => {
+    const add = (
+      summary: string,
+      kind: string,
+      direction: "ghost" | "github" | null,
+      error: string | null = null,
+    ) =>
+      store.addActivity({ syncId: sync.id, kind, direction, summary, error });
+    await add("100% done", "pull", "ghost");
+    await add("100 done", "issue", "github", "Protected branch");
+    await add("x".repeat(5000), "refs", null);
+    const list = async (
+      filter: Parameters<Store["listActivity"]>[2],
+      limit = 10,
+    ) => (await store.listActivity(sync.id, limit, filter)).map((a) => a.kind);
+    const [newest] = await store.listActivity(sync.id, 1);
+    expect(await list({ before: newest?.id })).toEqual(["issue", "pull"]);
+    expect(await list({ direction: "ghost" })).toEqual(["pull"]);
+    expect(await list({ kinds: ["pull", "refs"] })).toEqual(["refs", "pull"]);
+    expect(await list({ problems: true })).toEqual(["issue"]);
+    expect(await list({ search: "0% D" })).toEqual(["pull"]);
+    expect(await list({ search: "protected" })).toEqual(["issue"]);
+  });
+
   test("deleteSync removes its links, refs and activity", async () => {
     await store.saveLink({
       syncId: sync.id,
@@ -392,7 +416,7 @@ function contract(make: () => Promise<Subject>) {
     });
   });
 
-  test("prune drops activity after 30 days and deliveries after 7", async () => {
+  test("prune drops deliveries after 7 days and keeps every activity", async () => {
     await store.addActivity({
       syncId: sync.id,
       direction: null,
@@ -401,7 +425,7 @@ function contract(make: () => Promise<Subject>) {
       error: null,
     });
     await store.claimDelivery("ghost", "old");
-    await subject.ageActivity(31);
+    await subject.ageActivity(400);
     await subject.ageDeliveries(8);
     await store.addActivity({
       syncId: sync.id,
@@ -414,7 +438,7 @@ function contract(make: () => Promise<Subject>) {
     await store.prune(new Date());
     expect(
       (await store.listActivity(sync.id, 10)).map((a) => a.summary),
-    ).toEqual(["new"]);
+    ).toEqual(["new", "old"]);
     expect(await store.claimDelivery("ghost", "old")).toBe(true);
     expect(await store.claimDelivery("ghost", "new")).toBe(false);
   });

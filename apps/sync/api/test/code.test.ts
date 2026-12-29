@@ -516,6 +516,30 @@ describe.skipIf(!databaseUrl)("branches and pull requests", () => {
       expect(githubRepo.items.get(fork.number)?.state).toBe("closed");
     });
 
+    test("cleaning up deletes a closed fork's branch, and reopening brings it back", async () => {
+      const { fork, onGhost, copy } = await openFork();
+      const set = (state: string) =>
+        world.github
+          .as("mallory")
+          .request("PATCH", `/repos/acme-gh/app/pulls/${fork.number}`, {
+            state,
+          });
+      await world.call("POST", `/api/syncs/${syncId}/cleanup`);
+      await world.settle();
+      expect(onGhost()).toBe(fork.sha);
+
+      await set("closed");
+      await world.settle();
+      await world.call("POST", `/api/syncs/${syncId}/cleanup`);
+      await world.settle();
+      expect(onGhost()).toBeNull();
+
+      await set("open");
+      await world.settle();
+      expect(onGhost()).toBe(fork.sha);
+      expect(copy?.state).toBe("open");
+    });
+
     test("deleting a fork's branch on Ghost closes both halves", async () => {
       const { fork, branch, copy } = await openFork();
       world.ghost.deleteBranch("acme/app", branch, "bob");
