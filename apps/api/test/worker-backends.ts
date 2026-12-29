@@ -5,6 +5,8 @@ import { migrateTestDatabase } from './migrate.js';
 
 /** How many a Redis server has unless configured otherwise. */
 const REDIS_DATABASES = 16;
+/** Where the workers' start when none is named: the upper half, clear of 0, which everything else uses. */
+const FIRST_REDIS_DATABASE = 8;
 
 /** Each worker runs one file at a time against backends of its own, so files run side by side without seeing each other's rows, objects or counters. Workers count from 1. */
 export const databaseOf = (url: string, worker: number) => {
@@ -14,10 +16,11 @@ export const databaseOf = (url: string, worker: number) => {
 };
 export const bucketOf = (bucket: string, worker: number) =>
   `${bucket}-w${worker}`;
-/** Counts on from the database `url` names, 0 when it names none, so databases before it are never touched. */
+/** Counts on from the database `url` names, or from `FIRST_REDIS_DATABASE`, so databases before it are never touched. */
 export const redisOf = (url: string, worker: number) => {
   const own = new URL(url);
-  const database = Number(own.pathname.slice(1)) + worker - 1;
+  const first = Number(own.pathname.slice(1) || FIRST_REDIS_DATABASE);
+  const database = first + worker - 1;
   if (database >= REDIS_DATABASES)
     throw new Error(
       `Worker ${worker} would need Redis database ${database}, and the last is ${REDIS_DATABASES - 1}. Name a lower one in TEST_REDIS_URL, or lower --maxWorkers.`,
