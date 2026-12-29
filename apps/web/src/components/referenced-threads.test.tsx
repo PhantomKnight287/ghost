@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { textOf } from "@/lib/__fixtures__/text-of";
@@ -66,6 +67,20 @@ test("a page that mentions hundreds asks for the first 200 only", async () => {
   );
   expect(GET).toHaveBeenCalledTimes(4);
   expect(GET.mock.calls[3][1].params.query.references).toEndWith("me/app#200");
+});
+
+test("a page is the same tree with and without references, so a refresh between the two keeps what is being typed", async () => {
+  GET.mockResolvedValue({ data: { threads: [] } });
+  const [bare, mentioning] = await Promise.all(
+    ["plain", "#1"].map((text) =>
+      ReferencedThreads({
+        repository: REPOSITORY,
+        texts: [text],
+        children: text,
+      }),
+    ),
+  );
+  expect((bare as ReactElement).type).toBe((mentioning as ReactElement).type);
 });
 
 test("a page that mentions nothing asks for nothing", async () => {

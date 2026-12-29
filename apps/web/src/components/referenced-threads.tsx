@@ -23,13 +23,12 @@ export async function ReferencedThreads({
   children: ReactNode;
 }) {
   const batches = referenceBatches(texts, repository).slice(0, MAX_LOOKUPS);
-  if (batches.length === 0) return children;
-  const client = await createServerClient();
   const cache = new QueryClient();
+  const client = batches.length > 0 ? await createServerClient() : null;
   await Promise.all(
     batches.map(async (references) => {
       // Titles are an extra: without them the page still reads, so nothing here may fail it.
-      const { data } = await client
+      const { data } = await client!
         .GET("/api/references", {
           params: { query: { references: references.join() } },
         })
@@ -45,6 +44,7 @@ export async function ReferencedThreads({
         );
     }),
   );
+  // With nothing to hand over too: a page that gains or loses its first reference must stay the same tree, or a refresh would drop what someone is typing in it.
   return (
     <HydrationBoundary state={dehydrate(cache)}>{children}</HydrationBoundary>
   );

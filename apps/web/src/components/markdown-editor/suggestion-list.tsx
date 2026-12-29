@@ -3,7 +3,12 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 
 import { ProfileAvatar } from "@/components/users/profile-avatar";
 import { UserName } from "@/components/users/user-link";
-import { inWindow, measureCharacter, placeList } from "@/lib/caret-position";
+import {
+  inWindow,
+  measureCharacter,
+  placeList,
+  visibleArea,
+} from "@/lib/caret-position";
 import type { suggestIssues, suggestUsers } from "@/lib/suggestions";
 import { cn } from "@/lib/utils";
 
@@ -33,8 +38,8 @@ export function SuggestionList({
   onChoose: (suggestion: Suggestion) => void;
 }) {
   const list = useRef<HTMLUListElement>(null);
-  // In the top layer, where nothing around the editor can clip it, such as the diff an inline comment sits in.
-  useLayoutEffect(() => list.current?.showPopover(), []);
+  // In the top layer, where nothing around the editor can clip it, such as the diff an inline comment sits in. A browser too old for it shows the list where it is.
+  useLayoutEffect(() => list.current?.showPopover?.(), []);
   useLayoutEffect(() => {
     list.current?.children[highlighted]?.scrollIntoView({ block: "nearest" });
   }, [highlighted]);
@@ -46,16 +51,15 @@ export function SuggestionList({
     const place = () => {
       const element = list.current;
       if (!element) return;
-      const { top, left } = placeList(
+      element.style.maxHeight = "";
+      const { top, left, maxHeight } = placeList(
         inWindow(text, character),
         { width: element.offsetWidth, height: element.offsetHeight },
-        {
-          width: document.documentElement.clientWidth,
-          height: window.innerHeight,
-        },
+        visibleArea(),
       );
       element.style.top = `${top}px`;
       element.style.left = `${left}px`;
+      element.style.maxHeight = `${maxHeight}px`;
     };
     // Only a new width wraps the text anew; scrolling moves it as it is.
     const remeasure = () => {
@@ -66,9 +70,13 @@ export function SuggestionList({
     // Captured, as the textarea's own scrolling does not bubble.
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", remeasure);
+    window.visualViewport?.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("scroll", place);
     return () => {
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", remeasure);
+      window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
     };
   });
 
@@ -77,7 +85,7 @@ export function SuggestionList({
       ref={list}
       popover="manual"
       role="listbox"
-      className="fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] w-max max-w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
+      className="fixed inset-auto z-50 m-0 w-max max-w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
     >
       {suggestions.map((suggestion, index) => (
         <li
@@ -88,7 +96,10 @@ export function SuggestionList({
             "flex cursor-default items-center gap-2 rounded-md px-2 py-1",
             index === highlighted && "bg-accent text-accent-foreground",
           )}
-          onMouseEnter={() => onHighlight(index)}
+          // Only when the mouse moves: the list opens at the caret, often under a pointer at rest, and must not take that for a choice.
+          onMouseMove={({ movementX, movementY }) => {
+            if (movementX || movementY) onHighlight(index);
+          }}
           // before the textarea's blur closes the list
           onMouseDown={(event) => {
             event.preventDefault();

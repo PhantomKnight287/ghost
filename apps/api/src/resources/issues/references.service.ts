@@ -1,11 +1,10 @@
 import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import { sameName } from '../../lib/db/sql.js';
 import {
-  ownerNameOf,
   readableRepositoryIds,
   repositoryFullNameOf,
 } from '../../lib/repositories/access/repository-access.js';
@@ -94,26 +93,11 @@ export class ReferencesService {
 
   /** The id behind each lowercase `owner/repo`. A renamed or transferred repository is still found by its old name, as long as nothing took that name since. */
   private async repositoriesNamed(names: string[]) {
-    const matching = (
-      owner: SQL | typeof schema.repositoryRedirect.ownerName,
-      slug:
-        | typeof schema.repository.slug
-        | typeof schema.repositoryRedirect.slug,
-      wanted: string[],
-    ) =>
-      or(
-        ...wanted.map((name) => {
-          const [ownerName, repo] = name.split('/');
-          return and(sameName(owner, ownerName), sameName(slug, repo));
-        }),
-      );
     const byName = new Map<string, string>();
     if (names.length === 0) return byName;
+    const fullName = sql<string>`lower(${repositoryFullNameOf(schema.user, schema.organization, schema.repository)})`;
     const current = await this.db
-      .select({
-        id: schema.repository.id,
-        name: sql<string>`lower(${repositoryFullNameOf(schema.user, schema.organization, schema.repository)})`,
-      })
+      .select({ id: schema.repository.id, name: fullName })
       .from(schema.repository)
       .innerJoin(schema.user, eq(schema.user.id, schema.repository.ownerId))
       .leftJoin(
@@ -121,10 +105,13 @@ export class ReferencesService {
         eq(schema.organization.id, schema.repository.organizationId),
       )
       .where(
-        matching(
-          ownerNameOf(schema.user, schema.organization),
-          schema.repository.slug,
-          names,
+        and(
+          // Implied by the full name, and spares every other repository from having its own built.
+          inArray(
+            sql`lower(${schema.repository.slug})`,
+            names.map((name) => name.split('/')[1]),
+          ),
+          inArray(fullName, names),
         ),
       );
     for (const { id, name } of current) byName.set(name, id);
@@ -138,10 +125,14 @@ export class ReferencesService {
       })
       .from(schema.repositoryRedirect)
       .where(
-        matching(
-          schema.repositoryRedirect.ownerName,
-          schema.repositoryRedirect.slug,
-          missing,
+        or(
+          ...missing.map((name) => {
+            const [ownerName, slug] = name.split('/');
+            return and(
+              sameName(schema.repositoryRedirect.ownerName, ownerName),
+              sameName(schema.repositoryRedirect.slug, slug),
+            );
+          }),
         ),
       );
     for (const { id, name } of redirects) byName.set(name, id);

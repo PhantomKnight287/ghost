@@ -1,5 +1,6 @@
 type Box = { top: number; bottom: number; left: number };
 type Size = { width: number; height: number };
+type Area = Size & { top: number; left: number };
 
 /** Space between the list and the line, and between the list and the window's edge. */
 const GAP = 4;
@@ -91,16 +92,34 @@ export function inWindow(textarea: HTMLTextAreaElement, character: Box): Box {
   };
 }
 
-/** Just below `at`, or above it when only that side has room, and always inside the window. */
-export function placeList(at: Box, list: Size, view: Size) {
-  const below = at.bottom + GAP;
-  const above = at.top - GAP - list.height;
-  const lowest = view.height - MARGIN - list.height;
+/** The part of the window that can be seen: less than all of it while an on-screen keyboard is up or the page is zoomed. */
+export function visibleArea(): Area {
+  const seen = window.visualViewport;
   return {
-    top: Math.max(
-      MARGIN,
-      below > lowest && above >= MARGIN ? above : Math.min(below, lowest),
+    top: seen?.offsetTop ?? 0,
+    left: seen?.offsetLeft ?? 0,
+    width: Math.min(
+      seen?.width ?? Infinity,
+      document.documentElement.clientWidth,
     ),
-    left: Math.max(MARGIN, Math.min(at.left, view.width - MARGIN - list.width)),
+    height: seen?.height ?? window.innerHeight,
+  };
+}
+
+/** Just below `at`, or above it when only that side has room, and always inside `area`. A list taller than that gets `maxHeight`. */
+export function placeList(at: Box, list: Size, area: Area) {
+  const highest = area.top + MARGIN;
+  const maxHeight = area.height - 2 * MARGIN;
+  const height = Math.min(list.height, maxHeight);
+  const below = at.bottom + GAP;
+  const above = at.top - GAP - height;
+  const lowest = highest + maxHeight - height;
+  return {
+    top: below > lowest && above >= highest ? above : Math.min(below, lowest),
+    left: Math.max(
+      area.left + MARGIN,
+      Math.min(at.left, area.left + area.width - MARGIN - list.width),
+    ),
+    maxHeight,
   };
 }

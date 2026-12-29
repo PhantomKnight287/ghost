@@ -260,6 +260,8 @@ describe("Markdown task lists", () => {
     for (const block of [
       '<a href="https://x.io">\nhello\n</a>',
       "<!-- <a href='x'> -->",
+      '<a name="top"/>',
+      '<a id="x">',
     ])
       expect(renderReferences(`${block}\n\n#2`)).toContain(
         'href="/me/app/issues/2"',

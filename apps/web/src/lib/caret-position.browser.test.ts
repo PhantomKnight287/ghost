@@ -1,19 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { type Browser, chromium, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
 
-// Text only wraps in a real browser. CI's runners have Chrome; elsewhere CHROME_PATH can name one, and without any the suite is skipped.
-const launched: Browser | null = await chromium
-  .launch({
-    ...(process.env.CHROME_PATH
-      ? { executablePath: process.env.CHROME_PATH }
-      : { channel: "chrome" }),
-    // Playwright hides them, and one test is about the room they take.
-    ignoreDefaultArgs: ["--hide-scrollbars"],
-  })
-  .catch((error: unknown) => {
-    if (process.env.CI) throw error;
-    return null;
-  });
+import { launchBrowser } from "./__fixtures__/browser";
+
+const launched = await launchBrowser();
 
 /** Monospace, so where each character has to be follows from its column: 20 to a line, 20px high, inside a 2px border and 8px of padding. */
 const STYLE =
