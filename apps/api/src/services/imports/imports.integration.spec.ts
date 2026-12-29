@@ -798,7 +798,10 @@ describe.skipIf(!CONNECTION)('GitHub imports', () => {
       await assertNotImporting(db, repositoryId);
 
       await writer.writeIssues(repositoryId, [issue]);
+      // Woken, it could claim the import and count an attempt before the row is read.
+      const wake = vi.spyOn(dispatcher, 'wake').mockImplementation(() => {});
       await imports.retry(owner);
+      expect(wake).toHaveBeenCalled();
       expect(await importRow()).toMatchObject({ attempts: 0, lastError: null });
       await expect(imports.retry(owner)).rejects.toBeInstanceOf(
         ImportNotFailedError,

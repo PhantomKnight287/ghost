@@ -1,5 +1,5 @@
 import { availableParallelism } from 'node:os';
-import { defineConfig } from 'vitest/config';
+import { defaultExclude, defineConfig } from 'vitest/config';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
 export default defineConfig({
@@ -20,8 +20,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'e2e',
-          include: ['test/*.e2e-spec.ts'],
-          exclude: ['test/gh-*.e2e-spec.ts'],
+          include: ['**/*.e2e-spec.ts'],
+          exclude: [...defaultExclude, 'test/gh-*.e2e-spec.ts'],
         },
       },
       // gh takes no port in a host name, so each of these serves on 443 and only one can run at a time.

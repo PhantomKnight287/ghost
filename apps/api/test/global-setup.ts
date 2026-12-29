@@ -28,7 +28,9 @@ export default async function setup(project: TestProject) {
   if (!hasBackends || !DATABASE_URL) return;
 
   const workers = workersOf(project);
-  await createWorkerDatabases(DATABASE_URL, workers);
+  // Before anything is created or flushed, so a number past the last database stops the run first.
+  const redisUrls = workers.map((worker) => redisOf(REDIS_URL!, worker));
+  const release = await createWorkerDatabases(DATABASE_URL, workers);
 
   // Not `auto`: RustFS rejects it as a bucket's location constraint, and us-east-1 sends none.
   const s3 = new S3Client({
@@ -40,9 +42,9 @@ export default async function setup(project: TestProject) {
       secretAccessKey: s3Credentials.S3_SECRET_ACCESS_KEY,
     },
   });
-  for (const worker of workers) {
+  for (const [index, worker] of workers.entries()) {
     // Counters left by an earlier run would carry over into this one's windows.
-    const redis = new Redis(redisOf(REDIS_URL!, worker));
+    const redis = new Redis(redisUrls[index]);
     await redis.flushdb();
     await redis.quit();
 
@@ -84,4 +86,5 @@ export default async function setup(project: TestProject) {
       { stdio: 'ignore' },
     );
   }
+  return release;
 }

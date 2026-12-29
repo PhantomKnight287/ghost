@@ -19,7 +19,7 @@ export const s3Credentials = {
 /** Suites need a throwaway Postgres, an S3 endpoint (RustFS from compose.yaml works) and a Redis, and are skipped without them. */
 export const hasBackends = Boolean(DATABASE_URL && S3_ENDPOINT && REDIS_URL);
 
-// Every suite shares one Redis and calls from 127.0.0.1, so limits stay out of the way unless a suite lowers them.
+// Every suite on a worker shares its Redis database and calls from 127.0.0.1, so limits stay out of the way unless a suite lowers them.
 const UNLIMITED = '100000';
 
 /** Serves the whole app on `port`, random unless given, against the database and bucket global-setup.ts prepared. `env` overrides the defaults below, such as turning the SSH transport on. `configure` runs before anything else is mounted, so middleware it adds sees every request. */
