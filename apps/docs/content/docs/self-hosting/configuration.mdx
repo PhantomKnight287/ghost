@@ -373,7 +373,11 @@ Turning it on takes two apps, both registered by hand:
 
 Apps registered before Ghost Sync copied releases lack the release events.
 Without them, deleting a release does not carry over and everything else about
-releases waits for the next reconcile. Add **releases** to the Ghost App's events
+releases waits for the next reconcile.
+
+Upgrade Ghost's API first and let its `migrate` container finish, then upgrade
+`sync-api`: an older API ignores which release was chosen as the latest. Then add
+**releases** to the Ghost App's events
 and **Release** to the GitHub App's, then accept what the Ghost App now asks for
 [on each installation](/apps/installing#review-new-permissions).
 

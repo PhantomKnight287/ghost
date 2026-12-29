@@ -184,6 +184,8 @@ export function createFakeHost(opts: {
     refuseUploads: false,
     refuseReleases: false,
     refusePublishing: false,
+    /** Uploads answer 502, as in an outage. */
+    failUploads: false,
     /** GitHub's immutable releases: files are fixed once published. */
     immutable: false,
   };
@@ -552,6 +554,7 @@ export function createFakeHost(opts: {
     release: Release,
     verb: string,
     actor: string,
+    changes?: { ghost: object; github: object },
   ) {
     emit(repo, actor, `release.${verb}`, "release", {
       ghost: {
@@ -560,6 +563,7 @@ export function createFakeHost(opts: {
           tagName: release.tag,
           isDraft: release.draft,
         },
+        changes: changes?.ghost,
       },
       github: {
         action: verb,
@@ -568,6 +572,7 @@ export function createFakeHost(opts: {
           tag_name: release.tag,
           draft: release.draft,
         },
+        changes: changes?.github,
       },
     });
   }
@@ -637,6 +642,7 @@ export function createFakeHost(opts: {
     if (ghost && body.tag_name && body.tag_name !== release.tag)
       return refused(c, "Ghost cannot move a release to another tag");
     const publishing = release.draft && body.draft === false;
+    const wasLatest = latestOf(repo) === release;
     if (publishing && settings.refusePublishing) return refused(c, "Refused");
     release.tag = body.tag_name ?? release.tag;
     release.name = body.name ?? release.name;
@@ -648,11 +654,18 @@ export function createFakeHost(opts: {
     if (body.make_latest === "false") release.latestAt = null;
     else if (publishing || (body.make_latest === "true" && !release.draft))
       release.latestAt = ++marks;
+    const isLatest = latestOf(repo) === release;
     emitRelease(
       repo,
       release,
       publishing ? "published" : "edited",
       loginOf(c.get("actor")),
+      body.make_latest !== undefined && isLatest !== wasLatest
+        ? {
+            ghost: { isLatest: { to: isLatest } },
+            github: { make_latest: { to: isLatest } },
+          }
+        : undefined,
     );
     return c.json(releaseJson(repo, release));
   });
@@ -675,6 +688,7 @@ export function createFakeHost(opts: {
       return refused(c, "Content-Length required");
     if (settings.immutable && !release.draft)
       return refused(c, "Cannot upload assets to an immutable release");
+    if (settings.failUploads) return c.json({ message: "Bad Gateway" }, 502);
     if (settings.refuseUploads) return refused(c, "Over the storage quota");
     const asked = c.req.query("name") ?? "";
     const name = ghost ? asked : asked.replace(/[^\w.-]+/g, ".");

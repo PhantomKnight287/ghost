@@ -403,12 +403,7 @@ export class ReleasesService {
     });
 
     const [release] = await this.db
-      .select({
-        id: schema.release.id,
-        tagName: schema.release.tagName,
-        name: schema.release.name,
-        isDraft: schema.release.isDraft,
-      })
+      .select({ id: schema.release.id })
       .from(schema.release)
       .where(this.ownRelease(repository, id));
     if (!release) throw new ReleaseNotFoundError();
@@ -416,14 +411,24 @@ export class ReleasesService {
     // storage first: the rows go with the release, and an object nothing points at could never be found again
     await this.assets.removeAll(repository, release.id);
     await this.db.transaction(async (tx) => {
-      await tx.delete(schema.release).where(eq(schema.release.id, release.id));
+      // Read as it goes: it may have been published while its files were being removed.
+      const [deleted] = await tx
+        .delete(schema.release)
+        .where(eq(schema.release.id, release.id))
+        .returning({
+          id: schema.release.id,
+          tagName: schema.release.tagName,
+          name: schema.release.name,
+          isDraft: schema.release.isDraft,
+        });
+      if (!deleted) throw new ReleaseNotFoundError();
       // after the delete, which waits for an edit in flight to record itself
       await forgetEdits(tx, 'release', [release.id]);
       await publishEvent(tx, {
         type: 'release.deleted',
         repositoryId: repository.id,
         actorId: target.requesterId,
-        payload: { release },
+        payload: { release: deleted },
       });
     });
   }

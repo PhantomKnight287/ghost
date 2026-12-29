@@ -17,7 +17,7 @@ type GitHubPayload = {
   review?: { id: number };
   thread?: { comments: { id: number; in_reply_to_id?: number | null }[] };
   label?: { name: string };
-  changes?: { name?: { from: string } };
+  changes?: { name?: { from: string }; make_latest?: { to: boolean } };
   check_run?: { id: number };
   sha?: string;
   release?: { id: number; tag_name: string; draft?: boolean };
@@ -160,7 +160,12 @@ function actionOf(event: string, body: GitHubPayload): SyncAction | null {
               key: String(body.release.id),
             };
       return verb === "published" || verb === "edited"
-        ? { kind: "release", from: "github", tag: body.release.tag_name }
+        ? {
+            kind: "release",
+            from: "github",
+            tag: body.release.tag_name,
+            ...(body.changes?.make_latest?.to && { latest: true }),
+          }
         : null;
     default:
       return null;

@@ -313,6 +313,14 @@ describe("Ghost events", () => {
       g({ kind: "release_deleted", from: "ghost", key: "r-1" }),
     ],
     [
+      "release.edited to be the latest",
+      ghost("release.edited", {
+        release: { id: "r-1", tagName: "v1" },
+        changes: { isLatest: { from: false, to: true } },
+      }),
+      g({ kind: "release", from: "ghost", tag: "v1", latest: true }),
+    ],
+    [
       "release.deleted for a draft",
       ghost("release.deleted", {
         release: { id: "r-1", tagName: "v1", isDraft: true },
@@ -633,6 +641,15 @@ describe("GitHub events", () => {
       "release",
       github("deleted", { release: { id: 7, tag_name: "v1" } }),
       h({ kind: "release_deleted", from: "github", key: "7" }),
+    ],
+    [
+      "release made the latest",
+      "release",
+      github("edited", {
+        release: { id: 7, tag_name: "v1" },
+        changes: { make_latest: { to: true } },
+      }),
+      h({ kind: "release", from: "github", tag: "v1", latest: true }),
     ],
     [
       "release deleted while a draft",

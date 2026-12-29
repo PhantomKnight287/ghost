@@ -235,8 +235,9 @@ async function sameContent(ctx: SyncContext, pair: Record<Side, Asset>) {
 const uploaded = (release: Release) =>
   release.assets.filter((each) => each.state === "uploaded");
 
-/** Brings the files of a linked pair into agreement: deletions first, so a file replaced under its own name frees that name, then renames, then files only one side has. */
+/** Brings the files of a linked pair into agreement: deletions first, so a file replaced under its own name frees that name, then renames, then files only one side has. Answers whether it is done: false when a copy failed for a reason that may pass, not one the host refused. */
 async function syncAssets(ctx: SyncContext, releases: Record<Side, Release>) {
+  let settled = true;
   const assets = {
     ghost: uploaded(releases.ghost),
     github: uploaded(releases.github),
@@ -329,7 +330,13 @@ async function syncAssets(ctx: SyncContext, releases: Record<Side, Release>) {
         if (!named)
           return saveAssetLink(
             ctx,
-            pairWith(await transfer(ctx, from, asset, releases[to])),
+            pairWith(
+              await transfer(ctx, from, asset, releases[to]).catch((error) => {
+                if (!(error instanceof RestError) || error.status >= 500)
+                  settled = false;
+                throw error;
+              }),
+            ),
           );
         await noteOnce(
           ctx,
@@ -340,6 +347,7 @@ async function syncAssets(ctx: SyncContext, releases: Record<Side, Release>) {
       });
     }
   }
+  return settled;
 }
 
 /** Forgets which files `releases` were paired with. */
@@ -390,25 +398,33 @@ async function tagAgrees(ctx: SyncContext, from: Side, release: Release) {
   return false;
 }
 
-/** Makes `source` on `to`: as a draft when it has files, since a release can refuse them once published and nobody should be told of one without them. */
-function create(ctx: SyncContext, to: Side, source: Release, draft: boolean) {
+/** Makes `source` on `to`: as a draft when it has files, since a release can refuse them once published and nobody should be told of one without them. A draft an interrupted run left is brought up to date and used again. */
+async function create(
+  ctx: SyncContext,
+  to: Side,
+  source: Release,
+  draft: boolean,
+) {
   const fields = releaseFields(source);
-  return createOnce<Release>(
-    ctx,
-    to,
-    releasesPath(ctx, to),
-    {
-      tag_name: source.tag_name,
-      name: fields.title ?? "",
-      body: fields.body ?? "",
-      draft,
-      prerelease: fields.prerelease,
-      make_latest: "false",
-    },
-    async () =>
-      draft
-        ? ownDraft(ctx, to, source.tag_name)
-        : ((await readPublished(ctx, to, source.tag_name)) ?? undefined),
+  const body = {
+    tag_name: source.tag_name,
+    name: fields.title ?? "",
+    body: fields.body ?? "",
+    draft,
+    prerelease: fields.prerelease,
+    make_latest: "false",
+  };
+  const left = draft && (await ownDraft(ctx, to, source.tag_name));
+  if (left)
+    return ctx.rest[to].request<Release>(
+      "PATCH",
+      releasesPath(ctx, to, `/${left.id}`),
+      body,
+    );
+  return createOnce<Release>(ctx, to, releasesPath(ctx, to), body, async () =>
+    draft
+      ? ownDraft(ctx, to, source.tag_name)
+      : ((await readPublished(ctx, to, source.tag_name)) ?? undefined),
   );
 }
 
@@ -486,12 +502,13 @@ async function finishCopy(
         String(id),
       );
   }
-  await syncAssets(
+  const settled = await syncAssets(
     ctx,
     to === "ghost"
       ? { ghost: copy, github: source }
       : { ghost: source, github: copy },
   );
+  if (!settled) return;
   // The old release holds the only other copy, so it outlives any file the new one still lacks.
   if (old)
     for (const { id } of uploaded(source)) if (!(await linkOf(id))) return;
@@ -551,9 +568,7 @@ async function moveTag(
 
   const github = await read(ctx, "github", `/${releases.github.id}`);
   if (!github) return;
-  const ghost =
-    (await ownDraft(ctx, "ghost", github.tag_name)) ??
-    (await create(ctx, "ghost", github, true));
+  const ghost = await create(ctx, "ghost", github, true);
   const copies = new Map<Asset, Asset>();
   for (const asset of uploaded(github)) {
     if (uploaded(ghost).some((each) => each.name === asset.name)) continue;
@@ -716,13 +731,17 @@ async function copyRelease(
 
 type LatestMove = { from: Side; latest: Record<Side, Release | null> };
 
-/** Which side's latest release moved from the one last agreed on; null when neither did. Read before anything is copied, since a new copy can move a host's own mark. */
-async function movedLatest(ctx: SyncContext): Promise<LatestMove | null> {
+/** Which side's latest release moved from the one last agreed on; null when neither did. `chosenOn` names a side where someone has just made the choice. Read before anything is copied, since a new copy can move a host's own mark. */
+async function movedLatest(
+  ctx: SyncContext,
+  chosenOn?: Side,
+): Promise<LatestMove | null> {
   const latest = {
     ghost: await read(ctx, "ghost", "/latest"),
     github: await read(ctx, "github", "/latest"),
   };
   const agreed = await ctx.store.findLatestRelease(ctx.sync.id);
+  if (chosenOn && latest[chosenOn]) return { from: chosenOn, latest };
   const publishedAt = (release: Release | null | undefined) =>
     Date.parse(release?.published_at ?? "") || 0;
   const moved: Side[] = [];
@@ -797,9 +816,14 @@ async function followLatest(ctx: SyncContext, move: LatestMove | null) {
 }
 
 /** Copies the release `from` published on `tag`: its title, notes, pre-release mark and files, and whether it is the latest. */
-export async function syncRelease(ctx: SyncContext, from: Side, tag: string) {
+export async function syncRelease(
+  ctx: SyncContext,
+  from: Side,
+  tag: string,
+  madeLatest = false,
+) {
   const to = other(from);
-  const move = await movedLatest(ctx);
+  const move = await movedLatest(ctx, madeLatest ? from : undefined);
   const source = await readPublished(ctx, from, tag);
   if (source) {
     const link = await ctx.store.findLink(
@@ -826,14 +850,23 @@ export async function deleteRelease(ctx: SyncContext, from: Side, key: string) {
   const to = other(from);
   const move = await movedLatest(ctx);
   const target = await read(ctx, to, `/${restIdOn(link, to)}`);
-  if (target && (!target.draft || link.synced?.staged === true)) {
+  const replaces = link.synced?.replaces;
+  const old =
+    typeof replaces === "string" ? await read(ctx, to, `/${replaces}`) : null;
+  const doomed = [
+    target && (!target.draft || link.synced?.staged === true) ? target : null,
+    // Moved to another tag but not finished, so the old Ghost release is still there.
+    old && !old.draft ? old : null,
+  ];
+  for (const release of doomed) {
+    if (!release) continue;
     await ctx.rest[to].request(
       "DELETE",
-      releasesPath(ctx, to, `/${target.id}`),
+      releasesPath(ctx, to, `/${release.id}`),
     );
-    for (const { id } of target.assets)
+    for (const { id } of release.assets)
       await ctx.store.deleteLink(ctx.sync.id, "release_asset", to, String(id));
-    await done(ctx, to, "release", `Deleted ${called(to, target.tag_name)}`);
+    await done(ctx, to, "release", `Deleted ${called(to, release.tag_name)}`);
   }
   await ctx.store.deleteLink(ctx.sync.id, kind, from, key);
   await followLatest(ctx, move);

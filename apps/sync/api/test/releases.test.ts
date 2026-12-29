@@ -649,4 +649,64 @@ describe.skipIf(!databaseUrl)("releases", () => {
     expect(world.github.repo(REPO.github).items.size).toBe(1);
     expect(await problems()).toContain("Releases not reconciled");
   });
+
+  test("a copy waits as a draft through an outage, then is published whole", async () => {
+    world.github.settings.immutable = true;
+    world.github.settings.failUploads = true;
+    syncId = await world.pair();
+    await publish("ghost", "v1", {}, { a: "1" });
+    await world.settle();
+    expect(release("github", "v1")?.draft).toBe(true);
+    world.github.settings.failUploads = false;
+    await reconcile();
+    expect(release("github", "v1")?.draft).toBe(false);
+    expect(view("github")).toEqual(view("ghost"));
+  });
+
+  test("a draft left by a crash before it was linked is used again, with the text as it is now", async () => {
+    syncId = await world.pair();
+    world.github.settings.failUploads = true;
+    await publish("ghost", "v1", { body: "Old" }, { a: "1" });
+    await world.settle();
+    const left = release("github", "v1");
+    await world.store.deleteLink(syncId, "release", "github", String(left?.id));
+    world.github.settings.failUploads = false;
+    await edit("ghost", "v1", { body: "New" });
+    await world.settle();
+    expect(releases("github")).toHaveLength(1);
+    expect(release("github", "v1")).toMatchObject({
+      id: left?.id,
+      draft: false,
+      body: "New",
+    });
+    expect(view("github")).toEqual(view("ghost"));
+  });
+
+  test("deleting a release in the middle of its move deletes the old copy too", async () => {
+    syncId = await world.pair();
+    await publish("github", "v1", {}, { a: "1" });
+    await world.settle();
+    world.github.tag(REPO.github, "v2", main);
+    world.ghost.settings.refusePublishing = true;
+    await edit("github", "v1", { tag_name: "v2" });
+    await world.settle();
+    expect(releases("ghost")).toHaveLength(2);
+    await remove("github", "v2");
+    await world.settle();
+    await reconcile();
+    expect(releases("ghost")).toEqual([]);
+    expect(releases("github")).toEqual([]);
+    expect(await world.store.countLinks(syncId)).toEqual({});
+  });
+
+  for (const side of ["ghost", "github"] as const)
+    test(`an older release chosen as the latest on ${side} carries over while the last one is a draft there`, async () => {
+      syncId = await world.pair();
+      for (const tag of ["v1", "v2", "v3"]) await publish("ghost", tag);
+      await world.settle();
+      await edit(side, "v3", { draft: true });
+      await edit(side, "v1", { make_latest: "true" });
+      await world.settle();
+      expect(latest()).toEqual(["v1", "v1"]);
+    });
 });

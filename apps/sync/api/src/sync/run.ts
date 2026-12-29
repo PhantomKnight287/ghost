@@ -122,7 +122,7 @@ export async function runAction(
       await syncStatuses(ctx, action.from, action.sha);
       return;
     case "release":
-      await syncRelease(ctx, action.from, action.tag);
+      await syncRelease(ctx, action.from, action.tag, action.latest);
       return;
     case "release_deleted":
       await deleteRelease(ctx, action.from, action.key);

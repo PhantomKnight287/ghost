@@ -13,7 +13,7 @@ type GhostPayload = {
   comment?: { id: string };
   review?: { id: string };
   label?: { name: string };
-  changes?: { name?: { from: string } };
+  changes?: { name?: { from: string }; isLatest?: { to: boolean } };
   checkRun?: { numericId: number; headSha: string };
   checkSuite?: { headSha: string };
   status?: { sha: string };
@@ -161,7 +161,12 @@ function actionOf(event: string, body: GhostPayload): SyncAction | null {
           ? null
           : { kind: "release_deleted", from: "ghost", key: body.release.id };
       return verb === "published" || verb === "edited"
-        ? { kind: "release", from: "ghost", tag: body.release.tagName }
+        ? {
+            kind: "release",
+            from: "ghost",
+            tag: body.release.tagName,
+            ...(body.changes?.isLatest?.to && { latest: true }),
+          }
         : null;
     default:
       return null;
