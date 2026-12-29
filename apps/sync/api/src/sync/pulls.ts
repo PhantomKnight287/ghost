@@ -19,7 +19,7 @@ type Branch = {
   sha: string;
   repo: { id: number | string } | null;
 };
-type Pull = {
+export type Pull = {
   number: number;
   node_id: string;
   title: string;
@@ -50,7 +50,7 @@ const writtenBySync = (ctx: SyncContext, side: Side, pull: Pull) =>
   pull.user.login === ctx.bot[side] ||
   readMarker(pull.body ?? "").from !== null;
 
-const isFork = (pull: Pull) =>
+export const isFork = (pull: Pick<Pull, "head" | "base">) =>
   pull.head.repo === null || pull.head.repo.id !== pull.base.repo?.id;
 
 /** Both sides hold the same commit for `ref` and it is not flagged. */
@@ -161,6 +161,7 @@ export async function syncPull(ctx: SyncContext, from: Side, number: number) {
     }
   }
 
+  const startedAt = Date.now();
   const head = `refs/heads/${source.head.ref}`;
   const base = `refs/heads/${source.base.ref}`;
   const refs = await syncRefs(
@@ -208,12 +209,10 @@ export async function syncPull(ctx: SyncContext, from: Side, number: number) {
   if (source.merged) {
     // A twin merged before pairing was agreed to differ from its open twin; only a merge since then is news.
     if (keptApartSince(link.synced, "state", from, "closed")) return;
-    if (
-      target.merged ||
-      target.state === "closed" ||
-      !(await agreed(ctx, base))
-    )
-      return;
+    if (target.merged || target.state === "closed") return;
+    // A base moves without its pull requests changing, so a fetch reused from earlier in the run cannot say it agrees now.
+    if (ctx.fetched && ctx.fetched.at < startedAt) await syncRefs(ctx, [base]);
+    if (!(await agreed(ctx, base))) return;
     await ctx.rest[to].request(
       "POST",
       `${repoPath(ctx, to)}/issues/${counterpart}/comments`,
@@ -242,9 +241,12 @@ export async function syncPull(ctx: SyncContext, from: Side, number: number) {
   );
   // Hosts refuse to reopen a pull request with no head branch, so the branch comes before the state. Either half may be the fork's: our own writes bring no event back, so a pass from the copy has to keep the branch right too.
   if ((write.state ?? target.state) === "open") {
-    if (fork) await syncForkHead(ctx, from, number, refs[to]);
-    else if (isFork(target))
-      await syncForkHead(ctx, to, counterpart, refs[from]);
+    const held = fork
+      ? await syncForkHead(ctx, from, number, refs[to])
+      : !isFork(target) ||
+        (await syncForkHead(ctx, to, counterpart, refs[from]));
+    // Reopened now, it would show an old head or none; nothing is saved, so the next pass tries again.
+    if (!held && write.state) return;
   }
   const { draft, labels, ...rest } = write;
   if (Object.keys(rest).length > 0) {

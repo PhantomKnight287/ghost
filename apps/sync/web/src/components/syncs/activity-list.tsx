@@ -76,6 +76,7 @@ export function ActivityList({ syncId }: { syncId: string }) {
     getNextPageParam: (page) => page.next,
     refetchInterval: (query) =>
       (query.state.data?.pages.length ?? 0) > 1 ? false : REFRESH_MS,
+    refetchOnWindowFocus: (query) => (query.state.data?.pages.length ?? 0) <= 1,
     placeholderData: keepPreviousData,
   });
 

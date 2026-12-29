@@ -605,6 +605,22 @@ describe("forks", () => {
     },
   );
 
+  test("reopened on GitHub while Ghost refuses the head: the copy stays closed, and a later pass reopens it", async () => {
+    const ctx = await forkLinked({ ghost: closed }, "old", closed);
+    ctx.git.rejects.set(`ghost ${standIn}`, "protected");
+    await syncPull(ctx, "github", 8);
+    expect(writes(ctx.ghost)).toEqual([]);
+    ctx.git.rejects.clear();
+    await syncPull(ctx, "github", 8);
+    expect(writes(ctx.ghost)).toEqual([
+      {
+        method: "PATCH",
+        path: "/repos/acme/app/pulls/3",
+        body: { state: "open" },
+      },
+    ]);
+  });
+
   test("reopened on GitHub: the branch is back before the copy reopens", async () => {
     const ctx = await forkLinked({ ghost: closed }, null, closed);
     let headAtReopen: string | undefined;
@@ -1030,6 +1046,34 @@ describe("syncPull edge cases", () => {
     await syncPull(ctx, "ghost", 3);
     await syncPull(ctx, "github", 8);
     expect(fetches).toBe(1);
+  });
+
+  test("a merge is not acted on with a base last seen before it moved", async () => {
+    const old = { updated_at: "2020-01-01T00:00:00Z" };
+    const ctx = testContext({
+      git: repos(),
+      ghost: {
+        "GET /repos/acme/app/pulls/3": ghostPull({
+          ...old,
+          state: "closed",
+          merged: true,
+        }),
+        "GET /repos/acme/app/pulls?state=open&head=acme:main": [],
+      },
+      github: { "GET /repos/acme-gh/app/pulls/8": githubPull(old) },
+    });
+    await linked(ctx);
+    ctx.fetched = {
+      at: Date.now() - 1000,
+      refs: await ctx.git.fetchBoth("", await ctx.remote()),
+    };
+    ctx.git.repos.ghost.set(main, "ours");
+    ctx.git.repos.github.set(main, "theirs");
+    await syncPull(ctx, "ghost", 3);
+    expect(writes(ctx.github)).toEqual([]);
+    expect(
+      (await ctx.store.getRef(ctx.sync.id, main))?.diverged,
+    ).not.toBeNull();
   });
 
   test("labels changed on a linked pull request follow", async () => {
