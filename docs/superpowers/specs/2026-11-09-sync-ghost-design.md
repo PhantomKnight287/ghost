@@ -96,7 +96,7 @@ Who can do what: a signed-in user who is an admin of both repositories, both cov
 
 ### Lifecycle (Claude's calls; the user saw them and did not object)
 
-- **Delete:** stops syncing and removes the sync's links, bases, activity and bare repository. Both repositories are left untouched; neither is ever deleted. `ghost-pr/*` branches already on GitHub are left too.
+- **Delete:** stops syncing and removes the sync's links, bases, activity and bare repository. Both repositories are left untouched; neither is ever deleted. `ghost-pr/*` branches already on GitHub and `github-pr/*` branches on Ghost are left too.
 - **Pause:** incoming webhooks for the sync are acknowledged and dropped. Resume runs a reconcile to catch up. Deletions made while paused are not caught (as with downtime).
 - **Owner lost access** (user decision, 2026-11-09): every reconcile checks, with the creator's user tokens (refreshed as needed), that the creator still exists and is an admin of both repositories. If not, the sync stops with status `disconnected` and the reason "owner lost access". Webhooks for it are dropped. It resumes only if the creator regains admin on both and presses Resume (or another admin of both deletes it and creates a new one).
 - **Disconnected:** an app uninstalled or suspended, or a repository removed from an installation, on either side (from `installation.*` / `installation_repositories` events, or a 401/404 on use). Sync stops; the page says which side and links to fix it. Nothing is deleted. When the installation covers the repository again, the sync resumes with a reconcile.
@@ -128,7 +128,7 @@ Pull requests sync both ways, whichever side they are opened on. The bot opens t
 
 - **Merged on one side:** the base branch's new commits reach the other side through Code. The counterpart is then marked merged if that host sees it as merged (a plain merge), otherwise the bot closes it with a "Merged on Ghost" / "Merged on GitHub" comment. If the base has diverged, the counterpart stays open and the divergence is flagged.
 - **Pull requests from forks on Ghost:** the head is fetched from the base repository's `refs/pull/<number>/head` and pushed to `ghost-pr/<number>` on GitHub, which heads the GitHub pull request. This branch belongs to Ghost Sync: it follows the fork's head exactly (including force-pushes) and is deleted when the pull request closes (Claude's call; the user confirmed fork pull requests are mirrored).
-- **Pull requests from forks on GitHub:** not synced (user decision, 2026-11-09, for the first sync; Claude's call to keep it for later ones, since on a public mirror it would push any stranger's code into the Ghost repository). They are listed as skipped in activity.
+- **Pull requests from forks on GitHub:** the same, from `github-pr/<number>` on Ghost. Not synced in the first version; see [0050](../../0050-ghost-sync-copies-github-forks-to-a-branch.md).
 
 ### Reviews
 

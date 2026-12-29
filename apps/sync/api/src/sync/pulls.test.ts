@@ -450,40 +450,204 @@ describe("forks", () => {
     );
   });
 
-  test("a GitHub fork pull request is never synced", async () => {
+  const standIn = "refs/heads/github-pr/8";
+  /** GitHub #8, opened by Alice from her fork. */
+  const forkPull = (overrides: Record<string, unknown> = {}) =>
+    ghostPull({
+      number: 8,
+      user: { login: "alice" },
+      head: { ref: "feat", sha: "fh", repo: { id: 77 } },
+      ...overrides,
+    });
+  /** Ghost #3, its copy, headed by the branch that stands for the fork. */
+  const copyPull = (overrides: Record<string, unknown> = {}) =>
+    ghostPull({
+      body: withMarker("Does things", "github", "alice"),
+      user: { login: "ghost-sync[bot]" },
+      head: { ref: "github-pr/8", sha: "fh", repo: { id: 1 } },
+      ...overrides,
+    });
+  /** Linked as GitHub #8 ↔ Ghost #3. `onGhost` is where github-pr/8 stands; the fork's head is `fh`. */
+  const forkLinked = async (
+    pulls: { github?: object; ghost?: object },
+    onGhost: string | null,
+    synced: Partial<typeof agreed> = {},
+  ) => {
+    const git = repos();
+    git.pullHeads.set(8, "fh");
+    if (onGhost) git.repos.ghost.set(standIn, onGhost);
     const ctx = testContext({
-      git: repos(),
+      git,
       github: {
-        "GET /repos/acme-gh/app/pulls/8": ghostPull({
-          number: 8,
-          head: { ref: "feat", sha: "x", repo: { id: 77 } },
-          base: { ref: "main", sha: "m1", repo: { id: 4242 } },
-        }),
+        "GET /repos/acme-gh/app/pulls/8": forkPull({ ...pulls.github }),
+        "PATCH /repos/acme-gh/app/pulls/8": {},
+      },
+      ghost: {
+        "GET /repos/acme/app/pulls/3": copyPull({ ...pulls.ghost }),
+        "PATCH /repos/acme/app/pulls/3": {},
+        "POST /repos/acme/app/issues/3/comments": {},
       },
     });
+    await linked(ctx, synced);
+    return ctx;
+  };
+  const closed = { state: "closed" };
+  const merged = { state: "closed", merged: true };
+
+  test.each([
+    ["its fork", { id: 77 }],
+    ["a fork deleted since", null],
+  ])(
+    "a GitHub pull request from %s is headed on Ghost by github-pr/<n>, at the original commit",
+    async (_, repo) => {
+      const git = repos();
+      git.pullHeads.set(8, "fh");
+      const ctx = testContext({
+        git,
+        github: {
+          "GET /repos/acme-gh/app/pulls/8": forkPull({
+            head: { ref: "feat", sha: "fh", repo },
+          }),
+          "POST /repos/acme-gh/app/issues/8/comments": {},
+        },
+        ghost: {
+          "POST /repos/acme/app/pulls": { number: 3 },
+          "POST /repos/acme/app/issues/3/comments": {},
+        },
+      });
+      await ctx.store.setBase(ctx.sync.id, main, "m1");
+      await syncPull(ctx, "github", 8);
+      expect(git.pushes).toEqual([
+        { side: "ghost", ref: standIn, sha: "fh", expected: null },
+      ]);
+      expect(writes(ctx.ghost)[0]?.body).toEqual({
+        title: "Add sync",
+        body: withMarker("Does things", "github", "alice"),
+        head: "github-pr/8",
+        base: "main",
+        draft: false,
+      });
+      expect(
+        await ctx.store.findLink(ctx.sync.id, "pull", "github", "8"),
+      ).toMatchObject({ ghostId: "3" });
+    },
+  );
+
+  test("a fork pull request closed before it was copied is noted, not copied, and its branch is cleared", async () => {
+    const git = repos();
+    git.repos.ghost.set(standIn, "fh");
+    const ctx = testContext({
+      git,
+      github: { "GET /repos/acme-gh/app/pulls/8": forkPull(closed) },
+    });
     await syncPull(ctx, "github", 8);
-    expect(ctx.ghost.calls).toEqual([]);
-    expect(ctx.git.pushes).toEqual([]);
-    expect(ctx.store.activity).toEqual([
-      expect.objectContaining({
-        kind: "pull",
-        summary: expect.stringMatching(/fork/i),
-      }),
+    expect(writes(ctx.ghost)).toEqual([]);
+    expect(git.repos.ghost.has(standIn)).toBe(false);
+    expect(ctx.store.activity.at(-1)).toMatchObject({
+      summary:
+        "GitHub pull request #8 from a fork closed before it was copied, so it stays on GitHub only",
+      error: null,
+    });
+  });
+
+  test.each(["github", "ghost"] as const)(
+    "commits on github-pr/<n> that are not the fork's are replaced, on a pass from %s",
+    async (from) => {
+      const ctx = await forkLinked({}, "pushed-on-ghost");
+      await syncPull(ctx, from, from === "github" ? 8 : 3);
+      expect(ctx.git.pushes).toEqual([
+        {
+          side: "ghost",
+          ref: standIn,
+          sha: "fh",
+          expected: "pushed-on-ghost",
+        },
+      ]);
+    },
+  );
+
+  test("statuses reported on the fork's commit before it reached Ghost come with it", async () => {
+    const ctx = await forkLinked({}, "old");
+    ctx.github.routes["GET /repos/acme-gh/app/commits/fh/statuses"] = [
+      {
+        context: "ci",
+        state: "success",
+        description: null,
+        target_url: null,
+        creator: { login: "ci" },
+      },
+    ];
+    Object.assign(ctx.ghost.routes, {
+      "GET /repos/acme/app/commits/fh/status": {},
+      "GET /repos/acme/app/commits/fh/statuses": [],
+      "POST /repos/acme/app/statuses/fh": {},
+    });
+    await syncPull(ctx, "github", 8);
+    expect(writes(ctx.ghost)).toEqual([
+      {
+        method: "POST",
+        path: "/repos/acme/app/statuses/fh",
+        body: { context: "ci", state: "success" },
+      },
     ]);
   });
 
-  test("a GitHub pull request whose head repository was deleted counts as a fork", async () => {
-    const ctx = testContext({
-      git: repos(),
-      github: {
-        "GET /repos/acme-gh/app/pulls/8": ghostPull({
-          number: 8,
-          head: { ref: "feat", sha: "x", repo: null },
-        }),
-      },
-    });
+  test("closed on GitHub: the copy closes while its branch still exists, then the branch goes", async () => {
+    const ctx = await forkLinked({ github: closed }, "fh");
+    let headAtClose: string | undefined;
+    ctx.ghost.routes["PATCH /repos/acme/app/pulls/3"] = () => {
+      headAtClose = ctx.git.repos.ghost.get(standIn);
+      return {};
+    };
     await syncPull(ctx, "github", 8);
-    expect(ctx.ghost.calls).toEqual([]);
+    expect(headAtClose).toBe("fh");
+    expect(ctx.git.repos.ghost.has(standIn)).toBe(false);
+  });
+
+  test("reopened on GitHub: the branch is back before the copy reopens", async () => {
+    const ctx = await forkLinked({ ghost: closed }, null, closed);
+    let headAtReopen: string | undefined;
+    ctx.ghost.routes["PATCH /repos/acme/app/pulls/3"] = () => {
+      headAtReopen = ctx.git.repos.ghost.get(standIn);
+      return {};
+    };
+    await syncPull(ctx, "github", 8);
+    expect(headAtReopen).toBe("fh");
+  });
+
+  test("closed on Ghost: the original closes and the branch goes without waiting for GitHub", async () => {
+    const ctx = await forkLinked({ ghost: closed }, "fh");
+    await syncPull(ctx, "ghost", 3);
+    expect(writes(ctx.github)).toEqual([
+      {
+        method: "PATCH",
+        path: "/repos/acme-gh/app/pulls/8",
+        body: { state: "closed" },
+      },
+    ]);
+    expect(ctx.git.repos.ghost.has(standIn)).toBe(false);
+  });
+
+  test("merged on GitHub: the copy closes and the branch goes", async () => {
+    const ctx = await forkLinked({ github: merged }, "fh");
+    await syncPull(ctx, "github", 8);
+    expect(writes(ctx.ghost).at(-1)?.body).toEqual({ state: "closed" });
+    expect(ctx.git.repos.ghost.has(standIn)).toBe(false);
+  });
+
+  test("merged on Ghost and seen as merged by GitHub: only the branch is left to remove", async () => {
+    const ctx = await forkLinked({ ghost: merged, github: merged }, "fh");
+    await syncPull(ctx, "ghost", 3);
+    expect(writes(ctx.github)).toEqual([]);
+    expect(ctx.git.repos.ghost.has(standIn)).toBe(false);
+  });
+
+  test("merged on GitHub while the base has diverged: the copy stays open, so its branch stays", async () => {
+    const ctx = await forkLinked({ github: merged }, "fh");
+    ctx.git.repos.ghost.set(main, "ours");
+    ctx.git.repos.github.set(main, "theirs");
+    await syncPull(ctx, "github", 8);
+    expect(ctx.git.repos.ghost.get(standIn)).toBe("fh");
   });
 });
 
@@ -871,7 +1035,9 @@ describe("syncPull edge cases", () => {
         }),
       },
       github: {
-        "GET /repos/acme-gh/app/pulls/8": githubPull({ base: { ref: "main" } }),
+        "GET /repos/acme-gh/app/pulls/8": githubPull({
+          base: { ref: "main", sha: "m1", repo: { id: 2 } },
+        }),
         "PATCH /repos/acme-gh/app/pulls/8": {},
       },
     });

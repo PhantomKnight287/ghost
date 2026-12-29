@@ -443,17 +443,43 @@ describe.skipIf(!databaseUrl)("branches and pull requests", () => {
       ).toBeNull();
     });
 
-    test("a GitHub fork's pull request is not synced, and the sync page says why", async () => {
-      world.github.openForkPull("acme-gh/app", "mallory", "Drive-by", "main");
-      await world.settle();
-      expect(pullTitled(ghostRepo, "Drive-by")).toBeUndefined();
-      const page = await world.call<{ activity: { summary: string }[] }>(
-        "GET",
-        `/api/syncs/${syncId}`,
+    test("a GitHub fork's pull request is headed on Ghost by github-pr/<n>, follows its force pushes, and undoes a push made on Ghost", async () => {
+      const fork = world.github.openForkPull(
+        "acme-gh/app",
+        "mallory",
+        "Drive-by",
+        "main",
       );
+      const branch = `github-pr/${fork.number}`;
+      const onGhost = () => world.ghost.sha("acme/app", `refs/heads/${branch}`);
+      await world.settle();
+      expect(onGhost()).toBe(fork.sha);
+      const copy = pullTitled(ghostRepo, "Drive-by");
+      expect(copy).toMatchObject({
+        author: BOTS.ghost,
+        body: withMarker("from a fork", "github", "mallory"),
+      });
+      expect(copy?.pull?.head.ref).toBe(branch);
       expect(
-        page.body.activity.some((entry) => /fork/i.test(entry.summary)),
-      ).toBe(true);
+        world.github.sha("acme-gh/app", `refs/heads/${branch}`),
+      ).toBeNull();
+
+      const rewritten = world.github.pushFork("acme-gh/app", fork.number);
+      await world.settle();
+      expect(onGhost()).toBe(rewritten);
+
+      world.ghost.push("acme/app", branch, "not the fork's");
+      await world.settle();
+      expect(onGhost()).toBe(rewritten);
+
+      await world.ghost
+        .as("bob")
+        .request("PATCH", `/repos/acme/app/pulls/${copy?.number}`, {
+          state: "closed",
+        });
+      await world.settle();
+      expect(pullTitled(githubRepo, "Drive-by")?.state).toBe("closed");
+      expect(onGhost()).toBeNull();
     });
   });
 });

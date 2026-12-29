@@ -60,6 +60,7 @@ rejected, and the consequences — including the bad ones.
 - [0047 — Edits are one table holding what each edit replaced](0047-edits-are-one-table-with-the-previous-values.md)
 - [0048 — A checkpoint is an optimisation, never the truth](0048-a-checkpoint-is-an-optimisation-never-the-truth.md)
 - [0049 — Stored secrets are encrypted with data keys, which a master key wraps](0049-secrets-are-encrypted-with-wrapped-data-keys.md)
+- [0050 — Ghost Sync copies a GitHub fork's pull request from a branch it owns](0050-ghost-sync-copies-github-forks-to-a-branch.md)
 
 ## Open
 

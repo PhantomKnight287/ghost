@@ -1407,6 +1407,18 @@ export function createFakeHost(opts: {
     return repo;
   }
 
+  /** A commit on top of `base` that no branch of `repo` holds, as a fork's head. */
+  const forkCommit = (repo: Repo, base: string) =>
+    git(
+      repo.bare,
+      "commit-tree",
+      git(repo.bare, "hash-object", "-w", "-t", "tree", "/dev/null"),
+      "-p",
+      sha(repo, `refs/heads/${base}`) ?? "",
+      "-m",
+      `fork ${crypto.randomUUID()}`,
+    );
+
   const repoOf = (fullName: string) => {
     const repo = repos.get(fullName);
     if (!repo) throw new Error(`No repository ${fullName} on ${side}`);
@@ -1511,28 +1523,7 @@ export function createFakeHost(opts: {
       base: string,
     ) {
       const repo = repoOf(fullName);
-      const tree = git(
-        repo.bare,
-        "hash-object",
-        "-w",
-        "-t",
-        "tree",
-        "/dev/null",
-      );
-      const baseSha = sha(repo, `refs/heads/${base}`);
-      const commit = Bun.spawnSync(
-        [
-          "git",
-          "commit-tree",
-          tree,
-          ...(baseSha ? ["-p", baseSha] : []),
-          "-m",
-          `fork ${crypto.randomUUID()}`,
-        ],
-        { cwd: repo.bare, env: GIT_ENV },
-      )
-        .stdout.toString()
-        .trim();
+      const commit = forkCommit(repo, base);
       const item = addItem(repo, {
         title,
         body: "from a fork",
@@ -1548,6 +1539,16 @@ export function createFakeHost(opts: {
       git(repo.bare, "update-ref", `refs/pull/${item.number}/head`, commit);
       emitItem(repo, item, "opened", author);
       return { number: item.number, sha: commit };
+    },
+    /** The fork's owner force-pushes a new commit in place of the old. Returns the new sha. */
+    pushFork(fullName: string, number: number) {
+      const repo = repoOf(fullName);
+      const item = repo.items.get(number);
+      if (!item?.pull) throw new Error(`No pull request #${number}`);
+      const commit = forkCommit(repo, item.pull.base);
+      git(repo.bare, "update-ref", `refs/pull/${number}/head`, commit);
+      emitItem(repo, item, "synchronized", item.author);
+      return commit;
     },
     /** Merges a pull request as the host would: the base moves to the head, the pull request closes as merged. */
     merge(fullName: string, number: number, by: string) {

@@ -481,9 +481,12 @@ describe("syncRefs", () => {
     expect(git.repos.github.get("refs/heads/dev")).toBe("d");
   });
 
-  test("ghost-pr/* branches are left to pull requests", async () => {
+  test("ghost-pr/* and github-pr/* branches are left to pull requests", async () => {
     const ctx = testContext({
-      git: fakeGit({ github: { "refs/heads/ghost-pr/3": "x" } }),
+      git: fakeGit({
+        github: { "refs/heads/ghost-pr/3": "x" },
+        ghost: { "refs/heads/github-pr/8": "y" },
+      }),
     });
     await syncRefs(ctx);
     expect(ctx.git.pushes).toEqual([]);

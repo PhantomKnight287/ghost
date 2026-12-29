@@ -42,7 +42,12 @@ export function decideRef({
 
 const short = (sha: string | null) => sha?.slice(0, 7) ?? "deleted";
 
-/** Brings every branch and tag (or only `only`) into agreement. `ghost-pr/*` heads belong to pull requests. Returns each side's refs as last fetched. */
+/** The branch that stands on the other side for the head of `side`'s fork pull request `number`, since a host cannot see the other's forks. */
+export const forkBranch = (side: Side, number: number) =>
+  `${side}-pr/${number}`;
+const FORK_BRANCH = /^refs\/heads\/(ghost|github)-pr\//;
+
+/** Brings every branch and tag (or only `only`) into agreement. `ghost-pr/*` and `github-pr/*` heads belong to pull requests. Returns each side's refs as last fetched. */
 export async function syncRefs(ctx: SyncContext, only?: string[]) {
   const remotes = await ctx.remote();
   let fetched = await ctx.git.fetchBoth(ctx.dir, remotes);
@@ -65,7 +70,7 @@ export async function syncRefs(ctx: SyncContext, only?: string[]) {
       fetched.github.get(name) === setup.github[name]
     )
       continue;
-    if (name.startsWith("refs/heads/ghost-pr/")) continue;
+    if (FORK_BRANCH.test(name)) continue;
     for (let attempt = 1; ; attempt++) {
       const outcome = await syncRef(
         ctx,
