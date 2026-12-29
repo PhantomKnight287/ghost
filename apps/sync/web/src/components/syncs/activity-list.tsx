@@ -1,4 +1,9 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { type Activity, type ActivityPage, api, HOST } from "@/lib/api.ts";
 import { dayOf, exactTime } from "@/lib/time.ts";
@@ -61,8 +66,10 @@ export function ActivityList({ syncId }: { syncId: string }) {
     return () => clearTimeout(timer);
   }, [typed]);
 
+  const queryClient = useQueryClient();
+  const queryKey = ["activity", syncId, show, kinds, search];
   const log = useInfiniteQuery({
-    queryKey: ["activity", syncId, show, kinds, search],
+    queryKey,
     queryFn: ({ pageParam }) =>
       api<ActivityPage>(
         `/api/syncs/${syncId}/activity?${new URLSearchParams({
@@ -86,6 +93,18 @@ export function ActivityList({ syncId }: { syncId: string }) {
     if (day) day.push(entry);
     else days.set(dayOf(entry.at), [entry]);
   }
+  /** Drops the older pages, which starts the refreshing again. */
+  const showLatest = () => {
+    queryClient.setQueryData<InfiniteData<ActivityPage, number>>(
+      queryKey,
+      (data) =>
+        data && {
+          pages: data.pages.slice(0, 1),
+          pageParams: data.pageParams.slice(0, 1),
+        },
+    );
+    return queryClient.invalidateQueries({ queryKey });
+  };
   const narrowed = show !== "all" || kinds !== "" || search !== "";
 
   return (
@@ -102,6 +121,13 @@ export function ActivityList({ syncId }: { syncId: string }) {
           }))}
         />
       </div>
+      {(log.data?.pages.length ?? 0) > 1 && (
+        <div className="sticky top-16 z-10 flex justify-center">
+          <Button variant="secondary" onClick={showLatest}>
+            Back to latest
+          </Button>
+        </div>
+      )}
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input
           type="search"
