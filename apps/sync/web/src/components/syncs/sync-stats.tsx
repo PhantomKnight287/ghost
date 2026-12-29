@@ -10,6 +10,8 @@ const STATS: [keyof SyncCounts, string][] = [
   ["review", "Reviews"],
   ["review_comment", "Review comments"],
   ["check_run", "Check runs"],
+  ["release", "Releases"],
+  ["release_asset", "Release assets"],
   ["label", "Labels"],
 ];
 

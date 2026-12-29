@@ -410,6 +410,34 @@ describe.skipIf(!CONNECTION)('releases', () => {
     ]);
   });
 
+  it('lets makeLatest choose, and gives the mark to a draft once published', async () => {
+    const latest = async () =>
+      (await releases.getLatestRelease(anonymous)).tagName;
+    await releases.createRelease({ ...owner, body: { tagName: 'v2' } });
+    const backport = await releases.createRelease({
+      ...owner,
+      body: { tagName: 'v1.1' },
+      makeLatest: false,
+    });
+    const draft = await releases.createRelease({
+      ...owner,
+      body: { tagName: 'v3', isDraft: true },
+    });
+    expect(await latest()).toBe('v2');
+
+    const update = (id: string, body: object, makeLatest?: boolean) =>
+      releases.updateRelease({ ...owner, id, body, makeLatest });
+    await update(backport.id, { body: 'Notes' });
+    await update(draft.id, {}, true);
+    expect(await latest()).toBe('v2');
+    await update(backport.id, {}, true);
+    expect(await latest()).toBe('v1.1');
+    await update(backport.id, {}, false);
+    expect(await latest()).toBe('v2');
+    await update(draft.id, { isDraft: false });
+    expect(await latest()).toBe('v3');
+  });
+
   it('pages newest first and rejects a malformed cursor', async () => {
     for (const tagName of ['a', 'b', 'c']) {
       await releases.createRelease({ ...owner, body: { tagName } });

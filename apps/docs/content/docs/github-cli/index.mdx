@@ -221,7 +221,7 @@ The tool sends users to `https://api.<domain>/login/oauth/authorize` and exchang
 - GitHub accepts a `commit_id` that a force-push dropped and marks the comment outdated. Ghost refuses it.
 - A review comment's `html_url` ends in `#discussion_r` and Ghost's id for the comment, and opens the pull request.
 - A page of review comments past the last one answers an empty list with no `Link` header.
-- The latest release is the newest published release that is not a prerelease, by when it was published. `make_latest` is accepted and ignored. GitHub orders by the release commit's date and lets `make_latest` choose.
+- The latest release is the newest published release that is not a prerelease, by when it was published, unless `make_latest` chose another. GitHub orders by the release commit's date when nothing was chosen; `make_latest=legacy` reads as leaving it out.
 - A release's `target_commitish` is the commit its tag points at, or the default branch once the tag is deleted. GitHub keeps the branch the tag was cut from.
 - A draft release creates its tag straight away. GitHub creates it when the draft is published.
 - `tarball_url` and `zipball_url` are null: Ghost has no source archives yet ([#66](https://github.com/PhantomKnight287/ghost/issues/66)). An asset's `digest` is null and its `state` always `uploaded`.

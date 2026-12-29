@@ -6,6 +6,8 @@ const BASE_DELAY_MS = 1000;
 /** A longer wait fails the request instead of holding a worker: a rate limit puts its job back until the limit resets, anything else drops it for the next reconcile. */
 const MAX_WAIT_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
+/** A release asset may be gigabytes. */
+const FILE_TIMEOUT_MS = 60 * 60_000;
 
 export class RestError extends Error {
   /** Which host answered, once a caller that knows has said so. */
@@ -35,10 +37,17 @@ export class RateLimitedError extends Error {
   }
 }
 
+/** A file streamed to a host, which needs its size up front. */
+export type Upload = { body: ReadableStream; type: string; size: number };
+
 export type Rest = {
   request: <T>(method: string, path: string, body?: unknown) => Promise<T>;
   paginate: <T>(path: string) => AsyncGenerator<T>;
   graphql: <T>(query: string, variables: Record<string, unknown>) => Promise<T>;
+  /** The raw bytes at `path`. */
+  download: (path: string) => Promise<ReadableStream>;
+  /** POSTs a file to an absolute `url`, since GitHub takes uploads on a host of their own. */
+  upload: <T>(url: string, file: Upload) => Promise<T>;
 };
 
 const nextLink = (link: string | null) =>
@@ -109,15 +118,26 @@ export function createRest({
     method: string,
     url: string,
     body?: unknown,
-    { replayable = method !== "POST" } = {},
+    {
+      replayable = method !== "POST",
+      raw = false,
+      file,
+    }: { replayable?: boolean; raw?: boolean; file?: Upload } = {},
   ) => {
     for (let attempt = 1; ; attempt++) {
       const headers: Record<string, string> = {
         authorization: `Bearer ${await token()}`,
-        accept: "application/vnd.github+json",
+        accept: raw
+          ? "application/octet-stream"
+          : "application/vnd.github+json",
       };
       if (body !== undefined) headers["content-type"] = "application/json";
-      const last = attempt === MAX_ATTEMPTS;
+      if (file) {
+        headers["content-type"] = file.type;
+        headers["content-length"] = String(file.size);
+      }
+      // A stream is spent by its first send, even one refused on a rate limit.
+      const last = attempt === MAX_ATTEMPTS || file !== undefined;
       const backoff = BASE_DELAY_MS * 2 ** (attempt - 1);
 
       let response: Response;
@@ -125,8 +145,12 @@ export function createRest({
         response = await fetch(url, {
           method,
           headers,
-          body: body === undefined ? undefined : JSON.stringify(body),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          body:
+            file?.body ??
+            (body === undefined ? undefined : JSON.stringify(body)),
+          signal: AbortSignal.timeout(
+            raw || file ? FILE_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+          ),
         });
       } catch (error) {
         // A dropped connection or a timeout may have reached the host, so only a request that can be replayed goes again.
@@ -134,6 +158,7 @@ export function createRest({
         await sleep(backoff);
         continue;
       }
+      if (raw && response.ok) return { data: response.body, link: null };
       const data = parse(await response.text());
       const rateLimited = isRateLimited(response, data);
       if (response.ok && !rateLimited)
@@ -166,6 +191,13 @@ export function createRest({
         url = nextLink(link);
       }
     },
+
+    download: async (path) =>
+      (await send("GET", `${baseUrl}${path}`, undefined, { raw: true }))
+        .data as ReadableStream,
+
+    upload: async <T>(url: string, file: Upload) =>
+      (await send("POST", url, undefined, { file })).data as T,
 
     graphql: async <T>(query: string, variables: Record<string, unknown>) => {
       // A query only reads, so it can be sent again; a mutation cannot.

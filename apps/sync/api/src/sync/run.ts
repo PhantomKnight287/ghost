@@ -12,6 +12,7 @@ import { syncPin } from "./pins.ts";
 import { syncPull } from "./pulls.ts";
 import { deleteClosedForkBranches } from "./cleanup.ts";
 import { syncRefs } from "./refs.ts";
+import { deleteRelease, syncRelease } from "./releases.ts";
 import {
   deleteReviewComment,
   syncReview,
@@ -119,6 +120,12 @@ export async function runAction(
       return;
     case "status":
       await syncStatuses(ctx, action.from, action.sha);
+      return;
+    case "release":
+      await syncRelease(ctx, action.from, action.tag);
+      return;
+    case "release_deleted":
+      await deleteRelease(ctx, action.from, action.key);
       return;
     case "sync_check":
       await runSyncCheck(ctx, action.sha);

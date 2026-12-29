@@ -67,6 +67,16 @@ export function fakeStore(seed: { syncs?: SyncRow[] } = {}): FakeStore {
         (l) => l.syncId === syncId && l.kind === "issue" && l.synced?.pinned,
       );
     },
+    async findLatestRelease(syncId) {
+      return (
+        store.links.find(
+          (l) =>
+            l.syncId === syncId &&
+            l.kind === "release" &&
+            l.synced?.latest === true,
+        ) ?? null
+      );
+    },
     async countLinks(syncId) {
       const counts: Partial<Record<Link["kind"], number>> = {};
       for (const l of store.links)

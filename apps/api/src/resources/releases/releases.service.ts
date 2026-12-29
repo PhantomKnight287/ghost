@@ -78,9 +78,9 @@ export type ReleaseOrder = {
   direction: 'asc' | 'desc';
 };
 
-/** Newest published release that is neither a draft nor a prerelease. */
+/** The release last made the latest, which publishing does unless told otherwise; never a draft or a prerelease. */
 function latestReleaseId(repositoryId: string) {
-  return sql`(select ${schema.release.id} from ${schema.release} where ${schema.release.repositoryId} = ${repositoryId} and not ${schema.release.isDraft} and not ${schema.release.isPrerelease} order by ${schema.release.publishedAt} desc, ${schema.release.id} desc limit 1)`;
+  return sql`(select ${schema.release.id} from ${schema.release} where ${schema.release.repositoryId} = ${repositoryId} and not ${schema.release.isDraft} and not ${schema.release.isPrerelease} order by ${schema.release.latestAt} desc nulls last, ${schema.release.publishedAt} desc, ${schema.release.id} desc limit 1)`;
 }
 
 @Injectable()
@@ -191,10 +191,12 @@ export class ReleasesService {
   /** A tag that does not exist yet is created first, annotated, through the same commit point a push uses. */
   async createRelease({
     body,
+    makeLatest = true,
     ...target
   }: RepositoryRef & {
     requesterId: string;
     body: CreateReleaseRequestDTO;
+    makeLatest?: boolean;
   }): Promise<ReleaseDTO> {
     const repository = await this.access.authorize({
       ...target,
@@ -258,6 +260,7 @@ export class ReleasesService {
           isPrerelease: body.isPrerelease ?? false,
           authorId: target.requesterId,
           publishedAt: isDraft ? null : new Date(),
+          latestAt: isDraft || !makeLatest ? null : new Date(),
         })
         .onConflictDoNothing()
         .returning({ id: schema.release.id });
@@ -282,14 +285,17 @@ export class ReleasesService {
     return this.readOne(repository, eq(schema.release.id, created.id));
   }
 
+  /** `makeLatest` left out keeps the mark where it is, except that a draft takes it when first published. */
   async updateRelease({
     id,
     body,
+    makeLatest,
     ...target
   }: RepositoryRef & {
     id: string;
     requesterId: string;
     body: UpdateReleaseRequestDTO;
+    makeLatest?: boolean;
   }): Promise<ReleaseDTO> {
     const repository = await this.access.authorize({
       ...target,
@@ -303,6 +309,7 @@ export class ReleasesService {
         .where(this.ownRelease(repository, id))
         .for('update');
       if (!before) throw new ReleaseNotFoundError();
+      const staysDraft = body.isDraft ?? before.isDraft;
 
       const [row] = await tx
         .update(schema.release)
@@ -319,6 +326,13 @@ export class ReleasesService {
           ...(body.isDraft === false && {
             publishedAt: sql`coalesce(${schema.release.publishedAt}, now())`,
           }),
+          ...(makeLatest === undefined &&
+            before.isDraft &&
+            !staysDraft && {
+              latestAt: sql`coalesce(${schema.release.latestAt}, now())`,
+            }),
+          ...(makeLatest === true && !staysDraft && { latestAt: new Date() }),
+          ...(makeLatest === false && { latestAt: null }),
         })
         .where(this.ownRelease(repository, id))
         .returning({ id: schema.release.id, ...editableColumns });

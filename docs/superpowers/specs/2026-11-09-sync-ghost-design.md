@@ -148,6 +148,14 @@ Both ways, never with power: a review from one side lands on the other as a comm
 - Conflicting edits to the same field: last write wins, per field.
 - **Anyone's activity.** On a public repository any user can open issues and comment; all of it syncs to the other side as the bot with attribution (user decision, 2026-11-09). No filter on author.
 
+### Releases (issue #345, 2026-12-29)
+
+- Published releases, from either side: title, notes, pre-release mark, files, and which release is the latest. Edits and deletions carry over. The notes are copied as written, without attribution.
+- Drafts stay on their own side, and so does taking a release back to a draft.
+- A release waits until its tag is at the same commit on both sides, so neither host makes a tag of its own.
+- Releases both sides already have for a tag are paired; each keeps its own text until someone edits it, and gets the files it lacks.
+- Neither host sends an event for a file added to or removed from a published release, so the reconcile pass carries those.
+
 ### First sync (user decision, 2026-11-09)
 
 A new sync has no base for any ref. The first reconcile:

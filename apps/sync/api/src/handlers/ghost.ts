@@ -17,6 +17,7 @@ type GhostPayload = {
   checkRun?: { numericId: number; headSha: string };
   checkSuite?: { headSha: string };
   status?: { sha: string };
+  release?: { id: string; tagName: string };
 };
 
 const PULL_EVENTS = new Set([
@@ -151,6 +152,13 @@ function actionOf(event: string, body: GhostPayload): SyncAction | null {
     case "commit_status":
       return verb === "created" && body.status
         ? { kind: "status", from: "ghost", sha: body.status.sha }
+        : null;
+    case "release":
+      if (!body.release) return null;
+      if (verb === "deleted")
+        return { kind: "release_deleted", from: "ghost", key: body.release.id };
+      return verb === "published" || verb === "edited"
+        ? { kind: "release", from: "ghost", tag: body.release.tagName }
         : null;
     default:
       return null;

@@ -20,6 +20,7 @@ type GitHubPayload = {
   changes?: { name?: { from: string } };
   check_run?: { id: number };
   sha?: string;
+  release?: { id: number; tag_name: string };
 };
 
 const PULL_ACTIONS = new Set([
@@ -146,6 +147,17 @@ function actionOf(event: string, body: GitHubPayload): SyncAction | null {
     case "status":
       return body.sha
         ? { kind: "status", from: "github", sha: body.sha }
+        : null;
+    case "release":
+      if (!body.release) return null;
+      if (verb === "deleted")
+        return {
+          kind: "release_deleted",
+          from: "github",
+          key: String(body.release.id),
+        };
+      return verb === "published" || verb === "edited"
+        ? { kind: "release", from: "github", tag: body.release.tag_name }
         : null;
     default:
       return null;

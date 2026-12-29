@@ -44,15 +44,17 @@ export function testContext(
     sync?: Partial<SyncRow>;
   } = {},
 ): TestContext {
-  // Reconcile reads each repository's default branch and its pinned issues.
+  // Reconcile reads each repository's default branch, its releases and its pinned issues.
   const noPins = { repository: { pinnedIssues: { nodes: [] } } };
   const ghost = fakeRest({
     "GET /repos/acme/app": { default_branch: "main" },
+    "GET /repos/acme/app/releases?per_page=100": [],
     "GRAPHQL pinnedIssues": noPins,
     ...opts.ghost,
   });
   const github = fakeRest({
     "GET /repos/acme-gh/app": { default_branch: "main" },
+    "GET /repos/acme-gh/app/releases?per_page=100": [],
     "GRAPHQL pinnedIssues": noPins,
     ...opts.github,
   });

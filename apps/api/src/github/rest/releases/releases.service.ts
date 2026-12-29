@@ -41,6 +41,9 @@ import type {
   GithubUploadReleaseAssetQueryDTO,
 } from './dto/release.dto.js';
 
+/** `legacy` asks for GitHub's older rule, the newest release, which is what leaving `make_latest` out does here. */
+const LATEST_CHOICE = { true: true, false: false, legacy: undefined };
+
 /** GitHub's REST releases and assets over ReleasesService: its releases plus the integer ids, labels and users GitHub's shapes embed. */
 @Injectable()
 export class GithubReleasesService {
@@ -99,6 +102,7 @@ export class GithubReleasesService {
         isDraft: body.draft,
         isPrerelease: body.prerelease,
       },
+      makeLatest: LATEST_CHOICE[body.make_latest ?? 'legacy'],
     });
     return this.one(repository, created);
   }
@@ -165,6 +169,7 @@ export class GithubReleasesService {
         isDraft: body.draft,
         isPrerelease: body.prerelease,
       },
+      makeLatest: LATEST_CHOICE[body.make_latest ?? 'legacy'],
     });
     return this.one(repository, updated);
   }

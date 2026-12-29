@@ -39,6 +39,9 @@ export type SyncAction =
       previousName?: string;
     }
   | { kind: "check_run"; from: Side; id: string }
+  | { kind: "release"; from: Side; tag: string }
+  /** `key` is the release's id as `from`'s webhooks give it: another release may already stand on its tag. */
+  | { kind: "release_deleted"; from: Side; key: string }
   /** Every context's newest status on `sha` is copied at once, so repeated status events on one commit collapse into one waiting job. */
   | { kind: "status"; from: Side; sha: string }
   | { kind: "sync_check"; sha: string }

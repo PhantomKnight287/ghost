@@ -94,6 +94,9 @@ export function ReleaseForm({
   const submit = (isDraft: boolean) =>
     handleSubmit(async (input) => {
       if (problem) return;
+      // Published once its files are in, so nobody, webhooks included, is told of a release without them.
+      const publishLast =
+        !isDraft && files.length > 0 && (release?.isDraft ?? true);
 
       const saved = release
         ? await update.executeAsync({
@@ -103,9 +106,14 @@ export function ReleaseForm({
             name: input.name,
             body: input.body,
             isPrerelease: input.isPrerelease,
-            isDraft,
+            isDraft: isDraft || publishLast,
           })
-        : await create.executeAsync({ username, repo, ...input, isDraft });
+        : await create.executeAsync({
+            username,
+            repo,
+            ...input,
+            isDraft: isDraft || publishLast,
+          });
       if (!saved?.data) return;
 
       // ponytail: one file at a time with no progress bar; XHR upload events would give one if large files feel stuck
@@ -124,6 +132,22 @@ export function ReleaseForm({
           setUploading(null);
           // the release is saved, so what is left to fix lives on its edit page; the files that did not make it stay picked for a retry there
           toast.error((error as Error).message);
+          router.push(releasePath(username, repo, saved.data.tagName, "edit"));
+          router.refresh();
+          return;
+        }
+      }
+
+      if (publishLast) {
+        setUploading(null);
+        const published = await update.executeAsync({
+          username,
+          repo,
+          id: saved.data.id,
+          isDraft: false,
+        });
+        if (!published?.data) {
+          toast.error(published?.serverError ?? "The release is still a draft");
           router.push(releasePath(username, repo, saved.data.tagName, "edit"));
           router.refresh();
           return;

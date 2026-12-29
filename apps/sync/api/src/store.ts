@@ -70,6 +70,8 @@ export type Store = {
   ): Promise<void>;
   /** The issues last agreed to be pinned, on both sides or on one. */
   listPinnedLinks(syncId: string): Promise<Link[]>;
+  /** The release both sides last agreed is the latest. */
+  findLatestRelease(syncId: string): Promise<Link | null>;
   /** How many items of each kind are paired; kinds with none are left out. */
   countLinks(syncId: string): Promise<Partial<Record<LinkKind, number>>>;
   getRef(syncId: string, name: string): Promise<RefRow | null>;
@@ -202,6 +204,20 @@ export function createStore(db: PostgresJsDatabase<typeof schema>): Store {
             sql`coalesce(${link.synced}->'pinned', 'false') <> 'false'`,
           ),
         ),
+    async findLatestRelease(syncId) {
+      const [row] = await db
+        .select()
+        .from(link)
+        .where(
+          and(
+            eq(link.syncId, syncId),
+            eq(link.kind, "release"),
+            sql`${link.synced}->'latest' = 'true'`,
+          ),
+        )
+        .limit(1);
+      return row ?? null;
+    },
     async countLinks(syncId) {
       const rows = await db
         .select({ kind: link.kind, count: count() })

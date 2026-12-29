@@ -701,6 +701,13 @@
       "when": 1798415721937,
       "tag": "0099_data_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1798563615301,
+      "tag": "0100_release_latest_at",
+      "breakpoints": true
     }
   ]
 }

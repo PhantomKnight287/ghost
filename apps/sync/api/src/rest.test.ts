@@ -401,3 +401,35 @@ test("a graphql query is retried, a mutation is not", async () => {
   ).rejects.toMatchObject({ status: 502 });
   expect(mutation.requests).toHaveLength(1);
 });
+
+test("download asks for the bytes and hands them over unread", async () => {
+  const { rest, requests } = setup([{ status: 200, body: "raw" }]);
+  const stream = await rest.download("/assets/1");
+  expect(await new Response(stream).text()).toContain("raw");
+  expect(header(requests[0]?.init, "accept")).toBe("application/octet-stream");
+});
+
+const file = () => ({
+  body: new Response("bytes").body as ReadableStream,
+  type: "application/gzip",
+  size: 5,
+});
+
+test("upload streams to the absolute URL with its type and size", async () => {
+  const { rest, requests } = setup([{ status: 201, body: { id: 1 } }]);
+  expect(await rest.upload<{ id: number }>("https://up/a", file())).toEqual({
+    id: 1,
+  });
+  expect(requests[0]?.url).toBe("https://up/a");
+  expect(header(requests[0]?.init, "content-type")).toBe("application/gzip");
+  expect(header(requests[0]?.init, "content-length")).toBe("5");
+});
+
+test("an upload is never sent twice, as its stream is spent: a rate limit postpones the job", async () => {
+  const { rest, requests } = setup([
+    { status: 429, headers: { "retry-after": "1" } },
+  ]);
+  const error = await rest.upload("https://up/a", file()).catch((e) => e);
+  expect(error).toBeInstanceOf(RateLimitedError);
+  expect(requests).toHaveLength(1);
+});

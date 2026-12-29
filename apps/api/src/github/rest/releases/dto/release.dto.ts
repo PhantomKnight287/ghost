@@ -72,7 +72,7 @@ export class GithubCreateReleaseDTO {
     enum: MAKE_LATEST,
     default: 'true',
     description:
-      'Accepted and ignored: Ghost computes the latest release as the newest published one that is not a prerelease.',
+      '`false` publishes without becoming the latest release. `legacy` reads as the default.',
   })
   @IsOptional()
   @IsIn(MAKE_LATEST)
@@ -119,7 +119,8 @@ export class GithubUpdateReleaseDTO {
 
   @ApiPropertyOptional({
     enum: MAKE_LATEST,
-    description: 'Accepted and ignored, as on create.',
+    description:
+      '`true` makes a published release the latest, `false` gives that up. Left out, or `legacy`, it stays as it is.',
   })
   @IsOptional()
   @IsIn(MAKE_LATEST)
