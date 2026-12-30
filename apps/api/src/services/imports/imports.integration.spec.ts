@@ -880,6 +880,10 @@ describe.skipIf(!CONNECTION)('GitHub imports', () => {
           .finally(() => {
             settled = true;
           });
+        // Watched from here: the refusal can arrive before the commit below returns, and would count as unhandled.
+        const refused = expect(opening).rejects.toBeInstanceOf(
+          RepositoryImportingError,
+        );
         await new Promise((resolve) => setTimeout(resolve, 100));
         expect(settled).toBe(false);
 
@@ -888,7 +892,7 @@ describe.skipIf(!CONNECTION)('GitHub imports', () => {
           [repositoryId],
         );
         await retrying.query('commit');
-        await expect(opening).rejects.toBeInstanceOf(RepositoryImportingError);
+        await refused;
       } finally {
         retrying.release();
       }
