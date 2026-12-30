@@ -16,7 +16,7 @@ export function proxyTransport(url: string, secret?: string): Transport {
     name: 'email-proxy',
     version: '1.0.0',
     send(mail: MailMessage, callback) {
-      const { to, from, subject, html, text } = mail.data;
+      const { to, from, subject, html, text, headers } = mail.data;
       fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -26,6 +26,7 @@ export function proxyTransport(url: string, secret?: string): Transport {
           subject,
           htmlBody: html,
           textBody: text,
+          headers,
           secret,
         }),
       })

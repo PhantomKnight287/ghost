@@ -3,25 +3,56 @@ title: Notifications
 description: What reaches your inbox, what is emailed too, and how to change either.
 ---
 
-Every notification lands in your inbox, one entry per issue or pull request. Some are emailed as well, to your verified address.
+Every notification lands in your inbox, one entry per issue, pull request or release. Some are emailed as well, to a verified address. Choose which in **Settings → Notifications**.
 
-| Why you are notified | Email |
+## What emails you
+
+| Why you are notified | Email by default |
 | --- | --- |
-| You are assigned, mentioned (yourself or through a team), or asked for a review | Always |
-| You took part in the thread: opened it, commented, reviewed, or were mentioned or assigned earlier | On, until you choose **Inbox** on the thread |
-| You subscribed to the thread without taking part | Off, until you turn it on |
-| You watch the repository at **All activity** | Off, until you turn it on |
+| You are assigned or mentioned, a team you are on is mentioned, or your review is requested | On |
+| You took part in the thread: opened it, commented, reviewed, or were mentioned or assigned earlier | On |
+| You subscribed to the thread without taking part, or watch the repository | Off |
 
-## Turn on email for what you watch
+**Email me when** turns each of these on or off. **Email me about** narrows the last two to the events you care about, such as new issues and merges but not every comment.
 
-- **For everything:** open **Settings → Notifications** and turn on **Email me about repositories, issues and pull requests I watch**.
-- **For one repository:** open its **Watch** menu and choose **All activity**, then open the menu again and choose **Inbox and email**.
-- **For one issue or pull request:** click **Subscribe**, then open the **Subscribed** menu and choose **Inbox and email**.
+A choice made closer to the activity wins: the **Subscribed** menu of a thread, then the **Watch** menu of its repository, then your settings. **My default** in either menu goes back to following your settings.
 
-The choice on a thread wins over the one on its repository, which wins over your settings. Unsubscribing, or changing a repository to another level, forgets the choice.
+## Watch a repository
+
+Open its **Watch** menu.
+
+- **All activity** covers every issue, pull request and release.
+- **Custom** covers the kinds you pick. Choose labels to hear only about issues and pull requests that carry one of them; you also hear when one is added later. Labels do not narrow releases. You can also choose which events email you from this repository.
+- **Ignore** silences the repository, mentions included.
+
+**Watch automatically** in your settings watches repositories you create, or whose invitation you accept.
+
+If every label a custom watch is narrowed to is deleted, it covers all the threads of the kinds you picked.
+
+## Mute a thread
+
+In its **Subscribed** menu, choose **Mute** and until when: you are mentioned, it closes, a day or a week. Mentions, assignments and review requests still reach you.
+
+## Digests and quiet hours
+
+- A **digest** gathers email about what you watch into one summary, every hour or once a day. Everything else is still sent at once.
+- During **quiet hours** no notification email is sent. What waited arrives as one summary when they end, mentions included.
+
+A summary leaves out what you have read in your inbox since. Hours are in the time zone of the browser you last changed them from.
+
+## Send an organization's email elsewhere
+
+Add and verify another address in **Settings → Account**, then pick it for the organization under **Organization email**. If you remove the address, email goes back to your account's.
 
 ## Stop email
 
-Every notification email says why it was sent and links to the place that turns it off. Choose **Inbox** in the same menus to keep the notification without the email. To hear nothing from a repository, mentions included, choose **Ignore** in its **Watch** menu.
+Every notification email says why it was sent and links to what turns it off. Mail clients that support it also show an unsubscribe button, which does this without signing in:
 
-Watching covers issues and pull requests. Releases and pushes do not notify.
+| Email | What the button turns off |
+| --- | --- |
+| A repository you watch | Email from that repository |
+| A thread you follow | Email from that thread |
+| An assignment, mention or review request | Email for that reason, everywhere |
+| A summary | Email for every reason in the summary, everywhere |
+
+Your inbox is not affected.

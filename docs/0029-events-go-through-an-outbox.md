@@ -14,7 +14,7 @@ The only consumer today is `NotifierService`. For each event it works out who to
 - mentioned: `@user` in the text the event carries;
 - team_mentioned: `@org/team` for the repository's own organization, written by one of its members;
 - author and subscribed: everyone subscribed to the thread;
-- watching: everyone watching the repository at `all`.
+- watching: everyone watching the repository at `all`, or at `custom` for this kind of activity and one of the thread's labels.
 
 Nobody hears about their own activity, about a repository they ignore, or about one they cannot read. Opening, commenting, reviewing, being mentioned and being assigned subscribe the person to the thread; an explicit unsubscribe outlasts that, though a mention or an assignment still notifies. Each person has one `notification` row per thread, bumped back to unread by later activity, and an email rendered from one of the `thread-*` templates. The emails share a `References` header per thread, so mail clients group them, and go only to verified addresses. An event reads at most 50 mentions.
 
@@ -29,7 +29,11 @@ Webhooks need the same events with the same guarantees. They become a second cal
 - Delivery is at least once. A consumer must tolerate running twice: notification rows are upserts, but an email can repeat if a batch fails after sending.
 - A batch holds its row locks while consumers run, emails included.
 - An edit notifies only the people and teams it newly mentions, compared with the text it replaced. Nobody else following the thread hears of it.
-- Email is a choice for followers, never for the inbox. Assignments, mentions and review requests always email. A thread's `issue_subscription.email` decides first; without it, someone who took part (`participating`) is emailed, and anyone else follows their `repository_watch.email`, then the account's `user.email_watching`, which is off. Commenting on a thread or being named in it sets `participating` for good.
+- Whether an event emails someone is decided apart from whether it notifies them, in `lib/notifications/email-choice.ts`. Assignments, mentions and review requests follow the account's `email_reasons`. For followers a thread's `issue_subscription.email` decides first, then having taken part (`participating`), then `repository_watch.email`, then the account; `email_events` narrows the kinds of event. No `notification_settings` row means the defaults, which leave watching out.
+- An email wanted later, for a digest or quiet hours, is a `held_email` row. `HeldEmailsService` sends those due together as one summary, after checking access, choices and what was read since. It sleeps until the next one is due, for at most fifteen minutes, so an idle API can still sleep; one held while the API is asleep goes out when it wakes.
+- A thread's own subscription, unsubscribing and muting included, decides over watching its repository.
+- `release.published` notifies whoever watches releases. A `notification` is about a thread or a release, never both.
+- Every email carries a signed `List-Unsubscribe` link that needs no sign-in and never expires, since all it can do is turn email off. Rotating `BETTER_AUTH_SECRET` breaks the links in emails already sent.
 - `participating` was added after the fact. The migration inferred it from authorship, comments, reviews and assignments, and set `email` on every other existing subscription and watch, so nobody lost mail they were getting.
 - Only verified addresses get email, so an instance with email verification off sends none; the inbox still fills.
 - Processed events are kept; nothing prunes the table yet.

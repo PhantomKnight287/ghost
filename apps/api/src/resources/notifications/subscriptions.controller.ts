@@ -8,6 +8,7 @@ import {
   Session,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -47,8 +48,11 @@ export class SubscriptionsController {
   }
 
   @Put('subscription')
-  @ApiOperation({ summary: 'Watch, stop watching or ignore a repository' })
+  @ApiOperation({
+    summary: 'Watch, customize, stop watching or ignore a repository',
+  })
   @ApiOkResponse({ type: RepositoryWatchDTO })
+  @ApiBadRequestResponse({ type: ErrorResponseDTO })
   @ApiNotFoundResponse({ type: ErrorResponseDTO })
   setWatch(
     @Param('username', TransformToLowercasePipe) username: string,
@@ -56,13 +60,10 @@ export class SubscriptionsController {
     @Body() body: SetRepositoryWatchRequestDTO,
     @Session() session: UserSession,
   ): Promise<RepositoryWatchDTO> {
-    return this.notifications.setWatch({
-      username,
-      repo,
-      requesterId: session.user.id,
-      level: body.level,
-      email: body.email,
-    });
+    return this.notifications.setWatch(
+      { username, repo, requesterId: session.user.id },
+      body,
+    );
   }
 
   @Get('issues/:number/subscription')
@@ -88,11 +89,12 @@ export class SubscriptionsController {
 
   @Put('issues/:number/subscription')
   @ApiOperation({
-    summary: 'Subscribe to or unsubscribe from an issue or pull request',
+    summary: 'Subscribe to, mute or unsubscribe from an issue or pull request',
     description:
       'Unsubscribing outlasts the automatic subscription that commenting adds. Mentions and assignments still notify.',
   })
   @ApiOkResponse({ type: IssueSubscriptionDTO })
+  @ApiBadRequestResponse({ type: ErrorResponseDTO })
   @ApiNotFoundResponse({ type: ErrorResponseDTO })
   setSubscription(
     @Param('username', TransformToLowercasePipe) username: string,
@@ -101,13 +103,9 @@ export class SubscriptionsController {
     @Body() body: SetIssueSubscriptionRequestDTO,
     @Session() session: UserSession,
   ): Promise<IssueSubscriptionDTO> {
-    return this.notifications.setSubscription({
-      username,
-      repo,
-      number,
-      requesterId: session.user.id,
-      subscribed: body.subscribed,
-      email: body.email,
-    });
+    return this.notifications.setSubscription(
+      { username, repo, number, requesterId: session.user.id },
+      body,
+    );
   }
 }

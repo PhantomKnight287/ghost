@@ -5,6 +5,7 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../database/database.module.js';
+import { autoWatch } from '../../lib/notifications/auto-watch.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { mailConfigured } from '../../mail/mail.module.js';
 import { MailService } from '../../mail/mail.service.js';
@@ -263,6 +264,11 @@ export class CollaboratorsService {
         repositoryId: accepted.repositoryId,
         actorId: userId,
         payload: { userId },
+      });
+      await autoWatch(tx, {
+        userId,
+        repositoryId: accepted.repositoryId,
+        on: 'joined',
       });
     });
   }

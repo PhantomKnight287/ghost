@@ -26,6 +26,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../database/database.module.js';
+import { autoWatch } from '../../lib/notifications/auto-watch.js';
 import { attachmentKey } from '../../lib/attachments/attachments.js';
 import { ownerToken } from '../../lib/codeowners/codeowners.js';
 import { InvalidCursorError, keyset } from '../../lib/db/keyset.js';
@@ -263,6 +264,11 @@ export class RepositoriesService {
           throw error;
         },
       );
+    await autoWatch(this.db, {
+      userId,
+      repositoryId: newRepo.id,
+      on: 'created',
+    });
 
     return {
       id: newRepo.id,

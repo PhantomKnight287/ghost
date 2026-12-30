@@ -2,6 +2,10 @@ import { schema } from '@ghost/db';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -10,6 +14,7 @@ import {
   IsString,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -20,7 +25,9 @@ const watchLevels = [
 ] as const;
 export type WatchLevel = (typeof watchLevels)[number];
 const LEVEL_DESCRIPTION =
-  '`participating` notifies about threads the viewer takes part in, `all` about every thread, `ignore` about nothing, mentions included.';
+  '`participating` notifies about threads the viewer takes part in, `all` about every thread and release, `custom` about what `activities` and `labels` say, `ignore` about nothing, mentions included.';
+const KEEPS = 'Null follows the default. Omit to keep the current choice.';
+const mutes = schema.threadMute.enumValues;
 
 export class NotificationRepositoryDTO {
   @ApiProperty({ example: 'alice' })
@@ -50,6 +57,16 @@ export class NotificationThreadDTO {
   state: 'open' | 'closed' | 'merged';
 }
 
+export class NotificationReleaseDTO {
+  @ApiProperty({ example: 'v1.2.0' })
+  @IsString()
+  tagName: string;
+
+  @ApiProperty({ description: 'Its name, or its tag without one.' })
+  @IsString()
+  title: string;
+}
+
 export class NotificationDTO {
   @ApiProperty()
   @IsString()
@@ -63,7 +80,7 @@ export class NotificationDTO {
   reason: (typeof reasons)[number];
 
   @ApiProperty({
-    description: 'The latest event on the thread.',
+    description: 'The latest event on the thread or release.',
     example: 'issue.commented',
   })
   @IsString()
@@ -100,10 +117,25 @@ export class NotificationDTO {
   @Type(() => NotificationRepositoryDTO)
   repository: NotificationRepositoryDTO;
 
-  @ApiProperty({ type: NotificationThreadDTO })
+  @ApiProperty({
+    type: NotificationThreadDTO,
+    nullable: true,
+    description: 'Null when the notification is about a release.',
+  })
   @ValidateNested()
   @Type(() => NotificationThreadDTO)
-  thread: NotificationThreadDTO;
+  @IsOptional()
+  thread: NotificationThreadDTO | null;
+
+  @ApiProperty({
+    type: NotificationReleaseDTO,
+    nullable: true,
+    description: 'Null when the notification is about a thread.',
+  })
+  @ValidateNested()
+  @Type(() => NotificationReleaseDTO)
+  @IsOptional()
+  release: NotificationReleaseDTO | null;
 }
 
 export class GetNotificationsQueryDTO {
@@ -165,15 +197,6 @@ export class UpdateNotificationRequestDTO {
   unread: boolean;
 }
 
-export class NotificationSettingsDTO {
-  @ApiProperty({
-    description:
-      'Whether repositories, issues and pull requests the viewer watches email them, where the watch itself does not say. Off, they reach only the inbox.',
-  })
-  @IsBoolean()
-  emailWatching: boolean;
-}
-
 export class SetIssueSubscriptionRequestDTO {
   @ApiProperty({
     description: 'Whether activity on the thread notifies the viewer.',
@@ -184,12 +207,30 @@ export class SetIssueSubscriptionRequestDTO {
   @ApiPropertyOptional({
     type: Boolean,
     nullable: true,
-    description:
-      'Whether to email that activity as well. Null follows the default: on for a thread the viewer took part in, else whatever watching the repository does. Omit to keep the current choice. Unsubscribing clears it.',
+    description: `Whether to email that activity as well. ${KEEPS}`,
   })
   @IsBoolean()
   @IsOptional()
   email?: boolean | null;
+
+  @ApiPropertyOptional({
+    enum: mutes,
+    nullable: true,
+    description: `Keeps activity out of the inbox too, until the viewer is mentioned or assigned, the thread closes, or \`mutedUntil\`. ${KEEPS}`,
+  })
+  @IsIn(mutes)
+  @IsOptional()
+  mute?: (typeof mutes)[number] | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When a `date` mute ends. Required with it, ignored without.',
+  })
+  @IsISO8601()
+  @IsOptional()
+  mutedUntil?: string | null;
 }
 
 export class IssueSubscriptionDTO {
@@ -200,10 +241,31 @@ export class IssueSubscriptionDTO {
   subscribed: boolean;
 
   @ApiProperty({
-    description: 'Whether that activity is emailed too, defaults applied.',
+    type: Boolean,
+    nullable: true,
+    description:
+      'Whether that activity is emailed too. Null follows `emailDefault`.',
   })
   @IsBoolean()
-  email: boolean;
+  @IsOptional()
+  email: boolean | null;
+
+  @ApiProperty({
+    description:
+      'What the viewer’s settings, their part in the thread and their watch of the repository come to.',
+  })
+  @IsBoolean()
+  emailDefault: boolean;
+
+  @ApiProperty({ enum: mutes, nullable: true })
+  @IsIn(mutes)
+  @IsOptional()
+  mute: (typeof mutes)[number] | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  @IsISO8601()
+  @IsOptional()
+  mutedUntil: string | null;
 }
 
 export class SetRepositoryWatchRequestDTO {
@@ -214,12 +276,46 @@ export class SetRepositoryWatchRequestDTO {
   @ApiPropertyOptional({
     type: Boolean,
     nullable: true,
-    description:
-      'Whether watching at `all` emails the viewer as well. Null follows their notification settings. Omit to keep the current choice. Other levels clear it.',
+    description: `Whether an \`all\` or \`custom\` watch emails the viewer as well. ${KEEPS}`,
   })
   @IsBoolean()
   @IsOptional()
   email?: boolean | null;
+
+  @ApiPropertyOptional({
+    enum: schema.emailEvents,
+    isArray: true,
+    nullable: true,
+    description: `What the viewer is emailed about here, in place of their settings. ${KEEPS}`,
+  })
+  @IsIn(schema.emailEvents, { each: true })
+  @ArrayUnique()
+  @IsArray()
+  @IsOptional()
+  emailEvents?: (typeof schema.emailEvents)[number][] | null;
+
+  @ApiPropertyOptional({
+    enum: schema.watchActivities,
+    isArray: true,
+    description: 'What a `custom` watch hears about. Required with it.',
+  })
+  @IsIn(schema.watchActivities, { each: true })
+  @ArrayUnique()
+  @ArrayNotEmpty()
+  @IsArray()
+  @ValidateIf((body: SetRepositoryWatchRequestDTO) => body.level === 'custom')
+  activities?: (typeof schema.watchActivities)[number][];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Narrows a `custom` watch to threads with one of these labels, by name. Omit for every thread. Releases carry no labels and are not narrowed.',
+  })
+  @IsString({ each: true })
+  @ArrayMaxSize(100)
+  @IsArray()
+  @ValidateIf((body: SetRepositoryWatchRequestDTO) => body.labels !== undefined)
+  labels?: string[];
 }
 
 export class RepositoryWatchDTO {
@@ -228,9 +324,46 @@ export class RepositoryWatchDTO {
   level: WatchLevel;
 
   @ApiProperty({
+    type: Boolean,
+    nullable: true,
     description:
-      'Whether watching emails the viewer as well, defaults applied. False unless the level is `all`.',
+      'Whether watching emails the viewer as well. Null follows `emailDefault`.',
   })
   @IsBoolean()
-  email: boolean;
+  @IsOptional()
+  email: boolean | null;
+
+  @ApiProperty({
+    description: 'Whether the viewer’s settings email what they watch.',
+  })
+  @IsBoolean()
+  emailDefault: boolean;
+
+  @ApiProperty({
+    enum: schema.emailEvents,
+    isArray: true,
+    nullable: true,
+    description:
+      'What the viewer is emailed about here. Null follows their settings.',
+  })
+  @IsIn(schema.emailEvents, { each: true })
+  @IsOptional()
+  emailEvents: (typeof schema.emailEvents)[number][] | null;
+
+  @ApiProperty({
+    enum: schema.watchActivities,
+    isArray: true,
+    nullable: true,
+    description: 'Null unless the level is `custom`.',
+  })
+  @IsIn(schema.watchActivities, { each: true })
+  @IsOptional()
+  activities: (typeof schema.watchActivities)[number][] | null;
+
+  @ApiProperty({
+    type: [String],
+    description: 'The labels a `custom` watch is narrowed to. Empty for none.',
+  })
+  @IsString({ each: true })
+  labels: string[];
 }

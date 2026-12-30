@@ -1,12 +1,9 @@
-import type { schema } from '@ghost/db';
 import { Link, Section, Text } from '@react-email/components';
 import type { ReactNode } from 'react';
 
+import type { NotificationReason } from '../../lib/notifications/email-choice.js';
 import { ActionButton, EmailLayout, text } from './layout.js';
 import { brand, mono } from './theme.js';
-
-export type NotificationReason =
-  (typeof schema.notificationReason.enumValues)[number];
 
 const WHY: Record<NotificationReason, (thread: ThreadProps) => string> = {
   assigned: (thread) => `You are assigned to this ${kindOf(thread)}`,
@@ -76,46 +73,61 @@ export function ThreadEmail({
 
 /** Points at the control that stops this very email, which depends on why it was sent. */
 function TurnOff({ thread }: { thread: ThreadProps }) {
-  const style = { color: brand.muted };
-  const repositoryUrl = `${thread.appUrl}/${thread.repository}`;
   switch (thread.reason) {
     case 'watching':
-      return (
-        <>
-          To turn these emails off, choose Inbox in the watch menu of{' '}
-          <Link href={repositoryUrl} style={style}>
-            {thread.repository}
-          </Link>
-          , or change the default in your{' '}
-          <Link href={`${thread.appUrl}/settings/notifications`} style={style}>
-            notification settings
-          </Link>
-          .
-        </>
-      );
+      return <TurnOffWatch {...thread} />;
     case 'author':
     case 'subscribed':
       return (
         <>
           To turn these emails off, choose Inbox in the Subscribed menu of{' '}
-          <Link href={`${thread.appUrl}${thread.path}`} style={style}>
+          <Link
+            href={`${thread.appUrl}${thread.path}`}
+            style={{ color: brand.muted }}
+          >
             the {kindOf(thread)}
           </Link>
-          .
+          , or change what emails you in your{' '}
+          <SettingsLink appUrl={thread.appUrl} />.
         </>
       );
     default:
       return (
         <>
-          To stop hearing about this repository, mentions included, choose
-          Ignore in the watch menu of{' '}
-          <Link href={repositoryUrl} style={style}>
-            {thread.repository}
-          </Link>
-          .
+          To turn these emails off, change what emails you in your{' '}
+          <SettingsLink appUrl={thread.appUrl} />.
         </>
       );
   }
+}
+
+export function TurnOffWatch({
+  appUrl,
+  repository,
+}: {
+  appUrl: string;
+  repository: string;
+}) {
+  return (
+    <>
+      To turn these emails off, choose Inbox in the watch menu of{' '}
+      <Link href={`${appUrl}/${repository}`} style={{ color: brand.muted }}>
+        {repository}
+      </Link>
+      , or change what emails you in your <SettingsLink appUrl={appUrl} />.
+    </>
+  );
+}
+
+export function SettingsLink({ appUrl }: { appUrl: string }) {
+  return (
+    <Link
+      href={`${appUrl}/settings/notifications`}
+      style={{ color: brand.muted }}
+    >
+      notification settings
+    </Link>
+  );
 }
 
 /** Markdown quoted as written: rendering it would carry the author's HTML into the email. */

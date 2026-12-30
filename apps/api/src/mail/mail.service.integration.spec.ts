@@ -11,7 +11,7 @@ const CONNECTION = process.env.TEST_DATABASE_URL;
 const KEY = `test-mail-${Date.now()}`;
 
 // Touches only the delivery_job rows it inserts, so it can share a dev database.
-describe.skipIf(!CONNECTION)('queued thread emails', () => {
+describe.skipIf(!CONNECTION)('queued notification emails', () => {
   let db: Database;
   let pool: Pool;
 
@@ -42,11 +42,12 @@ describe.skipIf(!CONNECTION)('queued thread emails', () => {
       threadId: 'issue_1',
       subject: '[alice/ghost] Bell count (#42)',
       context,
+      headers: { 'List-Unsubscribe': '<https://api.test/u>' },
       idempotencyKey: KEY,
     };
 
-    await mail.sendThreadEmail('bob@example.com', email);
-    await mail.sendThreadEmail('bob@example.com', email); // a retried outbox event
+    await mail.sendNotificationEmail('bob@example.com', email);
+    await mail.sendNotificationEmail('bob@example.com', email); // a retried outbox event
 
     expect(sendMail).not.toHaveBeenCalled();
     const jobs = await db
@@ -56,6 +57,10 @@ describe.skipIf(!CONNECTION)('queued thread emails', () => {
     expect(jobs).toHaveLength(1);
     expect(jobs[0].kind).toBe('email');
     const payload = jobs[0].payload as Record<string, string>;
+    expect(payload.headers).toEqual({
+      'List-Unsubscribe': '<https://api.test/u>',
+      References: '<issue_1@localhost>',
+    });
     expect(payload.to).toBe('bob@example.com');
     expect(payload.subject).toBe(email.subject);
     expect(payload.html).toContain('<html');

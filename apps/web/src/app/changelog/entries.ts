@@ -10,8 +10,8 @@ export const CHANGELOG: {
 }[] = [
   {
     date: "2026-12-30",
-    title: "Email for what you watch is your choice",
-    body: `New watches and subscriptions reach only your inbox until you ask for email. Turn it on for everything you watch in your notification settings, or for one repository, issue or pull request in its Watch or Subscribed menu. Threads you take part in, mentions, assignments and review requests still email you, and whatever you already watched keeps emailing you. Every notification email says why it was sent and where to turn it off. See [Notifications](${DOCS_URL}/notifications).`,
+    title: "Notifications on your terms",
+    body: `New watches reach only your inbox until you ask for email; what you already watched keeps emailing you. In your notification settings, choose which reasons and events email you, gather what you watch into an hourly or daily digest, set quiet hours, watch new repositories automatically and send an organization's email to another of your addresses. A repository's Watch menu can narrow it to issues, pull requests, releases or labels, and a thread can be muted until you are mentioned, it closes, or for a while. Watching a repository now covers its releases. Every notification email says why it was sent and can be unsubscribed from in one click. See [Notifications](${DOCS_URL}/notifications).`,
   },
   {
     date: "2026-12-25",

@@ -12566,6 +12566,185 @@
         ]
       }
     },
+    "/api/notifications/settings": {
+      "get": {
+        "operationId": "NotificationSettingsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read the notification settings",
+        "tags": [
+          "Notifications"
+        ]
+      },
+      "patch": {
+        "description": "Changes what is given and leaves the rest.",
+        "operationId": "NotificationSettingsController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationSettingsRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Change the notification settings",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/notifications/settings/addresses": {
+      "get": {
+        "operationId": "NotificationSettingsController_addresses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListNotificationAddressesResponseDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List where each organization’s email goes",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/notifications/settings/addresses/{organization}": {
+      "put": {
+        "operationId": "NotificationSettingsController_setAddress",
+        "parameters": [
+          {
+            "name": "organization",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetNotificationAddressRequestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Choose where an organization’s email goes",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
     "/api/notifications": {
       "get": {
         "description": "The signed-in user's inbox, one entry per thread, most recently active first. Pages are cursor-based: pass a response `nextCursor` back as `cursor`.",
@@ -12668,88 +12847,6 @@
           }
         },
         "summary": "Count unread notifications",
-        "tags": [
-          "Notifications"
-        ]
-      }
-    },
-    "/api/notifications/settings": {
-      "get": {
-        "operationId": "NotificationsController_getSettings",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotificationSettingsDTO"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDTO"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Read the notification settings",
-        "tags": [
-          "Notifications"
-        ]
-      },
-      "put": {
-        "operationId": "NotificationsController_setSettings",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NotificationSettingsDTO"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotificationSettingsDTO"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDTO"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDTO"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Change the notification settings",
         "tags": [
           "Notifications"
         ]
@@ -12923,6 +13020,16 @@
               }
             }
           },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -12934,7 +13041,7 @@
             }
           }
         },
-        "summary": "Watch, stop watching or ignore a repository",
+        "summary": "Watch, customize, stop watching or ignore a repository",
         "tags": [
           "Notifications"
         ]
@@ -13046,6 +13153,16 @@
               }
             }
           },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -13057,7 +13174,51 @@
             }
           }
         },
-        "summary": "Subscribe to or unsubscribe from an issue or pull request",
+        "summary": "Subscribe to, mute or unsubscribe from an issue or pull request",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/notifications/unsubscribe": {
+      "post": {
+        "description": "What the `List-Unsubscribe` header of a notification email points at, called by mail clients without signing in.",
+        "operationId": "UnsubscribeController_unsubscribe",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Turn off the email a token came with",
         "tags": [
           "Notifications"
         ]
@@ -35430,6 +35591,217 @@
           "sha"
         ]
       },
+      "NotificationSettingsDTO": {
+        "type": "object",
+        "properties": {
+          "emailReasons": {
+            "type": "array",
+            "description": "Why the viewer may be emailed. `participating` covers threads they took part in; `watching` covers the rest of what they follow, where the watch or subscription does not say.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "assigned",
+                "mentioned",
+                "team_mentioned",
+                "review_requested",
+                "participating",
+                "watching"
+              ]
+            }
+          },
+          "emailEvents": {
+            "type": "array",
+            "description": "What they are emailed about on what they follow. Being assigned, mentioned or asked for a review is always covered by `emailReasons` alone.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "opened",
+                "commented",
+                "reviewed",
+                "assigned",
+                "closed",
+                "released"
+              ]
+            }
+          },
+          "digest": {
+            "type": "string",
+            "enum": [
+              "off",
+              "hourly",
+              "daily"
+            ],
+            "description": "Gathers email about what they watch into one summary. Everything else is sent at once."
+          },
+          "digestHour": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 23,
+            "description": "The hour a daily digest is sent, in `timeZone`."
+          },
+          "quietStart": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 23,
+            "nullable": true,
+            "description": "The hour quiet hours start, in `timeZone`. Email is held until they end. Set together with `quietEnd`; null for none."
+          },
+          "quietEnd": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 23,
+            "nullable": true
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "Europe/Berlin"
+          },
+          "autoWatchCreated": {
+            "type": "boolean",
+            "description": "Watch every repository the viewer creates."
+          },
+          "autoWatchJoined": {
+            "type": "boolean",
+            "description": "Watch every repository whose collaborator invitation the viewer accepts."
+          }
+        },
+        "required": [
+          "emailReasons",
+          "emailEvents",
+          "digest",
+          "digestHour",
+          "quietStart",
+          "quietEnd",
+          "timeZone",
+          "autoWatchCreated",
+          "autoWatchJoined"
+        ]
+      },
+      "UpdateNotificationSettingsRequestDTO": {
+        "type": "object",
+        "properties": {
+          "emailReasons": {
+            "type": "array",
+            "description": "Why the viewer may be emailed. `participating` covers threads they took part in; `watching` covers the rest of what they follow, where the watch or subscription does not say.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "assigned",
+                "mentioned",
+                "team_mentioned",
+                "review_requested",
+                "participating",
+                "watching"
+              ]
+            }
+          },
+          "emailEvents": {
+            "type": "array",
+            "description": "What they are emailed about on what they follow. Being assigned, mentioned or asked for a review is always covered by `emailReasons` alone.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "opened",
+                "commented",
+                "reviewed",
+                "assigned",
+                "closed",
+                "released"
+              ]
+            }
+          },
+          "digest": {
+            "type": "string",
+            "enum": [
+              "off",
+              "hourly",
+              "daily"
+            ],
+            "description": "Gathers email about what they watch into one summary. Everything else is sent at once."
+          },
+          "digestHour": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 23,
+            "description": "The hour a daily digest is sent, in `timeZone`."
+          },
+          "quietStart": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 23,
+            "nullable": true,
+            "description": "The hour quiet hours start, in `timeZone`. Email is held until they end. Set together with `quietEnd`; null for none."
+          },
+          "quietEnd": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 23,
+            "nullable": true
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "Europe/Berlin"
+          },
+          "autoWatchCreated": {
+            "type": "boolean",
+            "description": "Watch every repository the viewer creates."
+          },
+          "autoWatchJoined": {
+            "type": "boolean",
+            "description": "Watch every repository whose collaborator invitation the viewer accepts."
+          }
+        }
+      },
+      "NotificationAddressDTO": {
+        "type": "object",
+        "properties": {
+          "organization": {
+            "type": "string",
+            "example": "acme"
+          },
+          "organizationName": {
+            "type": "string"
+          },
+          "emailId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Which of the viewer’s extra addresses this organization’s repositories email. Null for the account’s."
+          }
+        },
+        "required": [
+          "organization",
+          "organizationName",
+          "emailId"
+        ]
+      },
+      "ListNotificationAddressesResponseDTO": {
+        "type": "object",
+        "properties": {
+          "addresses": {
+            "description": "One per organization the viewer belongs to, by name.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationAddressDTO"
+            }
+          }
+        },
+        "required": [
+          "addresses"
+        ]
+      },
+      "SetNotificationAddressRequestDTO": {
+        "type": "object",
+        "properties": {
+          "emailId": {
+            "type": "string",
+            "nullable": true,
+            "description": "A verified extra address, or null for the account’s."
+          }
+        },
+        "required": [
+          "emailId"
+        ]
+      },
       "NotificationRepositoryDTO": {
         "type": "object",
         "properties": {
@@ -35475,6 +35847,23 @@
           "state"
         ]
       },
+      "NotificationReleaseDTO": {
+        "type": "object",
+        "properties": {
+          "tagName": {
+            "type": "string",
+            "example": "v1.2.0"
+          },
+          "title": {
+            "type": "string",
+            "description": "Its name, or its tag without one."
+          }
+        },
+        "required": [
+          "tagName",
+          "title"
+        ]
+      },
       "NotificationDTO": {
         "type": "object",
         "properties": {
@@ -35496,7 +35885,7 @@
           },
           "eventType": {
             "type": "string",
-            "description": "The latest event on the thread.",
+            "description": "The latest event on the thread or release.",
             "example": "issue.commented"
           },
           "actorUsername": {
@@ -35519,7 +35908,24 @@
             "$ref": "#/components/schemas/NotificationRepositoryDTO"
           },
           "thread": {
-            "$ref": "#/components/schemas/NotificationThreadDTO"
+            "nullable": true,
+            "description": "Null when the notification is about a release.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationThreadDTO"
+              }
+            ]
+          },
+          "release": {
+            "nullable": true,
+            "description": "Null when the notification is about a thread.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationReleaseDTO"
+              }
+            ]
           }
         },
         "required": [
@@ -35531,7 +35937,8 @@
           "unread",
           "updatedAt",
           "repository",
-          "thread"
+          "thread",
+          "release"
         ]
       },
       "GetNotificationsResponseDTO": {
@@ -35565,18 +35972,6 @@
           "count"
         ]
       },
-      "NotificationSettingsDTO": {
-        "type": "object",
-        "properties": {
-          "emailWatching": {
-            "type": "boolean",
-            "description": "Whether repositories, issues and pull requests the viewer watches email them, where the watch itself does not say. Off, they reach only the inbox."
-          }
-        },
-        "required": [
-          "emailWatching"
-        ]
-      },
       "UpdateNotificationRequestDTO": {
         "type": "object",
         "properties": {
@@ -35596,18 +35991,64 @@
             "enum": [
               "participating",
               "all",
-              "ignore"
+              "ignore",
+              "custom"
             ],
-            "description": "`participating` notifies about threads the viewer takes part in, `all` about every thread, `ignore` about nothing, mentions included."
+            "description": "`participating` notifies about threads the viewer takes part in, `all` about every thread and release, `custom` about what `activities` and `labels` say, `ignore` about nothing, mentions included."
           },
           "email": {
             "type": "boolean",
-            "description": "Whether watching emails the viewer as well, defaults applied. False unless the level is `all`."
+            "nullable": true,
+            "description": "Whether watching emails the viewer as well. Null follows `emailDefault`."
+          },
+          "emailDefault": {
+            "type": "boolean",
+            "description": "Whether the viewer’s settings email what they watch."
+          },
+          "emailEvents": {
+            "type": "array",
+            "nullable": true,
+            "description": "What the viewer is emailed about here. Null follows their settings.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "opened",
+                "commented",
+                "reviewed",
+                "assigned",
+                "closed",
+                "released"
+              ]
+            }
+          },
+          "activities": {
+            "type": "array",
+            "nullable": true,
+            "description": "Null unless the level is `custom`.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "issues",
+                "pull_requests",
+                "releases"
+              ]
+            }
+          },
+          "labels": {
+            "description": "The labels a `custom` watch is narrowed to. Empty for none.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "level",
-          "email"
+          "email",
+          "emailDefault",
+          "emailEvents",
+          "activities",
+          "labels"
         ]
       },
       "SetRepositoryWatchRequestDTO": {
@@ -35618,14 +36059,50 @@
             "enum": [
               "participating",
               "all",
-              "ignore"
+              "ignore",
+              "custom"
             ],
-            "description": "`participating` notifies about threads the viewer takes part in, `all` about every thread, `ignore` about nothing, mentions included."
+            "description": "`participating` notifies about threads the viewer takes part in, `all` about every thread and release, `custom` about what `activities` and `labels` say, `ignore` about nothing, mentions included."
           },
           "email": {
             "type": "boolean",
             "nullable": true,
-            "description": "Whether watching at `all` emails the viewer as well. Null follows their notification settings. Omit to keep the current choice. Other levels clear it."
+            "description": "Whether an `all` or `custom` watch emails the viewer as well. Null follows the default. Omit to keep the current choice."
+          },
+          "emailEvents": {
+            "type": "array",
+            "nullable": true,
+            "description": "What the viewer is emailed about here, in place of their settings. Null follows the default. Omit to keep the current choice.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "opened",
+                "commented",
+                "reviewed",
+                "assigned",
+                "closed",
+                "released"
+              ]
+            }
+          },
+          "activities": {
+            "type": "array",
+            "description": "What a `custom` watch hears about. Required with it.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "issues",
+                "pull_requests",
+                "releases"
+              ]
+            }
+          },
+          "labels": {
+            "description": "Narrows a `custom` watch to threads with one of these labels, by name. Omit for every thread. Releases carry no labels and are not narrowed.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -35641,12 +36118,34 @@
           },
           "email": {
             "type": "boolean",
-            "description": "Whether that activity is emailed too, defaults applied."
+            "nullable": true,
+            "description": "Whether that activity is emailed too. Null follows `emailDefault`."
+          },
+          "emailDefault": {
+            "type": "boolean",
+            "description": "What the viewer’s settings, their part in the thread and their watch of the repository come to."
+          },
+          "mute": {
+            "type": "string",
+            "enum": [
+              "mention",
+              "close",
+              "date"
+            ],
+            "nullable": true
+          },
+          "mutedUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "required": [
           "subscribed",
-          "email"
+          "email",
+          "emailDefault",
+          "mute",
+          "mutedUntil"
         ]
       },
       "SetIssueSubscriptionRequestDTO": {
@@ -35659,7 +36158,23 @@
           "email": {
             "type": "boolean",
             "nullable": true,
-            "description": "Whether to email that activity as well. Null follows the default: on for a thread the viewer took part in, else whatever watching the repository does. Omit to keep the current choice. Unsubscribing clears it."
+            "description": "Whether to email that activity as well. Null follows the default. Omit to keep the current choice."
+          },
+          "mute": {
+            "type": "string",
+            "enum": [
+              "mention",
+              "close",
+              "date"
+            ],
+            "nullable": true,
+            "description": "Keeps activity out of the inbox too, until the viewer is mentioned or assigned, the thread closes, or `mutedUntil`. Null follows the default. Omit to keep the current choice."
+          },
+          "mutedUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When a `date` mute ends. Required with it, ignored without."
           }
         },
         "required": [

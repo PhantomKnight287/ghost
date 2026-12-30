@@ -2861,6 +2861,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the notification settings */
+        get: operations["NotificationSettingsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the notification settings
+         * @description Changes what is given and leaves the rest.
+         */
+        patch: operations["NotificationSettingsController_update"];
+        trace?: never;
+    };
+    "/api/notifications/settings/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List where each organization’s email goes */
+        get: operations["NotificationSettingsController_addresses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/settings/addresses/{organization}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose where an organization’s email goes */
+        put: operations["NotificationSettingsController_setAddress"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications": {
         parameters: {
             query?: never;
@@ -2891,24 +2946,6 @@ export interface paths {
         /** Count unread notifications */
         get: operations["NotificationsController_unreadCount"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/notifications/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the notification settings */
-        get: operations["NotificationsController_getSettings"];
-        /** Change the notification settings */
-        put: operations["NotificationsController_setSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2959,7 +2996,7 @@ export interface paths {
         };
         /** Read how the viewer watches a repository */
         get: operations["SubscriptionsController_getWatch"];
-        /** Watch, stop watching or ignore a repository */
+        /** Watch, customize, stop watching or ignore a repository */
         put: operations["SubscriptionsController_setWatch"];
         post?: never;
         delete?: never;
@@ -2978,11 +3015,31 @@ export interface paths {
         /** Read whether the viewer is subscribed to an issue or pull request */
         get: operations["SubscriptionsController_getSubscription"];
         /**
-         * Subscribe to or unsubscribe from an issue or pull request
+         * Subscribe to, mute or unsubscribe from an issue or pull request
          * @description Unsubscribing outlasts the automatic subscription that commenting adds. Mentions and assignments still notify.
          */
         put: operations["SubscriptionsController_setSubscription"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn off the email a token came with
+         * @description What the `List-Unsubscribe` header of a notification email points at, called by mail clients without signing in.
+         */
+        post: operations["UnsubscribeController_unsubscribe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8409,6 +8466,65 @@ export interface components {
             /** @description The commit the branch points at. */
             sha: string;
         };
+        NotificationSettingsDTO: {
+            /** @description Why the viewer may be emailed. `participating` covers threads they took part in; `watching` covers the rest of what they follow, where the watch or subscription does not say. */
+            emailReasons: ("assigned" | "mentioned" | "team_mentioned" | "review_requested" | "participating" | "watching")[];
+            /** @description What they are emailed about on what they follow. Being assigned, mentioned or asked for a review is always covered by `emailReasons` alone. */
+            emailEvents: ("opened" | "commented" | "reviewed" | "assigned" | "closed" | "released")[];
+            /**
+             * @description Gathers email about what they watch into one summary. Everything else is sent at once.
+             * @enum {string}
+             */
+            digest: "off" | "hourly" | "daily";
+            /** @description The hour a daily digest is sent, in `timeZone`. */
+            digestHour: number;
+            /** @description The hour quiet hours start, in `timeZone`. Email is held until they end. Set together with `quietEnd`; null for none. */
+            quietStart: number | null;
+            quietEnd: number | null;
+            /** @example Europe/Berlin */
+            timeZone: string;
+            /** @description Watch every repository the viewer creates. */
+            autoWatchCreated: boolean;
+            /** @description Watch every repository whose collaborator invitation the viewer accepts. */
+            autoWatchJoined: boolean;
+        };
+        UpdateNotificationSettingsRequestDTO: {
+            /** @description Why the viewer may be emailed. `participating` covers threads they took part in; `watching` covers the rest of what they follow, where the watch or subscription does not say. */
+            emailReasons?: ("assigned" | "mentioned" | "team_mentioned" | "review_requested" | "participating" | "watching")[];
+            /** @description What they are emailed about on what they follow. Being assigned, mentioned or asked for a review is always covered by `emailReasons` alone. */
+            emailEvents?: ("opened" | "commented" | "reviewed" | "assigned" | "closed" | "released")[];
+            /**
+             * @description Gathers email about what they watch into one summary. Everything else is sent at once.
+             * @enum {string}
+             */
+            digest?: "off" | "hourly" | "daily";
+            /** @description The hour a daily digest is sent, in `timeZone`. */
+            digestHour?: number;
+            /** @description The hour quiet hours start, in `timeZone`. Email is held until they end. Set together with `quietEnd`; null for none. */
+            quietStart?: number | null;
+            quietEnd?: number | null;
+            /** @example Europe/Berlin */
+            timeZone?: string;
+            /** @description Watch every repository the viewer creates. */
+            autoWatchCreated?: boolean;
+            /** @description Watch every repository whose collaborator invitation the viewer accepts. */
+            autoWatchJoined?: boolean;
+        };
+        NotificationAddressDTO: {
+            /** @example acme */
+            organization: string;
+            organizationName: string;
+            /** @description Which of the viewer’s extra addresses this organization’s repositories email. Null for the account’s. */
+            emailId: string | null;
+        };
+        ListNotificationAddressesResponseDTO: {
+            /** @description One per organization the viewer belongs to, by name. */
+            addresses: components["schemas"]["NotificationAddressDTO"][];
+        };
+        SetNotificationAddressRequestDTO: {
+            /** @description A verified extra address, or null for the account’s. */
+            emailId: string | null;
+        };
         NotificationRepositoryDTO: {
             /** @example alice */
             owner: string;
@@ -8422,6 +8538,12 @@ export interface components {
             /** @enum {string} */
             state: "open" | "closed" | "merged";
         };
+        NotificationReleaseDTO: {
+            /** @example v1.2.0 */
+            tagName: string;
+            /** @description Its name, or its tag without one. */
+            title: string;
+        };
         NotificationDTO: {
             id: string;
             /**
@@ -8430,7 +8552,7 @@ export interface components {
              */
             reason: "assigned" | "mentioned" | "team_mentioned" | "author" | "subscribed" | "watching" | "review_requested";
             /**
-             * @description The latest event on the thread.
+             * @description The latest event on the thread or release.
              * @example issue.commented
              */
             eventType: string;
@@ -8441,7 +8563,10 @@ export interface components {
             unread: boolean;
             updatedAt: string;
             repository: components["schemas"]["NotificationRepositoryDTO"];
-            thread: components["schemas"]["NotificationThreadDTO"];
+            /** @description Null when the notification is about a release. */
+            thread: components["schemas"]["NotificationThreadDTO"] | null;
+            /** @description Null when the notification is about a thread. */
+            release: components["schemas"]["NotificationReleaseDTO"] | null;
         };
         GetNotificationsResponseDTO: {
             /** @description Most recently active first. */
@@ -8451,42 +8576,68 @@ export interface components {
         UnreadCountResponseDTO: {
             count: number;
         };
-        NotificationSettingsDTO: {
-            /** @description Whether repositories, issues and pull requests the viewer watches email them, where the watch itself does not say. Off, they reach only the inbox. */
-            emailWatching: boolean;
-        };
         UpdateNotificationRequestDTO: {
             unread: boolean;
         };
         RepositoryWatchDTO: {
             /**
-             * @description `participating` notifies about threads the viewer takes part in, `all` about every thread, `ignore` about nothing, mentions included.
+             * @description `participating` notifies about threads the viewer takes part in, `all` about every thread and release, `custom` about what `activities` and `labels` say, `ignore` about nothing, mentions included.
              * @enum {string}
              */
-            level: "participating" | "all" | "ignore";
-            /** @description Whether watching emails the viewer as well, defaults applied. False unless the level is `all`. */
-            email: boolean;
+            level: "participating" | "all" | "ignore" | "custom";
+            /** @description Whether watching emails the viewer as well. Null follows `emailDefault`. */
+            email: boolean | null;
+            /** @description Whether the viewer’s settings email what they watch. */
+            emailDefault: boolean;
+            /** @description What the viewer is emailed about here. Null follows their settings. */
+            emailEvents: ("opened" | "commented" | "reviewed" | "assigned" | "closed" | "released")[] | null;
+            /** @description Null unless the level is `custom`. */
+            activities: ("issues" | "pull_requests" | "releases")[] | null;
+            /** @description The labels a `custom` watch is narrowed to. Empty for none. */
+            labels: string[];
         };
         SetRepositoryWatchRequestDTO: {
             /**
-             * @description `participating` notifies about threads the viewer takes part in, `all` about every thread, `ignore` about nothing, mentions included.
+             * @description `participating` notifies about threads the viewer takes part in, `all` about every thread and release, `custom` about what `activities` and `labels` say, `ignore` about nothing, mentions included.
              * @enum {string}
              */
-            level: "participating" | "all" | "ignore";
-            /** @description Whether watching at `all` emails the viewer as well. Null follows their notification settings. Omit to keep the current choice. Other levels clear it. */
+            level: "participating" | "all" | "ignore" | "custom";
+            /** @description Whether an `all` or `custom` watch emails the viewer as well. Null follows the default. Omit to keep the current choice. */
             email?: boolean | null;
+            /** @description What the viewer is emailed about here, in place of their settings. Null follows the default. Omit to keep the current choice. */
+            emailEvents?: ("opened" | "commented" | "reviewed" | "assigned" | "closed" | "released")[] | null;
+            /** @description What a `custom` watch hears about. Required with it. */
+            activities?: ("issues" | "pull_requests" | "releases")[];
+            /** @description Narrows a `custom` watch to threads with one of these labels, by name. Omit for every thread. Releases carry no labels and are not narrowed. */
+            labels?: string[];
         };
         IssueSubscriptionDTO: {
             /** @description Whether activity on the thread notifies the viewer. */
             subscribed: boolean;
-            /** @description Whether that activity is emailed too, defaults applied. */
-            email: boolean;
+            /** @description Whether that activity is emailed too. Null follows `emailDefault`. */
+            email: boolean | null;
+            /** @description What the viewer’s settings, their part in the thread and their watch of the repository come to. */
+            emailDefault: boolean;
+            /** @enum {string|null} */
+            mute: "mention" | "close" | "date" | null;
+            /** Format: date-time */
+            mutedUntil: string | null;
         };
         SetIssueSubscriptionRequestDTO: {
             /** @description Whether activity on the thread notifies the viewer. */
             subscribed: boolean;
-            /** @description Whether to email that activity as well. Null follows the default: on for a thread the viewer took part in, else whatever watching the repository does. Omit to keep the current choice. Unsubscribing clears it. */
+            /** @description Whether to email that activity as well. Null follows the default. Omit to keep the current choice. */
             email?: boolean | null;
+            /**
+             * @description Keeps activity out of the inbox too, until the viewer is mentioned or assigned, the thread closes, or `mutedUntil`. Null follows the default. Omit to keep the current choice.
+             * @enum {string|null}
+             */
+            mute?: "mention" | "close" | "date" | null;
+            /**
+             * Format: date-time
+             * @description When a `date` mute ends. Required with it, ignored without.
+             */
+            mutedUntil?: string | null;
         };
         /**
          * @description Only `accepted` grants access. An `expired` invitation is sent again by inviting the user again.
@@ -17749,6 +17900,146 @@ export interface operations {
             };
         };
     };
+    NotificationSettingsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsDTO"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    NotificationSettingsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNotificationSettingsRequestDTO"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsDTO"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    NotificationSettingsController_addresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListNotificationAddressesResponseDTO"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    NotificationSettingsController_setAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetNotificationAddressRequestDTO"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
     NotificationsController_list: {
         parameters: {
             query?: {
@@ -17806,72 +18097,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnreadCountResponseDTO"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDTO"];
-                };
-            };
-        };
-    };
-    NotificationsController_getSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NotificationSettingsDTO"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDTO"];
-                };
-            };
-        };
-    };
-    NotificationsController_setSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NotificationSettingsDTO"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NotificationSettingsDTO"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDTO"];
                 };
             };
             401: {
@@ -18002,6 +18227,14 @@ export interface operations {
                     "application/json": components["schemas"]["RepositoryWatchDTO"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18068,7 +18301,42 @@ export interface operations {
                     "application/json": components["schemas"]["IssueSubscriptionDTO"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    UnsubscribeController_unsubscribe: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

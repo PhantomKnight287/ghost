@@ -1,5 +1,5 @@
 {
-  "id": "f9be1b81-41b5-42dd-9bc1-e25f68557bba",
+  "id": "387692f2-b011-4111-9bcc-72eec3241bde",
   "prevId": "5d6c9eac-a045-4f4d-9793-31ad2ee59f80",
   "version": "7",
   "dialect": "postgresql",
@@ -2698,13 +2698,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'user'"
-        },
-        "email_watching": {
-          "name": "email_watching",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {},
@@ -5705,6 +5698,205 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.held_email": {
+      "name": "held_email",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_id": {
+          "name": "issue_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "release_id": {
+          "name": "release_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_type": {
+          "name": "event_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "send_at": {
+          "name": "send_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "held_email_user_event_idx": {
+          "name": "held_email_user_event_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "held_email_send_idx": {
+          "name": "held_email_send_idx",
+          "columns": [
+            {
+              "expression": "send_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "held_email_issue_idx": {
+          "name": "held_email_issue_idx",
+          "columns": [
+            {
+              "expression": "issue_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "held_email_release_idx": {
+          "name": "held_email_release_idx",
+          "columns": [
+            {
+              "expression": "release_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "held_email_user_id_user_id_fk": {
+          "name": "held_email_user_id_user_id_fk",
+          "tableFrom": "held_email",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "held_email_issue_id_issue_id_fk": {
+          "name": "held_email_issue_id_issue_id_fk",
+          "tableFrom": "held_email",
+          "tableTo": "issue",
+          "columnsFrom": [
+            "issue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "held_email_release_id_release_id_fk": {
+          "name": "held_email_release_id_release_id_fk",
+          "tableFrom": "held_email",
+          "tableTo": "release",
+          "columnsFrom": [
+            "release_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "held_email_actor_id_user_id_fk": {
+          "name": "held_email_actor_id_user_id_fk",
+          "tableFrom": "held_email",
+          "tableTo": "user",
+          "columnsFrom": [
+            "actor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "held_email_subject_check": {
+          "name": "held_email_subject_check",
+          "value": "num_nonnulls(\"held_email\".\"issue_id\", \"held_email\".\"release_id\") = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.issue_subscription": {
       "name": "issue_subscription",
       "schema": "",
@@ -5737,6 +5929,19 @@
         "email": {
           "name": "email",
           "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mute": {
+          "name": "mute",
+          "type": "thread_mute",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "muted_until": {
+          "name": "muted_until",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -5827,7 +6032,13 @@
           "name": "issue_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "release_id": {
+          "name": "release_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "reason": {
           "name": "reason",
@@ -5885,6 +6096,42 @@
           "method": "btree",
           "with": {}
         },
+        "notification_user_release_idx": {
+          "name": "notification_user_release_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "release_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "notification_release_idx": {
+          "name": "notification_release_idx",
+          "columns": [
+            {
+              "expression": "release_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "notification_user_updated_idx": {
           "name": "notification_user_updated_idx",
           "columns": [
@@ -5934,6 +6181,19 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "notification_release_id_release_id_fk": {
+          "name": "notification_release_id_release_id_fk",
+          "tableFrom": "notification",
+          "tableTo": "release",
+          "columnsFrom": [
+            "release_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
         "notification_actor_id_user_id_fk": {
           "name": "notification_actor_id_user_id_fk",
           "tableFrom": "notification",
@@ -5951,7 +6211,191 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
+      "checkConstraints": {
+        "notification_subject_check": {
+          "name": "notification_subject_check",
+          "value": "num_nonnulls(\"notification\".\"issue_id\", \"notification\".\"release_id\") = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.notification_address": {
+      "name": "notification_address",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email_id": {
+          "name": "email_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "notification_address_user_id_user_id_fk": {
+          "name": "notification_address_user_id_user_id_fk",
+          "tableFrom": "notification_address",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "notification_address_organization_id_organization_id_fk": {
+          "name": "notification_address_organization_id_organization_id_fk",
+          "tableFrom": "notification_address",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "notification_address_email_id_user_email_id_fk": {
+          "name": "notification_address_email_id_user_email_id_fk",
+          "tableFrom": "notification_address",
+          "tableTo": "user_email",
+          "columnsFrom": [
+            "email_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "notification_address_user_id_organization_id_pk": {
+          "name": "notification_address_user_id_organization_id_pk",
+          "columns": [
+            "user_id",
+            "organization_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.notification_settings": {
+      "name": "notification_settings",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email_reasons": {
+          "name": "email_reasons",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{\"assigned\",\"mentioned\",\"team_mentioned\",\"review_requested\",\"participating\"}'"
+        },
+        "email_events": {
+          "name": "email_events",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{\"opened\",\"commented\",\"reviewed\",\"assigned\",\"closed\",\"released\"}'"
+        },
+        "digest": {
+          "name": "digest",
+          "type": "email_digest",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'off'"
+        },
+        "digest_hour": {
+          "name": "digest_hour",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 8
+        },
+        "quiet_start": {
+          "name": "quiet_start",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quiet_end": {
+          "name": "quiet_end",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "time_zone": {
+          "name": "time_zone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'UTC'"
+        },
+        "auto_watch_created": {
+          "name": "auto_watch_created",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "auto_watch_joined": {
+          "name": "auto_watch_joined",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "notification_settings_user_id_user_id_fk": {
+          "name": "notification_settings_user_id_user_id_fk",
+          "tableFrom": "notification_settings",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "notification_settings_quiet_check": {
+          "name": "notification_settings_quiet_check",
+          "value": "(\"notification_settings\".\"quiet_start\" is null) = (\"notification_settings\".\"quiet_end\" is null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.outbox_event": {
@@ -6102,6 +6546,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "email_events": {
+          "name": "email_events",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "activities": {
+          "name": "activities",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6161,6 +6617,91 @@
           "columns": [
             "user_id",
             "repository_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.repository_watch_label": {
+      "name": "repository_watch_label",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repository_id": {
+          "name": "repository_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label_id": {
+          "name": "label_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "repository_watch_label_label_idx": {
+          "name": "repository_watch_label_label_idx",
+          "columns": [
+            {
+              "expression": "label_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "repository_watch_label_label_id_label_id_fk": {
+          "name": "repository_watch_label_label_id_label_id_fk",
+          "tableFrom": "repository_watch_label",
+          "tableTo": "label",
+          "columnsFrom": [
+            "label_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "repository_watch_label_watch_fk": {
+          "name": "repository_watch_label_watch_fk",
+          "tableFrom": "repository_watch_label",
+          "tableTo": "repository_watch",
+          "columnsFrom": [
+            "user_id",
+            "repository_id"
+          ],
+          "columnsTo": [
+            "user_id",
+            "repository_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "repository_watch_label_user_id_repository_id_label_id_pk": {
+          "name": "repository_watch_label_user_id_repository_id_label_id_pk",
+          "columns": [
+            "user_id",
+            "repository_id",
+            "label_id"
           ]
         }
       },
@@ -12513,6 +13054,15 @@
         "closed"
       ]
     },
+    "public.email_digest": {
+      "name": "email_digest",
+      "schema": "public",
+      "values": [
+        "off",
+        "hourly",
+        "daily"
+      ]
+    },
     "public.notification_reason": {
       "name": "notification_reason",
       "schema": "public",
@@ -12531,7 +13081,17 @@
       "schema": "public",
       "values": [
         "all",
-        "ignore"
+        "ignore",
+        "custom"
+      ]
+    },
+    "public.thread_mute": {
+      "name": "thread_mute",
+      "schema": "public",
+      "values": [
+        "mention",
+        "close",
+        "date"
       ]
     },
     "public.organization_oauth_app_state": {

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import DataLoader from 'dataloader';
 
+import { groupBy } from '../../../../lib/group-by.js';
 import { blameAges } from '../../../../lib/git/blame/blame-ages.js';
 import { readSignedCommits } from '../../../../lib/git/commits/commit-signature.js';
 import {
@@ -443,17 +444,6 @@ export class GitObjectNodesService {
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-// ponytail: Map.groupBy once the compile target reaches ES2024.
-function groupBy<T>(items: readonly T[], by: (item: T) => string) {
-  const groups = new Map<string, T[]>();
-  for (const item of items) {
-    const group = groups.get(by(item));
-    if (group) group.push(item);
-    else groups.set(by(item), [item]);
-  }
-  return groups;
-}
 
 interface SignatureKey {
   repositoryGhostId: string;

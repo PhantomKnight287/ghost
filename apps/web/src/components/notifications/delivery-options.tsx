@@ -7,19 +7,27 @@ import {
 /** Where activity someone follows reaches them, for the menus of a watched repository and a subscribed thread. */
 export function DeliveryOptions({
   email,
+  emailDefault,
   onEmailChange,
 }: {
-  email: boolean;
-  onEmailChange: (email: boolean) => void;
+  /** Null follows `emailDefault`. */
+  email: boolean | null;
+  emailDefault: boolean;
+  onEmailChange: (email: boolean | null) => void;
 }) {
   return (
     <DropdownMenuRadioGroup
-      value={email ? "email" : "inbox"}
-      onValueChange={(next) => onEmailChange(next === "email")}
+      value={String(email)}
+      onValueChange={(next) =>
+        onEmailChange(next === "null" ? null : next === "true")
+      }
     >
       <DropdownMenuLabel>Notify me in</DropdownMenuLabel>
-      <DropdownMenuRadioItem value="inbox">Inbox</DropdownMenuRadioItem>
-      <DropdownMenuRadioItem value="email">
+      <DropdownMenuRadioItem value="null">
+        My default ({emailDefault ? "inbox and email" : "inbox"})
+      </DropdownMenuRadioItem>
+      <DropdownMenuRadioItem value="false">Inbox</DropdownMenuRadioItem>
+      <DropdownMenuRadioItem value="true">
         Inbox and email
       </DropdownMenuRadioItem>
     </DropdownMenuRadioGroup>

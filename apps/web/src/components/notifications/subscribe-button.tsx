@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, BellRing } from "lucide-react";
+import { Bell, BellMinus, BellOff, BellRing } from "lucide-react";
 import { useAction } from "next-safe-action/hooks";
 import { toast } from "sonner";
 
@@ -10,25 +10,29 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 
 import { setThreadSubscription } from "./actions";
+import type { ThreadSubscriptionState } from "./common";
 import { DeliveryOptions } from "./delivery-options";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function SubscribeButton({
   username,
   repo,
   number,
-  subscribed,
-  email,
+  subscription: { subscribed, email, emailDefault, mute, mutedUntil },
 }: {
   username: string;
   repo: string;
   number: number;
-  subscribed: boolean;
-  email: boolean;
+  subscription: ThreadSubscriptionState;
 }) {
   const { execute, isExecuting } = useAction(setThreadSubscription, {
     onError: ({ error }) =>
@@ -51,6 +55,21 @@ export function SubscribeButton({
     );
   }
 
+  const until =
+    mute === "mention"
+      ? "you are mentioned"
+      : mute === "close"
+        ? "it closes"
+        : mutedUntil && new Date(mutedUntil).toLocaleString();
+  const muteFor = (days: number) =>
+    execute({
+      ...thread,
+      subscribed: true,
+      mute: "date",
+      mutedUntil: new Date(Date.now() + days * DAY_MS).toISOString(),
+    });
+  const Icon = mute ? BellMinus : BellRing;
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -58,20 +77,66 @@ export function SubscribeButton({
           variant="outline"
           size="sm"
           disabled={isExecuting}
-          title="You are notified about activity here."
+          // The server cannot know the reader's time zone.
+          suppressHydrationWarning
+          title={
+            mute
+              ? `Muted until ${until}.`
+              : "You are notified about activity here."
+          }
         >
-          {isExecuting ? <Spinner /> : <BellRing data-icon="inline-start" />}
-          Subscribed
+          {isExecuting ? <Spinner /> : <Icon data-icon="inline-start" />}
+          {mute ? "Muted" : "Subscribed"}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuContent align="end" className="w-60">
         <DeliveryOptions
           email={email}
+          emailDefault={emailDefault}
           onEmailChange={(next) =>
             execute({ ...thread, subscribed: true, email: next })
           }
         />
         <DropdownMenuSeparator />
+        {mute ? (
+          <DropdownMenuItem
+            onSelect={() =>
+              execute({ ...thread, subscribed: true, mute: null })
+            }
+          >
+            <BellRing />
+            Unmute
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <BellMinus />
+              Mute
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem
+                onSelect={() =>
+                  execute({ ...thread, subscribed: true, mute: "mention" })
+                }
+              >
+                Until I am mentioned
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  execute({ ...thread, subscribed: true, mute: "close" })
+                }
+              >
+                Until it closes
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => muteFor(1)}>
+                For a day
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => muteFor(7)}>
+                For a week
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
         <DropdownMenuItem
           onSelect={() => execute({ ...thread, subscribed: false })}
         >

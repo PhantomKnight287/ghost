@@ -1,7 +1,7 @@
 import { type Database, schema } from '@ghost/db';
 import { parseReferences, type Reference } from '@ghost/references';
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
+import { Inject, Injectable } from '@nestjs/common';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import type {
@@ -11,12 +11,15 @@ import type {
 } from '../../lib/events/events.js';
 import { repositoryFullNameOf } from '../../lib/repositories/access/repository-access.js';
 import { teamSlug } from '../../lib/organizations/team-slug.js';
-import { MailService, type ThreadTemplate } from '../../mail/mail.service.js';
-import type { NotificationReason } from '../../mail/components/thread.js';
+import type { NotificationTemplate } from '../../mail/mail.service.js';
+import type { NotificationReason } from '../../lib/notifications/email-choice.js';
 import { RepositoryAccessService } from '../git/repository-access/repository-access.service.js';
 import { excluded } from '../../lib/db/sql.js';
-import { threadEmails } from '../../lib/notifications/follower-email.js';
-import { errorMessage } from '../../lib/error-message.js';
+import {
+  NotificationEmailsService,
+  type NotificationEmail,
+  type NotificationSubject,
+} from './notification-emails.service.js';
 
 // The rest reach webhooks only.
 const notifyingEvents = [
@@ -24,6 +27,7 @@ const notifyingEvents = [
   'issue.closed',
   'issue.reopened',
   'issue.assigned',
+  'issue.labeled',
   'issue.commented',
   'issue.edited',
   'issue.comment_edited',
@@ -43,13 +47,6 @@ type ThreadEvent = Extract<
 function notifies(event: StoredEvent): event is StoredEvent & ThreadEvent {
   return (notifyingEvents as readonly string[]).includes(event.type);
 }
-
-// Reasons that come from following a thread or repository, which email only those who want it.
-const followingReasons: readonly NotificationReason[] = [
-  'author',
-  'subscribed',
-  'watching',
-];
 
 // Long enough to read the point of a comment in the email, short enough that nobody reads a whole essay there.
 const EXCERPT_LENGTH = 1000;
@@ -74,21 +71,25 @@ type Activity = {
   reviewRequestedIds: string[];
   /** Whether the actor joined the conversation, and so subscribes to it. */
   participates: boolean;
-  template: ThreadTemplate;
+  /** Set when a label was added, which only watches filtered to it hear about. */
+  labelId?: string;
+  template: NotificationTemplate;
   context: Record<string, unknown>;
 };
 
 @Injectable()
 export class NotifierService {
-  private readonly logger = new Logger(NotifierService.name);
-
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly access: RepositoryAccessService,
-    private readonly mail: MailService,
+    private readonly emails: NotificationEmailsService,
   ) {}
 
   async handle(event: StoredEvent) {
+    if (event.type === 'release.published') {
+      await this.releasePublished(event, event.payload.releaseId);
+      return;
+    }
     if (!notifies(event)) return;
     const thread = await this.loadThread(event.payload.issueId);
     if (!thread) return;
@@ -96,21 +97,58 @@ export class NotifierService {
     if (!activity) return;
 
     const recipients = await this.recipientsOf(event, thread, activity);
-    if (recipients.size === 0) return;
+    const about = {
+      issueId: thread.id,
+      releaseId: null,
+      repositoryId: thread.repositoryId,
+      organizationId: thread.organizationId,
+    };
+    // a title is user input, and a line break in a header would start a new one
+    const title = thread.title.replace(/[\r\n]+/g, ' ');
+    await this.notify(event, about, recipients, {
+      template: activity.template,
+      subject: (reason, actor) =>
+        reason === 'review_requested'
+          ? `@${actor} requested your review on: ${title} (#${thread.number})`
+          : `[${thread.repository}] ${title} (#${thread.number})`,
+      context: {
+        ...activity.context,
+        repository: thread.repository,
+        number: thread.number,
+        title: thread.title,
+        isPullRequest: thread.isPullRequest,
+        path: `/${thread.repository}/${thread.isPullRequest ? 'pull' : 'issues'}/${thread.number}`,
+      },
+    });
+  }
 
+  /** Fills the inbox, then emails whoever wants it. */
+  private async notify(
+    event: StoredEvent,
+    about: NotificationSubject,
+    recipients: Map<string, NotificationReason>,
+    email: NotificationEmail,
+  ) {
+    if (recipients.size === 0) return;
     await this.db
       .insert(schema.notification)
       .values(
         [...recipients].map(([userId, reason]) => ({
           userId,
-          issueId: thread.id,
+          issueId: about.issueId,
+          releaseId: about.releaseId,
           reason,
           eventType: event.type,
           actorId: event.actorId,
         })),
       )
       .onConflictDoUpdate({
-        target: [schema.notification.userId, schema.notification.issueId],
+        target: [
+          schema.notification.userId,
+          about.issueId
+            ? schema.notification.issueId
+            : schema.notification.releaseId,
+        ],
         set: {
           reason: excluded(schema.notification.reason),
           eventType: excluded(schema.notification.eventType),
@@ -119,8 +157,81 @@ export class NotifierService {
           updatedAt: sql`now()`,
         },
       });
+    await this.emails.send(event, about, recipients, email);
+  }
 
-    await this.email(event, thread, activity, recipients);
+  /** Goes to whoever watches the repository's releases. A release that is gone or back to a draft by now notifies nobody. */
+  private async releasePublished(event: StoredEvent, releaseId: string) {
+    const [release] = await this.db
+      .select({
+        tagName: schema.release.tagName,
+        title: sql<string>`coalesce(${schema.release.name}, ${schema.release.tagName})`,
+        body: schema.release.body,
+        repositoryId: schema.release.repositoryId,
+        organizationId: schema.repository.organizationId,
+        repository: repositoryFullNameOf(
+          schema.user,
+          schema.organization,
+          schema.repository,
+        ),
+      })
+      .from(schema.release)
+      .innerJoin(
+        schema.repository,
+        eq(schema.repository.id, schema.release.repositoryId),
+      )
+      .innerJoin(schema.user, eq(schema.user.id, schema.repository.ownerId))
+      .leftJoin(
+        schema.organization,
+        eq(schema.organization.id, schema.repository.organizationId),
+      )
+      .where(
+        and(
+          eq(schema.release.id, releaseId),
+          eq(schema.release.isDraft, false),
+        ),
+      );
+    if (!release) return;
+
+    const watchers = await this.db
+      .select({ userId: schema.repositoryWatch.userId })
+      .from(schema.repositoryWatch)
+      .where(
+        and(
+          eq(schema.repositoryWatch.repositoryId, release.repositoryId),
+          sql`(${schema.repositoryWatch.level} = 'all' or (${schema.repositoryWatch.level} = 'custom' and 'releases' = any(${schema.repositoryWatch.activities})))`,
+        ),
+      );
+    const recipients = new Map<string, NotificationReason>();
+    for (const { userId } of watchers) {
+      if (
+        userId !== event.actorId &&
+        (await this.access.canRead(release.repositoryId, userId))
+      )
+        recipients.set(userId, 'watching');
+    }
+    const title = release.title.replace(/[\r\n]+/g, ' ');
+    await this.notify(
+      event,
+      {
+        issueId: null,
+        releaseId,
+        repositoryId: release.repositoryId,
+        organizationId: release.organizationId,
+      },
+      recipients,
+      {
+        template: 'release-published',
+        subject: () => `[${release.repository}] Release: ${title}`,
+        context: {
+          repository: release.repository,
+          tagName: release.tagName,
+          title: release.title,
+          body: release.body && excerpt(release.body),
+          path: `/${release.repository}/releases/tag/${encodeURIComponent(release.tagName)}`,
+        },
+      },
+    );
   }
 
   private async loadThread(issueId: string) {
@@ -258,6 +369,22 @@ export class NotifierService {
           context: { body: excerpt(body.to), file: null, edited: true },
         };
       }
+      case 'issue.labeled': {
+        const [label] = await this.db
+          .select({ name: schema.label.name })
+          .from(schema.label)
+          .where(eq(schema.label.id, event.payload.labelId));
+        if (!label) return null;
+        return {
+          text: null,
+          labelId: event.payload.labelId,
+          assigneeIds: [],
+          reviewRequestedIds: [],
+          participates: false,
+          template: 'thread-labeled',
+          context: { label: label.name },
+        };
+      }
       case 'issue.assigned': {
         const [assignee] = await this.db
           .select({ username: schema.user.username })
@@ -373,11 +500,17 @@ export class NotifierService {
         });
     }
 
+    await this.liftMutes(event, thread, [...direct.keys()]);
+
+    const kind = thread.isPullRequest ? 'pull_requests' : 'issues';
+    const filter = sql`from ${schema.repositoryWatchLabel} f where f.user_id = ${schema.repositoryWatch.userId} and f.repository_id = ${schema.repositoryWatch.repositoryId}`;
+    const matching = sql`select min(f.label_id) from ${schema.repositoryWatchLabel} f join ${schema.issueLabel} l on l.label_id = f.label_id and l.issue_id = ${thread.id} where f.user_id = ${schema.repositoryWatch.userId} and f.repository_id = ${schema.repositoryWatch.repositoryId}`;
+    const custom = sql`${schema.repositoryWatch.level} = 'custom' and ${kind} = any(${schema.repositoryWatch.activities})`;
     const [followers, watches] = await Promise.all([
       this.db
         .select({
           userId: schema.issueSubscription.userId,
-          subscribed: schema.issueSubscription.subscribed,
+          hears: sql<boolean>`${schema.issueSubscription.subscribed} and ${schema.issueSubscription.mute} is null or ${schema.issueSubscription.subscribed} and ${schema.issueSubscription.mute} = 'date' and ${schema.issueSubscription.mutedUntil} <= now()`,
         })
         .from(schema.issueSubscription)
         .where(eq(schema.issueSubscription.issueId, thread.id)),
@@ -385,6 +518,10 @@ export class NotifierService {
         .select({
           userId: schema.repositoryWatch.userId,
           level: schema.repositoryWatch.level,
+          // Several labels added at once are an event each; only the first that matches counts, or each would send an email.
+          hears: activity.labelId
+            ? sql<boolean>`${custom} and coalesce((${matching}) = ${activity.labelId}, false)`
+            : sql<boolean>`${schema.repositoryWatch.level} = 'all' or (${custom} and (not exists (select 1 ${filter}) or (${matching}) is not null))`,
         })
         .from(schema.repositoryWatch)
         .where(eq(schema.repositoryWatch.repositoryId, thread.repositoryId)),
@@ -392,25 +529,24 @@ export class NotifierService {
 
     // an edit is news only to those it newly mentions
     const isEdit = activity.replaced !== undefined;
-    const subscribed = new Map(
-      (isEdit ? [] : followers).map((row) => [row.userId, row.subscribed]),
-    );
     const ignoring = new Set(
       watches.filter((row) => row.level === 'ignore').map((row) => row.userId),
     );
     const indirect = new Map<string, NotificationReason>();
-    for (const [userId, isSubscribed] of subscribed) {
-      if (isSubscribed) {
-        indirect.set(
-          userId,
-          userId === thread.authorId ? 'author' : 'subscribed',
-        );
+    if (!isEdit) {
+      for (const { userId, hears } of watches) {
+        if (hears) indirect.set(userId, 'watching');
       }
-    }
-    for (const { userId, level } of watches) {
-      // an explicit unsubscribe silences watching too
-      if (level === 'all' && !isEdit && !subscribed.has(userId))
-        indirect.set(userId, 'watching');
+      // a thread's own subscription, unsubscribing and muting included, decides over watching
+      for (const { userId, hears } of followers) {
+        indirect.delete(userId);
+        if (hears && !activity.labelId) {
+          indirect.set(
+            userId,
+            userId === thread.authorId ? 'author' : 'subscribed',
+          );
+        }
+      }
     }
 
     const recipients = new Map(direct);
@@ -496,79 +632,28 @@ export class NotifierService {
     return { users: users.map((user) => user.id), teams };
   }
 
-  /** Followers only if they chose email. Only to verified addresses, so nobody can sign up with someone else's address and have Ghost mail them. Best effort: a failed send is logged and skipped. */
-  private async email(
-    event: ThreadEvent & { id: string },
+  /** Ends the mutes this event was awaited by, before it looks for who to notify. */
+  private async liftMutes(
+    event: ThreadEvent,
     thread: Thread,
-    activity: Activity,
-    recipients: Map<string, NotificationReason>,
+    directIds: string[],
   ) {
-    const direct = [...recipients]
-      .filter(([, reason]) => !followingReasons.includes(reason))
-      .map(([userId]) => userId);
-    const [people, actor] = await Promise.all([
-      this.db
-        .select({ id: schema.user.id, email: schema.user.email })
-        .from(schema.user)
-        .leftJoin(
-          schema.issueSubscription,
-          and(
-            eq(schema.issueSubscription.userId, schema.user.id),
-            eq(schema.issueSubscription.issueId, thread.id),
-          ),
-        )
-        .leftJoin(
-          schema.repositoryWatch,
-          and(
-            eq(schema.repositoryWatch.userId, schema.user.id),
-            eq(schema.repositoryWatch.repositoryId, thread.repositoryId),
-          ),
-        )
-        .where(
-          and(
-            inArray(schema.user.id, [...recipients.keys()]),
-            eq(schema.user.emailVerified, true),
-            or(inArray(schema.user.id, direct), threadEmails),
-          ),
+    const mutes = this.db.update(schema.issueSubscription).set({ mute: null });
+    if (event.type === 'issue.closed' || event.type === 'pull_request.merged') {
+      await mutes.where(
+        and(
+          eq(schema.issueSubscription.issueId, thread.id),
+          eq(schema.issueSubscription.mute, 'close'),
         ),
-      event.actorId
-        ? this.db
-            .select({ username: schema.user.username })
-            .from(schema.user)
-            .where(eq(schema.user.id, event.actorId))
-            .then(([row]) => row?.username)
-        : undefined,
-    ]);
-
-    const kind = thread.isPullRequest ? 'pull' : 'issues';
-    const title = thread.title.replace(/[\r\n]+/g, ' ');
-    for (const person of people) {
-      try {
-        await this.mail.sendThreadEmail(person.email, {
-          template: activity.template,
-          threadId: thread.id,
-          idempotencyKey: `${event.id}:${person.id}`,
-          // a title is user input, and a line break in a header would start a new one
-          subject:
-            recipients.get(person.id) === 'review_requested'
-              ? `@${actor ?? 'Someone'} requested your review on: ${title} (#${thread.number})`
-              : `[${thread.repository}] ${title} (#${thread.number})`,
-          context: {
-            ...activity.context,
-            repository: thread.repository,
-            number: thread.number,
-            title: thread.title,
-            isPullRequest: thread.isPullRequest,
-            path: `/${thread.repository}/${kind}/${thread.number}`,
-            reason: recipients.get(person.id),
-            actor: actor ?? 'Someone',
-          },
-        });
-      } catch (error) {
-        this.logger.warn(
-          `Emailing ${person.id} about ${event.type} on ${thread.id} failed: ${errorMessage(error)}`,
-        );
-      }
+      );
+    } else if (directIds.length > 0) {
+      await mutes.where(
+        and(
+          eq(schema.issueSubscription.issueId, thread.id),
+          inArray(schema.issueSubscription.userId, directIds),
+          eq(schema.issueSubscription.mute, 'mention'),
+        ),
+      );
     }
   }
 }

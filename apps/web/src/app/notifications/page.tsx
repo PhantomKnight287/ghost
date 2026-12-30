@@ -53,7 +53,7 @@ export default async function NotificationsPage({
               {all ? "No notifications yet" : "You are all caught up"}
             </EmptyTitle>
             <EmptyDescription>
-              Mentions, assignments and activity on threads you follow show up
+              Mentions, assignments and activity on what you follow show up
               here.
             </EmptyDescription>
           </EmptyHeader>
