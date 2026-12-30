@@ -78,10 +78,13 @@ export type ReleaseOrder = {
   direction: 'asc' | 'desc';
 };
 
-/** Newest published release that is neither a draft nor a prerelease. */
+/** The release last made the latest, which publishing does unless told otherwise; never a draft or a prerelease. */
 function latestReleaseId(repositoryId: string) {
-  return sql`(select ${schema.release.id} from ${schema.release} where ${schema.release.repositoryId} = ${repositoryId} and not ${schema.release.isDraft} and not ${schema.release.isPrerelease} order by ${schema.release.publishedAt} desc, ${schema.release.id} desc limit 1)`;
+  return sql`(select ${schema.release.id} from ${schema.release} where ${schema.release.repositoryId} = ${repositoryId} and not ${schema.release.isDraft} and not ${schema.release.isPrerelease} order by ${schema.release.latestAt} desc nulls last, ${schema.release.publishedAt} desc, ${schema.release.id} desc limit 1)`;
 }
+
+const isLatestIn = (repositoryId: string) =>
+  sql<boolean>`coalesce(${schema.release.id} = ${latestReleaseId(repositoryId)}, false)`;
 
 @Injectable()
 export class ReleasesService {
@@ -191,10 +194,12 @@ export class ReleasesService {
   /** A tag that does not exist yet is created first, annotated, through the same commit point a push uses. */
   async createRelease({
     body,
+    makeLatest = true,
     ...target
   }: RepositoryRef & {
     requesterId: string;
     body: CreateReleaseRequestDTO;
+    makeLatest?: boolean;
   }): Promise<ReleaseDTO> {
     const repository = await this.access.authorize({
       ...target,
@@ -258,6 +263,7 @@ export class ReleasesService {
           isPrerelease: body.isPrerelease ?? false,
           authorId: target.requesterId,
           publishedAt: isDraft ? null : new Date(),
+          latestAt: isDraft || !makeLatest ? null : new Date(),
         })
         .onConflictDoNothing()
         .returning({ id: schema.release.id });
@@ -282,14 +288,17 @@ export class ReleasesService {
     return this.readOne(repository, eq(schema.release.id, created.id));
   }
 
+  /** `makeLatest` left out keeps the mark where it is, except that a draft takes it when first published. */
   async updateRelease({
     id,
     body,
+    makeLatest,
     ...target
   }: RepositoryRef & {
     id: string;
     requesterId: string;
     body: UpdateReleaseRequestDTO;
+    makeLatest?: boolean;
   }): Promise<ReleaseDTO> {
     const repository = await this.access.authorize({
       ...target,
@@ -298,11 +307,20 @@ export class ReleasesService {
 
     const updated = await this.db.transaction(async (tx) => {
       const [before] = await tx
-        .select(editableColumns)
+        .select({ ...editableColumns, publishedAt: schema.release.publishedAt })
         .from(schema.release)
         .where(this.ownRelease(repository, id))
         .for('update');
       if (!before) throw new ReleaseNotFoundError();
+      const staysDraft = body.isDraft ?? before.isDraft;
+      const isLatest = async () => {
+        const [found] = await tx
+          .select({ latest: isLatestIn(repository.id) })
+          .from(schema.release)
+          .where(this.ownRelease(repository, id));
+        return found?.latest ?? false;
+      };
+      const wasLatest = makeLatest !== undefined && (await isLatest());
 
       const [row] = await tx
         .update(schema.release)
@@ -319,6 +337,11 @@ export class ReleasesService {
           ...(body.isDraft === false && {
             publishedAt: sql`coalesce(${schema.release.publishedAt}, now())`,
           }),
+          ...(makeLatest === undefined &&
+            before.publishedAt === null &&
+            !staysDraft && { latestAt: new Date() }),
+          ...(makeLatest === true && !staysDraft && { latestAt: new Date() }),
+          ...(makeLatest === false && { latestAt: null }),
         })
         .where(this.ownRelease(repository, id))
         .returning({ id: schema.release.id, ...editableColumns });
@@ -328,7 +351,7 @@ export class ReleasesService {
         actorId: target.requesterId,
       };
       // GitHub sends `edited` only for a change, so publishing an already published release again is silent.
-      const changes = await recordEdit(tx, {
+      const edited = await recordEdit(tx, {
         repositoryId: repository.id,
         targetType: 'release',
         targetId: row.id,
@@ -341,7 +364,15 @@ export class ReleasesService {
           isPrerelease: row.isPrerelease,
         },
       });
-      if (changes) {
+      // The mark is not text whose earlier versions are kept, so it is only told of.
+      const latest = makeLatest !== undefined && (await isLatest());
+      const changes = {
+        ...edited,
+        ...(latest !== wasLatest && {
+          isLatest: { from: wasLatest, to: latest },
+        }),
+      };
+      if (Object.keys(changes).length > 0) {
         await publishEvent(tx, {
           type: 'release.edited',
           ...event,
@@ -372,11 +403,7 @@ export class ReleasesService {
     });
 
     const [release] = await this.db
-      .select({
-        id: schema.release.id,
-        tagName: schema.release.tagName,
-        name: schema.release.name,
-      })
+      .select({ id: schema.release.id })
       .from(schema.release)
       .where(this.ownRelease(repository, id));
     if (!release) throw new ReleaseNotFoundError();
@@ -384,14 +411,24 @@ export class ReleasesService {
     // storage first: the rows go with the release, and an object nothing points at could never be found again
     await this.assets.removeAll(repository, release.id);
     await this.db.transaction(async (tx) => {
-      await tx.delete(schema.release).where(eq(schema.release.id, release.id));
+      // Read as it goes: it may have been published while its files were being removed.
+      const [deleted] = await tx
+        .delete(schema.release)
+        .where(eq(schema.release.id, release.id))
+        .returning({
+          id: schema.release.id,
+          tagName: schema.release.tagName,
+          name: schema.release.name,
+          isDraft: schema.release.isDraft,
+        });
+      if (!deleted) throw new ReleaseNotFoundError();
       // after the delete, which waits for an edit in flight to record itself
       await forgetEdits(tx, 'release', [release.id]);
       await publishEvent(tx, {
         type: 'release.deleted',
         repositoryId: repository.id,
         actorId: target.requesterId,
-        payload: { release },
+        payload: { release: deleted },
       });
     });
   }
@@ -576,7 +613,7 @@ export class ReleasesService {
         body: schema.release.body,
         isDraft: schema.release.isDraft,
         isPrerelease: schema.release.isPrerelease,
-        isLatest: sql<boolean>`coalesce(${schema.release.id} = ${latestReleaseId(repository.id)}, false)`,
+        isLatest: isLatestIn(repository.id),
         authorUsername: schema.user.username,
         authorName: schema.user.name,
         sourceCommitSha: schema.release.sourceCommitSha,

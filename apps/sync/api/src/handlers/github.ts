@@ -17,9 +17,10 @@ type GitHubPayload = {
   review?: { id: number };
   thread?: { comments: { id: number; in_reply_to_id?: number | null }[] };
   label?: { name: string };
-  changes?: { name?: { from: string } };
+  changes?: { name?: { from: string }; make_latest?: { to: boolean } };
   check_run?: { id: number };
   sha?: string;
+  release?: { id: number; tag_name: string; draft?: boolean };
 };
 
 const PULL_ACTIONS = new Set([
@@ -146,6 +147,25 @@ function actionOf(event: string, body: GitHubPayload): SyncAction | null {
     case "status":
       return body.sha
         ? { kind: "status", from: "github", sha: body.sha }
+        : null;
+    case "release":
+      if (!body.release) return null;
+      if (verb === "deleted")
+        // A draft is its own side's business, one taken back from a published release included.
+        return body.release.draft
+          ? null
+          : {
+              kind: "release_deleted",
+              from: "github",
+              key: String(body.release.id),
+            };
+      return verb === "published" || verb === "edited"
+        ? {
+            kind: "release",
+            from: "github",
+            tag: body.release.tag_name,
+            ...(body.changes?.make_latest?.to && { latest: true }),
+          }
         : null;
     default:
       return null;

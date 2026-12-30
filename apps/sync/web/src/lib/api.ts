@@ -48,7 +48,9 @@ export type LinkKind =
   | "review"
   | "review_comment"
   | "label"
-  | "check_run";
+  | "check_run"
+  | "release"
+  | "release_asset";
 /** Branches and tags in agreement, and paired items of each kind. */
 export type SyncCounts = { refs: number } & Partial<Record<LinkKind, number>>;
 export type SyncDetail = {

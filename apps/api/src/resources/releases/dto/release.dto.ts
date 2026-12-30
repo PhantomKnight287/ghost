@@ -130,7 +130,7 @@ export class ReleaseDTO {
 
   @ApiProperty({
     description:
-      'The most recently published release that is neither a draft nor a prerelease.',
+      'The most recently published release that is neither a draft nor a prerelease, unless another was chosen with `make_latest` through the GitHub-compatible API.',
   })
   @IsBoolean()
   isLatest: boolean;

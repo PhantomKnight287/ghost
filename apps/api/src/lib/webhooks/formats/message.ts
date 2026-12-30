@@ -355,6 +355,7 @@ export function messageOf(body: WebhookBody | WebhookPing): WebhookMessage {
             name: 'Name',
             isDraft: 'Draft',
             isPrerelease: 'Pre-release',
+            isLatest: 'Latest',
           }),
         ),
         changes && !changes.body ? null : body.release?.body,

@@ -95,7 +95,7 @@ It [showed up on Ghost](https://web.ghost.procrastinator.fyi/ghost/ghost/pull/34
 we [replied there](https://web.ghost.procrastinator.fyi/ghost/ghost/pull/340#discussion_rprc_qfqoxhla5nbgrtek062ti1e4),
 and the reply [went back to GitHub](https://github.com/PhantomKnight287/ghost/pull/332#discussion_r4988257662).
 
-Releases don't sync yet, though their tags do. The code is in
+Releases sync too, with their notes, files and latest mark. The code is in
 [`apps/sync`](apps/sync), and [the configuration guide](apps/docs/content/docs/self-hosting/configuration.mdx#ghost-sync)
 covers running it next to your own instance.
 

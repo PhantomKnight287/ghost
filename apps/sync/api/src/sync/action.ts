@@ -39,6 +39,10 @@ export type SyncAction =
       previousName?: string;
     }
   | { kind: "check_run"; from: Side; id: string }
+  /** `latest` when someone just made it the latest, which the state alone cannot tell from a host falling back to it. */
+  | { kind: "release"; from: Side; tag: string; latest?: true }
+  /** `key` is the release's id as `from`'s webhooks give it: another release may already stand on its tag. */
+  | { kind: "release_deleted"; from: Side; key: string }
   /** Every context's newest status on `sha` is copied at once, so repeated status events on one commit collapse into one waiting job. */
   | { kind: "status"; from: Side; sha: string }
   | { kind: "sync_check"; sha: string }

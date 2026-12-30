@@ -39,6 +39,8 @@ export const release = pgTable(
     authorId: text().references(() => user.id, { onDelete: "set null" }),
     // Null while a draft; set once, when it is first published.
     publishedAt: timestamp({ withTimezone: true }),
+    // When it became the latest release; the most recent one is. Null for one published without taking the mark.
+    latestAt: timestamp({ withTimezone: true }),
     // The commit the stored source archives were built from. A push can move the tag, so archives whose commit no longer matches it are stale.
     sourceCommitSha: text(),
     zipballSize: bigint({ mode: "number" }),

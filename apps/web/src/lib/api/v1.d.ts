@@ -6621,7 +6621,7 @@ export interface components {
             /** @description Only people who can write to the repository see drafts. */
             isDraft: boolean;
             isPrerelease: boolean;
-            /** @description The most recently published release that is neither a draft nor a prerelease. */
+            /** @description The most recently published release that is neither a draft nor a prerelease, unless another was chosen with `make_latest` through the GitHub-compatible API. */
             isLatest: boolean;
             /** @description Null once the author account is deleted. */
             authorUsername: string | null;
@@ -9776,7 +9776,7 @@ export interface components {
              */
             generate_release_notes?: boolean;
             /**
-             * @description Accepted and ignored: Ghost computes the latest release as the newest published one that is not a prerelease.
+             * @description `false` publishes without becoming the latest release. `legacy` reads as the default.
              * @default true
              * @enum {string}
              */
@@ -9797,7 +9797,7 @@ export interface components {
             draft?: boolean;
             prerelease?: boolean;
             /**
-             * @description Accepted and ignored, as on create.
+             * @description `true` makes a published release the latest, `false` gives that up. Left out, or `legacy`, it stays as it is.
              * @enum {string}
              */
             make_latest?: "true" | "false" | "legacy";

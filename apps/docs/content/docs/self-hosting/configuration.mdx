@@ -334,7 +334,8 @@ not imported.
 ## Ghost Sync
 
 Ghost Sync keeps a Ghost repository and a GitHub repository in sync, both
-ways: code, pull requests, reviews, issues, comments, labels and checks.
+ways: code, releases and their files, pull requests, reviews, issues, comments,
+labels and checks.
 People sign in to it with their Ghost account at `sync.<DOMAIN>`, connect
 GitHub, and pair two repositories they administer.
 
@@ -368,7 +369,17 @@ Turning it on takes two apps, both registered by hand:
 | Webhook URL | `https://api.sync.<DOMAIN>/webhooks/ghost` | `https://api.sync.<DOMAIN>/webhooks/github` |
 | Webhook secret | Generate one and keep it | Generate one and keep it |
 | Repository permissions | Contents, pull requests, issues, checks and statuses: write. Metadata: read | The same, plus administration: write, so Ghost Sync can create a repository for a new sync |
-| Events | Push, pull requests, pull request review threads, issues, labels, check suites, check runs, commit statuses and installations | Push, create, delete, pull request, issues, issue comment, label, pull request review, pull request review comment, pull request review thread, check run, status, installation and installation repositories |
+| Events | Push, pull requests, pull request review threads, issues, labels, check suites, check runs, commit statuses, releases and installations | Push, create, delete, pull request, issues, issue comment, label, pull request review, pull request review comment, pull request review thread, check run, status, release, installation and installation repositories |
+
+Apps registered before Ghost Sync copied releases lack the release events.
+Without them, deleting a release does not carry over and everything else about
+releases waits for the next reconcile.
+
+Upgrade Ghost's API first and let its `migrate` container finish, then upgrade
+`sync-api`: an older API ignores which release was chosen as the latest. Then add
+**releases** to the Ghost App's events
+and **Release** to the GitHub App's, then accept what the Ghost App now asks for
+[on each installation](/apps/installing#review-new-permissions).
 
 Generate a private key for each app and keep the `.pem` file: the setup
 script asks for its path and stores the key in `.env`.

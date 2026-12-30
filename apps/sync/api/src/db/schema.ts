@@ -28,7 +28,9 @@ export type LinkKind =
   | "review"
   | "review_comment"
   | "label"
-  | "check_run";
+  | "check_run"
+  | "release"
+  | "release_asset";
 type SyncedValue = string | boolean | string[] | null;
 /** An item's fields as both sides last agreed on them, so a later pass can tell which side changed since. A field is either its agreed value or the two values paired twins agreed to keep apart until either side changes. */
 export type SyncedFields = Record<

@@ -297,6 +297,41 @@ describe("Ghost events", () => {
       }),
       g({ kind: "status", from: "ghost", sha: "h1" }),
     ],
+    [
+      "release.published",
+      ghost("release.published", { release: { id: "r-1", tagName: "v1" } }),
+      g({ kind: "release", from: "ghost", tag: "v1" }),
+    ],
+    [
+      "release.edited",
+      ghost("release.edited", { release: { id: "r-1", tagName: "v1" } }),
+      g({ kind: "release", from: "ghost", tag: "v1" }),
+    ],
+    [
+      "release.deleted",
+      ghost("release.deleted", { release: { id: "r-1", tagName: "v1" } }),
+      g({ kind: "release_deleted", from: "ghost", key: "r-1" }),
+    ],
+    [
+      "release.edited to be the latest",
+      ghost("release.edited", {
+        release: { id: "r-1", tagName: "v1" },
+        changes: { isLatest: { from: false, to: true } },
+      }),
+      g({ kind: "release", from: "ghost", tag: "v1", latest: true }),
+    ],
+    [
+      "release.deleted for a draft",
+      ghost("release.deleted", {
+        release: { id: "r-1", tagName: "v1", isDraft: true },
+      }),
+      null,
+    ],
+    [
+      "release.created, which a draft sends too",
+      ghost("release.created", { release: { id: "r-1", tagName: "v1" } }),
+      null,
+    ],
   ];
   test.each(cases)("%s", (_, payload, expected) => {
     expect(handleGhost(String(payload.event), payload)).toEqual(
@@ -588,6 +623,45 @@ describe("GitHub events", () => {
       "status",
       github(undefined, { sha: "h1", context: "Vercel", state: "success" }),
       h({ kind: "status", from: "github", sha: "h1" }),
+    ],
+    [
+      "release published",
+      "release",
+      github("published", { release: { id: 7, tag_name: "v1" } }),
+      h({ kind: "release", from: "github", tag: "v1" }),
+    ],
+    [
+      "release edited",
+      "release",
+      github("edited", { release: { id: 7, tag_name: "v1" } }),
+      h({ kind: "release", from: "github", tag: "v1" }),
+    ],
+    [
+      "release deleted",
+      "release",
+      github("deleted", { release: { id: 7, tag_name: "v1" } }),
+      h({ kind: "release_deleted", from: "github", key: "7" }),
+    ],
+    [
+      "release made the latest",
+      "release",
+      github("edited", {
+        release: { id: 7, tag_name: "v1" },
+        changes: { make_latest: { to: true } },
+      }),
+      h({ kind: "release", from: "github", tag: "v1", latest: true }),
+    ],
+    [
+      "release deleted while a draft",
+      "release",
+      github("deleted", { release: { id: 7, tag_name: "v1", draft: true } }),
+      null,
+    ],
+    [
+      "release unpublished",
+      "release",
+      github("unpublished", { release: { id: 7, tag_name: "v1" } }),
+      null,
     ],
   ];
   test.each(cases)("%s", (_, event, payload, expected) => {

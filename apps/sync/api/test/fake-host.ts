@@ -85,6 +85,37 @@ type CheckRun = {
   detailsUrl: string | null;
   app: string;
 };
+type Asset = {
+  id: number;
+  name: string;
+  label: string | null;
+  contentType: string;
+  content: string;
+  uploader: string;
+};
+type Release = {
+  id: number;
+  uuid: string;
+  tag: string;
+  name: string;
+  body: string;
+  draft: boolean;
+  prerelease: boolean;
+  author: string;
+  publishedAt: Date | null;
+  updatedAt: Date;
+  /** When it was made the latest; null for one published with `make_latest: "false"`. */
+  latestAt: number | null;
+  assets: Asset[];
+};
+type ReleaseBody = Partial<{
+  tag_name: string;
+  name: string;
+  body: string;
+  draft: boolean;
+  prerelease: boolean;
+  make_latest: "true" | "false" | "legacy";
+}>;
 export type Repo = {
   id: number;
   uuid: string;
@@ -103,6 +134,7 @@ export type Repo = {
   reviewComments: ReviewComment[];
   checkRuns: CheckRun[];
   statuses: Status[];
+  releases: Release[];
 };
 type Actor =
   | { kind: "user"; login: string }
@@ -145,8 +177,18 @@ export function createFakeHost(opts: {
   const tokens = new Map<string, Actor>();
   const pending: Request[] = [];
   let ids = 1000;
+  let marks = 0;
   let installed = true;
-  const settings = { refuseDeleteIssue: false };
+  const settings = {
+    refuseDeleteIssue: false,
+    refuseUploads: false,
+    refuseReleases: false,
+    refusePublishing: false,
+    /** The status uploads fail with, as in an outage. */
+    failUploads: null as 408 | 502 | null,
+    /** GitHub's immutable releases: files are fixed once published. */
+    immutable: false,
+  };
 
   const nodeId = (
     prefix: string,
@@ -473,6 +515,226 @@ export function createFakeHost(opts: {
       statuses: [],
       total_count: 0,
     });
+  });
+
+  const assetJson = (asset: Asset) => ({
+    id: asset.id,
+    name: asset.name,
+    label: asset.label,
+    state: "uploaded",
+    content_type: asset.contentType,
+    size: asset.content.length,
+    uploader: { login: asset.uploader },
+  });
+  const releaseJson = (repo: Repo, release: Release) => ({
+    id: release.id,
+    node_id: nodeId("RE", release),
+    tag_name: release.tag,
+    name: release.name || (ghost ? null : ""),
+    body: release.body || (ghost ? null : ""),
+    draft: release.draft,
+    prerelease: release.prerelease,
+    published_at: release.publishedAt?.toISOString() ?? null,
+    updated_at: release.updatedAt.toISOString(),
+    upload_url: `${origin}${ghost ? "/api" : ""}/uploads/repos/${repo.fullName}/releases/${release.id}/assets{?name,label}`,
+    author: { login: release.author },
+    assets: release.assets.map(assetJson),
+  });
+  const latestOf = (repo: Repo) =>
+    repo.releases
+      .filter((each) => !each.draft && !each.prerelease)
+      .sort(
+        (a, b) =>
+          (b.latestAt ?? 0) - (a.latestAt ?? 0) ||
+          Number(b.publishedAt) - Number(a.publishedAt) ||
+          b.id - a.id,
+      )[0];
+  function emitRelease(
+    repo: Repo,
+    release: Release,
+    verb: string,
+    actor: string,
+    changes?: { ghost: object; github: object },
+  ) {
+    emit(repo, actor, `release.${verb}`, "release", {
+      ghost: {
+        release: {
+          id: release.uuid,
+          tagName: release.tag,
+          isDraft: release.draft,
+        },
+        changes: changes?.ghost,
+      },
+      github: {
+        action: verb,
+        release: {
+          id: release.id,
+          tag_name: release.tag,
+          draft: release.draft,
+        },
+        changes: changes?.github,
+      },
+    });
+  }
+  const releaseOf = (repo: Repo, id: string) =>
+    repo.releases.find((each) => each.id === Number(id));
+  const refused = (
+    c: { json: (body: unknown, status: 422) => Response },
+    message: string,
+  ) => c.json({ message }, 422);
+
+  api.get("/repos/:owner/:name/releases", (c) => {
+    const repo = c.get("repo");
+    if (settings.refuseReleases) return c.json({ message: "Forbidden" }, 403);
+    return c.json(
+      repo.releases.toReversed().map((each) => releaseJson(repo, each)),
+    );
+  });
+  api.get("/repos/:owner/:name/releases/latest", (c) => {
+    const latest = latestOf(c.get("repo"));
+    return latest ? c.json(releaseJson(c.get("repo"), latest)) : notFound(c);
+  });
+  api.get("/repos/:owner/:name/releases/tags/:tag{.+}", (c) => {
+    const tag = decodeURIComponent(c.req.param("tag"));
+    const found = c
+      .get("repo")
+      .releases.find((each) => each.tag === tag && !each.draft);
+    return found ? c.json(releaseJson(c.get("repo"), found)) : notFound(c);
+  });
+  api.get("/repos/:owner/:name/releases/:id{[0-9]+}", (c) => {
+    const found = releaseOf(c.get("repo"), c.req.param("id"));
+    return found ? c.json(releaseJson(c.get("repo"), found)) : notFound(c);
+  });
+  api.post("/repos/:owner/:name/releases", async (c) => {
+    const repo = c.get("repo");
+    const body = await c.req.json<ReleaseBody>();
+    const tag = body.tag_name ?? "";
+    // Both hosts would make the tag; nothing here may ask them to.
+    if (!sha(repo, `refs/tags/${tag}`)) return refused(c, `No tag ${tag}`);
+    if (
+      repo.releases.some((each) => each.tag === tag && (ghost || !each.draft))
+    )
+      return refused(c, "already_exists");
+    const draft = body.draft ?? false;
+    const release: Release = {
+      id: ++ids,
+      uuid: `release_${crypto.randomUUID()}`,
+      tag,
+      name: body.name ?? "",
+      body: body.body ?? "",
+      draft,
+      prerelease: body.prerelease ?? false,
+      author: loginOf(c.get("actor")),
+      publishedAt: draft ? null : new Date(),
+      updatedAt: new Date(),
+      latestAt: draft || body.make_latest === "false" ? null : ++marks,
+      assets: [],
+    };
+    repo.releases.push(release);
+    if (!draft) emitRelease(repo, release, "published", release.author);
+    return c.json(releaseJson(repo, release), 201);
+  });
+  api.patch("/repos/:owner/:name/releases/:id{[0-9]+}", async (c) => {
+    const repo = c.get("repo");
+    const release = releaseOf(repo, c.req.param("id"));
+    if (!release) return notFound(c);
+    const body = await c.req.json<ReleaseBody>();
+    if (ghost && body.tag_name && body.tag_name !== release.tag)
+      return refused(c, "Ghost cannot move a release to another tag");
+    const publishing = release.draft && body.draft === false;
+    const wasLatest = latestOf(repo) === release;
+    if (publishing && settings.refusePublishing) return refused(c, "Refused");
+    release.tag = body.tag_name ?? release.tag;
+    release.name = body.name ?? release.name;
+    release.body = body.body ?? release.body;
+    release.draft = body.draft ?? release.draft;
+    release.prerelease = body.prerelease ?? release.prerelease;
+    release.updatedAt = new Date();
+    if (publishing) release.publishedAt ??= new Date();
+    if (body.make_latest === "false") release.latestAt = null;
+    else if (publishing || (body.make_latest === "true" && !release.draft))
+      release.latestAt = ++marks;
+    const isLatest = latestOf(repo) === release;
+    emitRelease(
+      repo,
+      release,
+      publishing ? "published" : "edited",
+      loginOf(c.get("actor")),
+      body.make_latest !== undefined && isLatest !== wasLatest
+        ? {
+            ghost: { isLatest: { to: isLatest } },
+            github: { make_latest: { to: isLatest } },
+          }
+        : undefined,
+    );
+    return c.json(releaseJson(repo, release));
+  });
+  api.delete("/repos/:owner/:name/releases/:id{[0-9]+}", (c) => {
+    const repo = c.get("repo");
+    const release = releaseOf(repo, c.req.param("id"));
+    if (!release) return notFound(c);
+    repo.releases = repo.releases.filter((each) => each !== release);
+    emitRelease(repo, release, "deleted", loginOf(c.get("actor")));
+    return c.body(null, 204);
+  });
+
+  // Files change without a webhook on either host.
+  api.post("/uploads/repos/:owner/:name/releases/:id/assets", async (c) => {
+    const repo = repos.get(`${c.req.param("owner")}/${c.req.param("name")}`);
+    const release = repo && releaseOf(repo, c.req.param("id"));
+    if (!release) return notFound(c);
+    const content = await c.req.text();
+    if (Number(c.req.header("content-length")) !== content.length)
+      return refused(c, "Content-Length required");
+    if (settings.immutable && !release.draft)
+      return refused(c, "Cannot upload assets to an immutable release");
+    if (settings.failUploads)
+      return c.json({ message: "Try again" }, settings.failUploads);
+    if (settings.refuseUploads) return refused(c, "Over the storage quota");
+    const asked = c.req.query("name") ?? "";
+    const name = ghost ? asked : asked.replace(/[^\w.-]+/g, ".");
+    if (release.assets.some((each) => each.name === name))
+      return refused(c, "already_exists");
+    const asset: Asset = {
+      id: ++ids,
+      name,
+      label: c.req.query("label") ?? null,
+      contentType: c.req.header("content-type") ?? "",
+      content,
+      uploader: loginOf(c.get("actor")),
+    };
+    release.assets.push(asset);
+    return c.json(assetJson(asset), 201);
+  });
+  const assetOf = (repo: Repo, id: string) =>
+    repo.releases
+      .flatMap((each) => each.assets)
+      .find((each) => each.id === Number(id));
+  api.get("/repos/:owner/:name/releases/assets/:id{[0-9]+}", (c) => {
+    const asset = assetOf(c.get("repo"), c.req.param("id"));
+    if (!asset) return notFound(c);
+    return c.req.header("accept") === "application/octet-stream"
+      ? c.body(asset.content)
+      : c.json(assetJson(asset));
+  });
+  api.patch("/repos/:owner/:name/releases/assets/:id{[0-9]+}", async (c) => {
+    const asset = assetOf(c.get("repo"), c.req.param("id"));
+    if (!asset) return notFound(c);
+    const { name, label } = await c.req.json<{
+      name?: string;
+      label?: string;
+    }>();
+    if (name !== undefined) asset.name = name;
+    if (label !== undefined) asset.label = label || null;
+    return c.json(assetJson(asset));
+  });
+  api.delete("/repos/:owner/:name/releases/assets/:id{[0-9]+}", (c) => {
+    const repo = c.get("repo");
+    const asset = assetOf(repo, c.req.param("id"));
+    if (!asset) return notFound(c);
+    for (const release of repo.releases)
+      release.assets = release.assets.filter((each) => each !== asset);
+    return c.body(null, 204);
   });
 
   // Issues and pull requests share one numbering, as on both hosts.
@@ -1417,6 +1679,7 @@ export function createFakeHost(opts: {
       reviewComments: [],
       checkRuns: [],
       statuses: [],
+      releases: [],
     };
     repos.set(fullName, repo);
     return repo;
@@ -1453,6 +1716,7 @@ export function createFakeHost(opts: {
       const path = ghost
         ? url.pathname
             .replace(/^\/api\/v3/, "")
+            .replace(/^\/api\/uploads/, "/uploads")
             .replace(/^\/api\/graphql$/, "/graphql")
         : url.pathname;
       return api.fetch(new Request(`http://host${path}${url.search}`, request));
@@ -1646,6 +1910,16 @@ export function createFakeHost(opts: {
       return created;
     },
     sha: (fullName: string, ref: string) => sha(repoOf(fullName), ref),
+    latest: (fullName: string) => latestOf(repoOf(fullName))?.tag,
+    /** A person tags `commit` and pushes the tag. */
+    tag(fullName: string, name: string, commit: string) {
+      const repo = repoOf(fullName);
+      const ref = `refs/tags/${name}`;
+      const before = sha(repo, ref) ?? "0".repeat(40);
+      git(repo.bare, "update-ref", ref, commit);
+      const push = { ref, before, after: commit };
+      emit(repo, "someone", "push", "push", { ghost: push, github: push });
+    },
     /** Ghost asks the app for its checks on a pushed commit. */
     requestCheckSuite(fullName: string, headSha: string) {
       emit(

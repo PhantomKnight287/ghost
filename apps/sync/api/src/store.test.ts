@@ -4,7 +4,12 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import * as schema from "./db/schema.ts";
 import { fakeStore } from "./lib/fake-store.ts";
-import { createStore, type Store, type SyncRow } from "./store.ts";
+import {
+  createStore,
+  type Store,
+  type SyncedFields,
+  type SyncRow,
+} from "./store.ts";
 
 const day = 24 * 60 * 60 * 1000;
 type Subject = {
@@ -123,6 +128,25 @@ function contract(make: () => Promise<Subject>) {
       });
     const links = await store.listPinnedLinks(sync.id);
     expect(links.map(({ ghostId }) => ghostId).sort()).toEqual(["1", "2"]);
+  });
+
+  test("findLatestRelease finds the release last agreed to be the latest", async () => {
+    const save = (id: string, synced: SyncedFields) =>
+      store.saveLink({
+        syncId: sync.id,
+        kind: "release",
+        ghostId: id,
+        ghostRestId: id,
+        githubId: id,
+        synced,
+      });
+    await save("1", { latest: false });
+    await save("2", { title: null });
+    expect(await store.findLatestRelease(sync.id)).toBeNull();
+    await save("3", { latest: true });
+    expect(await store.findLatestRelease(sync.id)).toMatchObject({
+      ghostId: "3",
+    });
   });
 
   test("deleteLink", async () => {

@@ -1,5 +1,5 @@
 import type { Queue } from "./queue.ts";
-import { RateLimitedError, type Rest, RestError } from "./rest.ts";
+import { RateLimitedError, type Rest, RestError, type Upload } from "./rest.ts";
 import { SIDE_NAME, type Side } from "./side.ts";
 import type { Store, SyncRow } from "./store.ts";
 import { syncStatuses } from "./sync/statuses.ts";
@@ -10,6 +10,7 @@ import { ghostKeyOfNodeId, syncIssue } from "./sync/issues.ts";
 import { reconcilePins } from "./sync/pins.ts";
 import { syncPull } from "./sync/pulls.ts";
 import { syncRefs } from "./sync/refs.ts";
+import { reconcileReleases } from "./sync/releases.ts";
 import { syncCommitChecks } from "./sync/run.ts";
 import {
   keyOf,
@@ -56,6 +57,14 @@ function tagged(side: Side, rest: Rest): Rest {
         throw mark(error);
       }
     },
+    download: (path) =>
+      rest.download(path).catch((error) => {
+        throw mark(error);
+      }),
+    upload: <T>(url: string, file: Upload) =>
+      rest.upload<T>(url, file).catch((error) => {
+        throw mark(error);
+      }),
     graphql: <T>(query: string, variables: Record<string, unknown>) =>
       rest.graphql<T>(query, variables).catch((error) => {
         throw mark(error);
@@ -116,7 +125,7 @@ async function reconcileItem(ctx: SyncContext, side: Side, item: Listed) {
 }
 
 /**
- * Brings a whole sync into agreement: refs, then every issue and pull request changed on either side since the last run (all of them on the first), then which issues are pinned. A run a rate limit stops continues from the item it stopped at, so one too big for a single quota still finishes; any other interrupted run restarts from the top, and links make every step idempotent.
+ * Brings a whole sync into agreement: refs, then releases, then every issue and pull request changed on either side since the last run (all of them on the first), then which issues are pinned. A run a rate limit stops continues from the item it stopped at, so one too big for a single quota still finishes; any other interrupted run restarts from the top, and links make every step idempotent.
  */
 export async function reconcileSync(
   ctx: SyncContext,
@@ -180,6 +189,23 @@ export async function reconcileSync(
       }>("GET", repoPath(run, side));
       const head = refs[side].get(`refs/heads/${default_branch}`);
       if (head) await syncStatuses(run, side, head);
+    }
+    try {
+      await reconcileReleases(run);
+    } catch (error) {
+      // Issues and pull requests must not wait for a host that will not list its releases.
+      if (
+        error instanceof RateLimitedError ||
+        (error instanceof RestError && error.status === 401)
+      )
+        throw error;
+      await store.addActivity({
+        syncId: sync.id,
+        direction: null,
+        kind: "reconcile",
+        summary: "Releases not reconciled",
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
     for (const side of resume
       ? SIDES.slice(SIDES.indexOf(resume.side))

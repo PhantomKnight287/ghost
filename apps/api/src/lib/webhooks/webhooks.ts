@@ -188,7 +188,7 @@ export type WebhookBody = {
     description: string | null;
     color: string;
   };
-  /** A deleted release carries only its id, tag and name. */
+  /** A deleted release carries only its id, tag, name and whether it was a draft. */
   release?: {
     id: string;
     tagName: string;

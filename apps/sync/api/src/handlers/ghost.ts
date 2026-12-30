@@ -13,10 +13,11 @@ type GhostPayload = {
   comment?: { id: string };
   review?: { id: string };
   label?: { name: string };
-  changes?: { name?: { from: string } };
+  changes?: { name?: { from: string }; isLatest?: { to: boolean } };
   checkRun?: { numericId: number; headSha: string };
   checkSuite?: { headSha: string };
   status?: { sha: string };
+  release?: { id: string; tagName: string; isDraft?: boolean };
 };
 
 const PULL_EVENTS = new Set([
@@ -151,6 +152,21 @@ function actionOf(event: string, body: GhostPayload): SyncAction | null {
     case "commit_status":
       return verb === "created" && body.status
         ? { kind: "status", from: "ghost", sha: body.status.sha }
+        : null;
+    case "release":
+      if (!body.release) return null;
+      if (verb === "deleted")
+        // A draft is its own side's business, one taken back from a published release included.
+        return body.release.isDraft
+          ? null
+          : { kind: "release_deleted", from: "ghost", key: body.release.id };
+      return verb === "published" || verb === "edited"
+        ? {
+            kind: "release",
+            from: "ghost",
+            tag: body.release.tagName,
+            ...(body.changes?.isLatest?.to && { latest: true }),
+          }
         : null;
     default:
       return null;

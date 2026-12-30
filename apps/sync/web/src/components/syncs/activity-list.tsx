@@ -24,6 +24,7 @@ const KIND: Record<string, string> = {
   label: "Label",
   check_run: "Check run",
   status: "Commit status",
+  release: "Release",
   reconcile: "Sync",
   sync: "Sync",
   job: "Sync",
@@ -46,6 +47,7 @@ const TYPES: [kinds: string, label: string][] = [
   ["review,review_comment", "Reviews"],
   ["check_run,status", "Checks and statuses"],
   ["label", "Labels"],
+  ["release", "Releases"],
   ["sync,reconcile,job", "The sync itself"],
 ];
 

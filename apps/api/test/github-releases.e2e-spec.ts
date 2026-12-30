@@ -457,4 +457,23 @@ describe.skipIf(!hasBackends)('GitHub releases', () => {
       .expect(200);
     expect(body.tagVerification).toBeNull();
   });
+
+  it('keeps the latest release where make_latest puts it', async () => {
+    const latest = async () =>
+      (await get(`${repo}/releases/latest`).expect(200)).body.tag_name;
+    await send('post', `${repo}/releases`, { tag_name: 'v9' }).expect(201);
+    const { body: backport } = await send('post', `${repo}/releases`, {
+      tag_name: 'v8.1',
+      make_latest: 'false',
+    }).expect(201);
+    expect(await latest()).toBe('v9');
+    await send('patch', `${repo}/releases/${backport.id}`, {
+      make_latest: 'true',
+    }).expect(200);
+    expect(await latest()).toBe('v8.1');
+    await send('patch', `${repo}/releases/${backport.id}`, {
+      make_latest: 'legacy',
+    }).expect(200);
+    expect(await latest()).toBe('v8.1');
+  });
 });

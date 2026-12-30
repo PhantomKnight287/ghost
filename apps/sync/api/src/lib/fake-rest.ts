@@ -1,4 +1,4 @@
-import { type Rest, RestError } from "../rest.ts";
+import { type Rest, RestError, type Upload } from "../rest.ts";
 
 type Handler = unknown | ((body: unknown) => unknown);
 export type Routes = Record<string, Handler>;
@@ -50,6 +50,14 @@ export function fakeRest(routes: Routes = {}): FakeRest {
       const page = await handle("GET", path);
       for (const item of page as T[]) yield item;
     },
+    download: async (path) =>
+      new Response(String(await handle("GET", path))).body as ReadableStream,
+    upload: async <T>(url: string, { body, type, size }: Upload) =>
+      (await handle("POST", url, {
+        content: await new Response(body).text(),
+        type,
+        size,
+      })) as T,
     graphql: async <T>(query: string, variables: Record<string, unknown>) => {
       const key = [...keyed().keys()].find(
         (candidate) =>

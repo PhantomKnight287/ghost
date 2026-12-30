@@ -37,6 +37,7 @@ export class ImportWriterService {
           publishedAt: release.publishedAt
             ? new Date(release.publishedAt)
             : null,
+          latestAt: release.publishedAt ? new Date(release.publishedAt) : null,
         })),
       )
       .onConflictDoUpdate({
@@ -48,6 +49,7 @@ export class ImportWriterService {
           isPrerelease: excluded(schema.release.isPrerelease),
           createdAt: excluded(schema.release.createdAt),
           publishedAt: excluded(schema.release.publishedAt),
+          latestAt: excluded(schema.release.latestAt),
         },
       });
   }
