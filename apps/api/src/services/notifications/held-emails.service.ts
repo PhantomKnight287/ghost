@@ -175,7 +175,7 @@ export class HeldEmailsService
     return claimed.map(({ id }) => id);
   }
 
-  /** Each address's rows are settled once its summary is sent, so one that fails is retried alone. */
+  /** Each address's rows are settled as soon as its summary is sent, so neither a failure nor a crash at the next one sends it again. */
   private async sendTo(userId: string, now: Date) {
     const claimed = await this.claim(userId, now);
     if (claimed.length === 0) return;
@@ -280,7 +280,8 @@ export class HeldEmailsService
         readable.get(email.repositoryId) &&
         wantsEmail(email, email.reason, email.eventType as EventType),
     );
-    const unsent = new Set<string>();
+    const wanted = new Set(news.map(({ id }) => id));
+    await this.settle(claimed.filter((id) => !wanted.has(id)));
     const byAddress = groupBy(news, (email) => email.address ?? '');
     for (const [address, emails] of byAddress) {
       const reasons = [...new Set(emails.map((email) => email.reason))];
@@ -317,26 +318,29 @@ export class HeldEmailsService
             unlisted: Math.max(0, threads.size - MAX_LISTED),
           },
         });
+        await this.settle(emails.map(({ id }) => id));
       } catch (error) {
         this.logger.warn(
           `Sending ${userId} held emails failed: ${errorMessage(error)}`,
         );
-        for (const { id } of emails) unsent.add(id);
+        await this.db
+          .update(schema.heldEmail)
+          .set({ claimedUntil: null })
+          .where(
+            inArray(
+              schema.heldEmail.id,
+              emails.map(({ id }) => id),
+            ),
+          );
       }
     }
+  }
+
+  private async settle(ids: string[]) {
+    if (ids.length === 0) return;
     await this.db
       .update(schema.heldEmail)
       .set({ settledAt: new Date() })
-      .where(
-        inArray(
-          schema.heldEmail.id,
-          claimed.filter((id) => !unsent.has(id)),
-        ),
-      );
-    if (unsent.size > 0)
-      await this.db
-        .update(schema.heldEmail)
-        .set({ claimedUntil: null })
-        .where(inArray(schema.heldEmail.id, [...unsent]));
+      .where(inArray(schema.heldEmail.id, ids));
   }
 }

@@ -1053,6 +1053,22 @@ describe.skipIf(!CONNECTION)('notifications', () => {
         'a@work.test',
       ]);
       expect(await heldRows()).toEqual([]);
+
+      // what was sent is settled before the next address is tried, whatever becomes of that
+      await comment(issue.number);
+      await issues.createIssue({
+        username: 'ntf-acme',
+        repo: 'work',
+        requesterId: OWNER,
+        body: { title: 'More work' },
+      });
+      await outbox.drain();
+      const waiting: number[] = [];
+      sendNotificationEmail.mockImplementation(async () => {
+        waiting.push((await heldRows()).length);
+      });
+      await held.sweep(TOMORROW);
+      expect(waiting).toEqual([2, 1]);
     });
 
     it('sends an event once, however often it is retried around its summary', async () => {
