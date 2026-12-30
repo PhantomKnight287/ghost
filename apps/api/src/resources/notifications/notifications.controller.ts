@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Session,
 } from '@nestjs/common';
@@ -25,6 +26,7 @@ import { ErrorResponseDTO } from '../../domain/http.js';
 import {
   GetNotificationsQueryDTO,
   GetNotificationsResponseDTO,
+  NotificationSettingsDTO,
   UnreadCountResponseDTO,
   UpdateNotificationRequestDTO,
 } from './dto/notification.dto.js';
@@ -58,6 +60,26 @@ export class NotificationsController {
     @Session() session: UserSession,
   ): Promise<UnreadCountResponseDTO> {
     return this.notifications.unreadCount(session.user.id);
+  }
+
+  @Get('settings')
+  @ApiOperation({ summary: 'Read the notification settings' })
+  @ApiOkResponse({ type: NotificationSettingsDTO })
+  getSettings(
+    @Session() session: UserSession,
+  ): Promise<NotificationSettingsDTO> {
+    return this.notifications.getSettings(session.user.id);
+  }
+
+  @Put('settings')
+  @ApiOperation({ summary: 'Change the notification settings' })
+  @ApiOkResponse({ type: NotificationSettingsDTO })
+  @ApiBadRequestResponse({ type: ErrorResponseDTO })
+  setSettings(
+    @Body() body: NotificationSettingsDTO,
+    @Session() session: UserSession,
+  ): Promise<NotificationSettingsDTO> {
+    return this.notifications.setSettings(session.user.id, body);
   }
 
   @Post('read')

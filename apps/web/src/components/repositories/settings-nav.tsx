@@ -2,6 +2,7 @@
 
 import {
   AppWindow,
+  Bell,
   Bot,
   Briefcase,
   HardDrive,
@@ -34,6 +35,7 @@ const icons = {
   rules: ShieldHalf,
   storage: HardDrive,
   account: User2,
+  notifications: Bell,
   security: Shield,
   keys: KeyRound,
   tokens: KeySquare,

@@ -10,12 +10,14 @@ import {
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 
 import { setRepositoryWatch } from "./actions";
-import { type WatchLevel, watchLevels } from "./common";
+import { type RepositoryWatch, type WatchLevel, watchLevels } from "./common";
+import { DeliveryOptions } from "./delivery-options";
 
 const LEVELS: Record<WatchLevel, { label: string; description: string }> = {
   participating: {
@@ -35,11 +37,11 @@ const LEVELS: Record<WatchLevel, { label: string; description: string }> = {
 export function WatchButton({
   username,
   repo,
-  level,
+  watch: { level, email },
 }: {
   username: string;
   repo: string;
-  level: WatchLevel;
+  watch: RepositoryWatch;
 }) {
   const { execute, isExecuting } = useAction(setRepositoryWatch, {
     onError: ({ error }) =>
@@ -73,6 +75,17 @@ export function WatchButton({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {level === "all" && (
+          <>
+            <DropdownMenuSeparator />
+            <DeliveryOptions
+              email={email}
+              onEmailChange={(next) =>
+                execute({ username, repo, level, email: next })
+              }
+            />
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

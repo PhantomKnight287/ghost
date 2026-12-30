@@ -98,6 +98,10 @@ export const issueSubscription = pgTable(
       .references(() => issue.id, { onDelete: "cascade" })
       .notNull(),
     subscribed: boolean().notNull(),
+    // Whether the user took part in the thread (opened it, commented, was mentioned or assigned) rather than only following it. Participants are emailed unless `email` says otherwise.
+    participating: boolean().notNull().default(false),
+    // Null follows the default: on for a participant, else whatever watching the repository does.
+    email: boolean(),
 
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -123,6 +127,8 @@ export const repositoryWatch = pgTable(
       .references(() => repository.id, { onDelete: "cascade" })
       .notNull(),
     level: repositoryWatchLevel().notNull(),
+    // Null follows the account's `email_watching`; only `all` sets it.
+    email: boolean(),
 
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

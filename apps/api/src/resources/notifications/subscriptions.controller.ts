@@ -19,6 +19,8 @@ import { ErrorResponseDTO } from '../../domain/http.js';
 import {
   IssueSubscriptionDTO,
   RepositoryWatchDTO,
+  SetIssueSubscriptionRequestDTO,
+  SetRepositoryWatchRequestDTO,
 } from './dto/notification.dto.js';
 import { NotificationsService } from './notifications.service.js';
 import { TransformToLowercasePipe } from '../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
@@ -51,7 +53,7 @@ export class SubscriptionsController {
   setWatch(
     @Param('username', TransformToLowercasePipe) username: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Body() body: RepositoryWatchDTO,
+    @Body() body: SetRepositoryWatchRequestDTO,
     @Session() session: UserSession,
   ): Promise<RepositoryWatchDTO> {
     return this.notifications.setWatch({
@@ -59,6 +61,7 @@ export class SubscriptionsController {
       repo,
       requesterId: session.user.id,
       level: body.level,
+      email: body.email,
     });
   }
 
@@ -95,7 +98,7 @@ export class SubscriptionsController {
     @Param('username', TransformToLowercasePipe) username: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
     @Param('number', ParseIntPipe) number: number,
-    @Body() body: IssueSubscriptionDTO,
+    @Body() body: SetIssueSubscriptionRequestDTO,
     @Session() session: UserSession,
   ): Promise<IssueSubscriptionDTO> {
     return this.notifications.setSubscription({
@@ -104,6 +107,7 @@ export class SubscriptionsController {
       number,
       requesterId: session.user.id,
       subscribed: body.subscribed,
+      email: body.email,
     });
   }
 }

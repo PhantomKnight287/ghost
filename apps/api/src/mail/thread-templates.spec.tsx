@@ -17,11 +17,36 @@ describe('thread emails', () => {
     expect(text).toContain('bob opened this issue.');
     expect(text).toContain('The bell should show');
     expect(text).toContain('http://localhost:3000/alice/ghost/issues/42');
-    expect(text).toContain('you are watching this repository');
+    expect(text).toContain('You are watching alice/ghost.');
     expect(
       await plain(<ThreadOpened {...ThreadOpened.PreviewProps} body={null} />),
     ).not.toContain('The bell');
   });
+
+  it.each([
+    ['watching', 'You are watching alice/ghost.', '/alice/ghost'],
+    ['watching', 'choose Inbox in the watch menu', '/settings/notifications'],
+    ['author', 'You opened this issue.', '/alice/ghost/issues/42'],
+    [
+      'subscribed',
+      'You are subscribed to this issue.',
+      '/alice/ghost/issues/42',
+    ],
+    ['mentioned', 'You were mentioned.', '/alice/ghost'],
+    ['team_mentioned', 'A team you are on was mentioned.', '/alice/ghost'],
+    ['assigned', 'You are assigned to this issue.', '/alice/ghost'],
+    ['review_requested', 'Your review was requested.', '/alice/ghost'],
+  ] as const)(
+    'tell a %s reader "%s" and link to what turns it off',
+    async (reason, why, path) => {
+      const html = await render(
+        <ThreadOpened {...ThreadOpened.PreviewProps} reason={reason} />,
+      );
+      const footer = html.slice(html.lastIndexOf('on Ghost'));
+      expect(footer.replaceAll('<!-- -->', '')).toContain(why);
+      expect(footer).toContain(`href="http://localhost:3000${path}"`);
+    },
+  );
 
   it('name the file a review comment is on', async () => {
     const props = ThreadComment.PreviewProps;

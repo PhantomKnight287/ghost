@@ -29,6 +29,7 @@ Webhooks need the same events with the same guarantees. They become a second cal
 - Delivery is at least once. A consumer must tolerate running twice: notification rows are upserts, but an email can repeat if a batch fails after sending.
 - A batch holds its row locks while consumers run, emails included.
 - An edit notifies only the people and teams it newly mentions, compared with the text it replaced. Nobody else following the thread hears of it.
-- There is no per-user email preference yet; unsubscribing from a thread or ignoring a repository is the control.
+- Email is a choice for followers, never for the inbox. Assignments, mentions and review requests always email. A thread's `issue_subscription.email` decides first; without it, someone who took part (`participating`) is emailed, and anyone else follows their `repository_watch.email`, then the account's `user.email_watching`, which is off. Commenting on a thread or being named in it sets `participating` for good.
+- `participating` was added after the fact. The migration inferred it from authorship, comments, reviews and assignments, and set `email` on every other existing subscription and watch, so nobody lost mail they were getting.
 - Only verified addresses get email, so an instance with email verification off sends none; the inbox still fills.
 - Processed events are kept; nothing prunes the table yet.

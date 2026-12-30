@@ -13,6 +13,10 @@ import {
 } from '../../lib/repositories/access/repository-access.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import { isoTimestamp } from '../../lib/db/sql.js';
+import {
+  threadEmails,
+  watchEmails,
+} from '../../lib/notifications/follower-email.js';
 import { keyset } from '../../lib/db/keyset.js';
 import { IssuesService } from '../issues/issues.service.js';
 import type {
@@ -105,56 +109,69 @@ export class NotificationsService {
       );
   }
 
-  async getSubscription(target: IssueRef) {
-    const { issue } = await this.issues.load(target);
-    const [row] = await this.db
-      .select({ subscribed: schema.issueSubscription.subscribed })
-      .from(schema.issueSubscription)
-      .where(
-        and(
-          eq(schema.issueSubscription.issueId, issue.id),
-          eq(schema.issueSubscription.userId, target.requesterId),
-        ),
-      );
-    return { subscribed: row?.subscribed ?? false };
+  async getSettings(userId: string) {
+    const [settings] = await this.db
+      .select({ emailWatching: schema.user.emailWatching })
+      .from(schema.user)
+      .where(eq(schema.user.id, userId));
+    return settings;
   }
 
-  async setSubscription(target: IssueRef & { subscribed: boolean }) {
+  async setSettings(userId: string, settings: { emailWatching: boolean }) {
+    const [saved] = await this.db
+      .update(schema.user)
+      .set({ emailWatching: settings.emailWatching })
+      .where(eq(schema.user.id, userId))
+      .returning({ emailWatching: schema.user.emailWatching });
+    return saved;
+  }
+
+  async getSubscription(target: IssueRef) {
     const { issue } = await this.issues.load(target);
+    return this.subscriptionTo(issue, target.requesterId);
+  }
+
+  /** An `email` left out keeps the choice made before; null goes back to following the default. */
+  async setSubscription(
+    target: IssueRef & { subscribed: boolean; email?: boolean | null },
+  ) {
+    const { issue } = await this.issues.load(target);
+    const choice = {
+      subscribed: target.subscribed,
+      email: target.subscribed ? target.email : null,
+    };
     await this.db
       .insert(schema.issueSubscription)
-      .values({
-        userId: target.requesterId,
-        issueId: issue.id,
-        subscribed: target.subscribed,
-      })
+      .values({ userId: target.requesterId, issueId: issue.id, ...choice })
       .onConflictDoUpdate({
         target: [
           schema.issueSubscription.userId,
           schema.issueSubscription.issueId,
         ],
-        set: { subscribed: target.subscribed },
+        set: choice,
       });
-    return { subscribed: target.subscribed };
+    return this.subscriptionTo(issue, target.requesterId);
   }
 
-  async getWatch(target: RepositoryRef): Promise<{ level: WatchLevel }> {
+  async getWatch(target: RepositoryRef) {
     const repository = await this.authorize(target);
-    const [row] = await this.db
-      .select({ level: schema.repositoryWatch.level })
-      .from(schema.repositoryWatch)
-      .where(watchOf(repository.id, target.requesterId));
-    return { level: row?.level ?? 'participating' };
+    return this.watchOf(repository.id, target.requesterId);
   }
 
-  async setWatch(target: RepositoryRef & { level: WatchLevel }) {
+  /** An `email` left out keeps the choice made before; null goes back to following the account's setting. */
+  async setWatch(
+    target: RepositoryRef & { level: WatchLevel; email?: boolean | null },
+  ) {
     const repository = await this.authorize(target);
+    const watch = and(
+      eq(schema.repositoryWatch.repositoryId, repository.id),
+      eq(schema.repositoryWatch.userId, target.requesterId),
+    );
     if (target.level === 'participating') {
-      await this.db
-        .delete(schema.repositoryWatch)
-        .where(watchOf(repository.id, target.requesterId));
+      await this.db.delete(schema.repositoryWatch).where(watch);
     } else {
       const level = target.level;
+      const email = level === 'all' ? target.email : null;
       await this.db.transaction(async (tx) => {
         // Returns a row only when the level changed, so re-saving `all` starts no second watch.
         const changed = await tx
@@ -163,17 +180,24 @@ export class NotificationsService {
             userId: target.requesterId,
             repositoryId: repository.id,
             level,
+            email,
           })
           .onConflictDoUpdate({
             target: [
               schema.repositoryWatch.userId,
               schema.repositoryWatch.repositoryId,
             ],
-            set: { level },
+            set: { level, email },
             setWhere: ne(schema.repositoryWatch.level, level),
           })
           .returning({ level: schema.repositoryWatch.level });
-        if (changed.length === 0 || level !== 'all') return;
+        if (changed.length === 0) {
+          if (email !== undefined) {
+            await tx.update(schema.repositoryWatch).set({ email }).where(watch);
+          }
+          return;
+        }
+        if (level !== 'all') return;
         await publishEvent(tx, {
           type: 'watch.started',
           repositoryId: repository.id,
@@ -182,7 +206,55 @@ export class NotificationsService {
         });
       });
     }
-    return { level: target.level };
+    return this.watchOf(repository.id, target.requesterId);
+  }
+
+  private async subscriptionTo(
+    issue: { id: string; repositoryId: string },
+    userId: string,
+  ) {
+    const subscribed = sql<boolean>`coalesce(${schema.issueSubscription.subscribed}, false)`;
+    const [subscription] = await this.db
+      .select({
+        subscribed,
+        email: sql<boolean>`${subscribed} and ${threadEmails}`,
+      })
+      .from(schema.user)
+      .leftJoin(
+        schema.issueSubscription,
+        and(
+          eq(schema.issueSubscription.userId, schema.user.id),
+          eq(schema.issueSubscription.issueId, issue.id),
+        ),
+      )
+      .leftJoin(
+        schema.repositoryWatch,
+        and(
+          eq(schema.repositoryWatch.userId, schema.user.id),
+          eq(schema.repositoryWatch.repositoryId, issue.repositoryId),
+        ),
+      )
+      .where(eq(schema.user.id, userId));
+    return subscription;
+  }
+
+  private async watchOf(repositoryId: string, userId: string) {
+    const level = sql<WatchLevel>`coalesce(${schema.repositoryWatch.level}::text, 'participating')`;
+    const [watch] = await this.db
+      .select({
+        level,
+        email: sql<boolean>`${level} = 'all' and ${watchEmails}`,
+      })
+      .from(schema.user)
+      .leftJoin(
+        schema.repositoryWatch,
+        and(
+          eq(schema.repositoryWatch.userId, schema.user.id),
+          eq(schema.repositoryWatch.repositoryId, repositoryId),
+        ),
+      )
+      .where(eq(schema.user.id, userId));
+    return watch;
   }
 
   /** The user's notifications on threads they can still read: losing access to a repository hides what it sent them. */
@@ -247,11 +319,4 @@ export class NotificationsService {
       operation: 'read',
     });
   }
-}
-
-function watchOf(repositoryId: string, userId: string) {
-  return and(
-    eq(schema.repositoryWatch.repositoryId, repositoryId),
-    eq(schema.repositoryWatch.userId, userId),
-  );
 }

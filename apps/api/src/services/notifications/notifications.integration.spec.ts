@@ -282,7 +282,7 @@ describe.skipIf(!CONNECTION)('notifications', () => {
     });
     await expect(
       inbox.getSubscription(ref(ALICE, issue.number)),
-    ).resolves.toEqual({ subscribed: false });
+    ).resolves.toEqual({ subscribed: false, email: false });
 
     await inbox.setWatch({
       username: 'ntf-owner',
@@ -296,7 +296,143 @@ describe.skipIf(!CONNECTION)('notifications', () => {
         repo: 'app',
         requesterId: ALICE,
       }),
-    ).resolves.toEqual({ level: 'participating' });
+    ).resolves.toEqual({ level: 'participating', email: false });
+  });
+
+  describe('email about what someone follows', () => {
+    const app = (requesterId: string) => ({
+      username: 'ntf-owner',
+      repo: 'app',
+      requesterId,
+    });
+
+    /** Whether ALICE gets an email, on top of the inbox, for a new comment. */
+    async function aliceIsEmailed(number: number, issueId: string) {
+      sendThreadEmail.mockClear();
+      await db.delete(schema.notification);
+      await issues.createComment({ ...ref(OWNER, number), body: 'news' });
+      await outbox.drain();
+      expect(await notified(issueId)).toHaveProperty(ALICE);
+      return emailsTo().some(([to]) => to === 'ntf-alice@example.com');
+    }
+
+    it('reaches a watcher only once they opt in, and the watch overrides the account', async () => {
+      const issue = await open(null);
+      const emailed = () => aliceIsEmailed(issue.number, issue.id);
+
+      await expect(
+        inbox.setWatch({ ...app(ALICE), level: 'all' }),
+      ).resolves.toEqual({ level: 'all', email: false });
+      expect(await emailed()).toBe(false);
+
+      await expect(
+        inbox.setSettings(ALICE, { emailWatching: true }),
+      ).resolves.toEqual({ emailWatching: true });
+      await expect(inbox.getSettings(ALICE)).resolves.toEqual({
+        emailWatching: true,
+      });
+      await expect(inbox.getWatch(app(ALICE))).resolves.toEqual({
+        level: 'all',
+        email: true,
+      });
+      expect(await emailed()).toBe(true);
+
+      await inbox.setWatch({ ...app(ALICE), level: 'all', email: false });
+      expect(await emailed()).toBe(false);
+      await expect(
+        inbox.setWatch({ ...app(ALICE), level: 'all' }),
+      ).resolves.toEqual({ level: 'all', email: false });
+
+      await inbox.setSettings(ALICE, { emailWatching: false });
+      await inbox.setWatch({ ...app(ALICE), level: 'all', email: true });
+      expect(await emailed()).toBe(true);
+      await expect(
+        inbox.setWatch({ ...app(ALICE), level: 'all', email: null }),
+      ).resolves.toEqual({ level: 'all', email: false });
+
+      const watches = await db
+        .select({ id: schema.outboxEvent.id })
+        .from(schema.outboxEvent)
+        .where(
+          and(
+            eq(schema.outboxEvent.repositoryId, repository.id),
+            eq(schema.outboxEvent.type, 'watch.started'),
+          ),
+        );
+      expect(watches).toHaveLength(1);
+    });
+
+    it('forgets the choice when the watch or subscription ends', async () => {
+      const issue = await open(null);
+      await inbox.setWatch({ ...app(ALICE), level: 'all', email: true });
+      await expect(
+        inbox.setWatch({ ...app(ALICE), level: 'ignore', email: true }),
+      ).resolves.toEqual({ level: 'ignore', email: false });
+      await expect(
+        inbox.setWatch({ ...app(ALICE), level: 'all' }),
+      ).resolves.toEqual({ level: 'all', email: false });
+
+      const thread = ref(ALICE, issue.number);
+      await inbox.setSubscription({ ...thread, subscribed: true, email: true });
+      await expect(
+        inbox.setSubscription({ ...thread, subscribed: false, email: true }),
+      ).resolves.toEqual({ subscribed: false, email: false });
+      await expect(
+        inbox.setSubscription({ ...thread, subscribed: true }),
+      ).resolves.toEqual({ subscribed: true, email: false });
+    });
+
+    it('treats a thread someone subscribed to as watched, falling back to their watch of the repository', async () => {
+      const issue = await open(null);
+      const thread = ref(ALICE, issue.number);
+      const emailed = () => aliceIsEmailed(issue.number, issue.id);
+
+      await expect(
+        inbox.setSubscription({ ...thread, subscribed: true }),
+      ).resolves.toEqual({ subscribed: true, email: false });
+      expect(await emailed()).toBe(false);
+
+      await inbox.setWatch({ ...app(ALICE), level: 'all', email: true });
+      expect(await emailed()).toBe(true);
+
+      await inbox.setSubscription({
+        ...thread,
+        subscribed: true,
+        email: false,
+      });
+      expect(await emailed()).toBe(false);
+    });
+
+    it('is on for someone who took part, until they choose otherwise', async () => {
+      const issue = await open(null);
+      const thread = ref(ALICE, issue.number);
+      const emailed = () => aliceIsEmailed(issue.number, issue.id);
+
+      await inbox.setSubscription({ ...thread, subscribed: true });
+      await issues.createComment({ ...thread, body: 'me too' });
+      await outbox.drain();
+      await expect(inbox.getSubscription(thread)).resolves.toEqual({
+        subscribed: true,
+        email: true,
+      });
+      expect(await emailed()).toBe(true);
+
+      await inbox.setSubscription({
+        ...thread,
+        subscribed: true,
+        email: false,
+      });
+      await issues.createComment({ ...thread, body: 'still here' });
+      expect(await emailed()).toBe(false);
+
+      sendThreadEmail.mockClear();
+      await issues.createComment({
+        ...ref(OWNER, issue.number),
+        body: '@ntf-alice ping',
+      });
+      await outbox.drain();
+      expect(emailsTo()).toEqual([['ntf-alice@example.com', 'thread-comment']]);
+    });
   });
 
   it('notifies only those an edit newly mentions, once', async () => {

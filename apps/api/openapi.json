@@ -12673,6 +12673,88 @@
         ]
       }
     },
+    "/api/notifications/settings": {
+      "get": {
+        "operationId": "NotificationsController_getSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read the notification settings",
+        "tags": [
+          "Notifications"
+        ]
+      },
+      "put": {
+        "operationId": "NotificationsController_setSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSettingsDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDTO"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Change the notification settings",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
     "/api/notifications/read": {
       "post": {
         "operationId": "NotificationsController_markAllRead",
@@ -12825,7 +12907,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RepositoryWatchDTO"
+                "$ref": "#/components/schemas/SetRepositoryWatchRequestDTO"
               }
             }
           }
@@ -12948,7 +13030,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IssueSubscriptionDTO"
+                "$ref": "#/components/schemas/SetIssueSubscriptionRequestDTO"
               }
             }
           }
@@ -35483,6 +35565,18 @@
           "count"
         ]
       },
+      "NotificationSettingsDTO": {
+        "type": "object",
+        "properties": {
+          "emailWatching": {
+            "type": "boolean",
+            "description": "Whether repositories, issues and pull requests the viewer watches email them, where the watch itself does not say. Off, they reach only the inbox."
+          }
+        },
+        "required": [
+          "emailWatching"
+        ]
+      },
       "UpdateNotificationRequestDTO": {
         "type": "object",
         "properties": {
@@ -35505,6 +35599,33 @@
               "ignore"
             ],
             "description": "`participating` notifies about threads the viewer takes part in, `all` about every thread, `ignore` about nothing, mentions included."
+          },
+          "email": {
+            "type": "boolean",
+            "description": "Whether watching emails the viewer as well, defaults applied. False unless the level is `all`."
+          }
+        },
+        "required": [
+          "level",
+          "email"
+        ]
+      },
+      "SetRepositoryWatchRequestDTO": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "participating",
+              "all",
+              "ignore"
+            ],
+            "description": "`participating` notifies about threads the viewer takes part in, `all` about every thread, `ignore` about nothing, mentions included."
+          },
+          "email": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether watching at `all` emails the viewer as well. Null follows their notification settings. Omit to keep the current choice. Other levels clear it."
           }
         },
         "required": [
@@ -35517,6 +35638,28 @@
           "subscribed": {
             "type": "boolean",
             "description": "Whether activity on the thread notifies the viewer."
+          },
+          "email": {
+            "type": "boolean",
+            "description": "Whether that activity is emailed too, defaults applied."
+          }
+        },
+        "required": [
+          "subscribed",
+          "email"
+        ]
+      },
+      "SetIssueSubscriptionRequestDTO": {
+        "type": "object",
+        "properties": {
+          "subscribed": {
+            "type": "boolean",
+            "description": "Whether activity on the thread notifies the viewer."
+          },
+          "email": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether to email that activity as well. Null follows the default: on for a thread the viewer took part in, else whatever watching the repository does. Omit to keep the current choice. Unsubscribing clears it."
           }
         },
         "required": [

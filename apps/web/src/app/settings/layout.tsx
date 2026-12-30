@@ -48,6 +48,11 @@ export default async function SettingsLayout({
                 label: "Organizations",
                 icon: "organizations",
               },
+              {
+                href: "/settings/notifications",
+                label: "Notifications",
+                icon: "notifications",
+              },
               { href: "/settings/storage", label: "Storage", icon: "storage" },
               {
                 href: "/settings/security",

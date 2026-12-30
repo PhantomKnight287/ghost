@@ -1,7 +1,7 @@
 import { type Database, schema } from '@ghost/db';
 import { parseReferences, type Reference } from '@ghost/references';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import type {
@@ -15,6 +15,7 @@ import { MailService, type ThreadTemplate } from '../../mail/mail.service.js';
 import type { NotificationReason } from '../../mail/components/thread.js';
 import { RepositoryAccessService } from '../git/repository-access/repository-access.service.js';
 import { excluded } from '../../lib/db/sql.js';
+import { threadEmails } from '../../lib/notifications/follower-email.js';
 import { errorMessage } from '../../lib/error-message.js';
 
 // The rest reach webhooks only.
@@ -42,6 +43,13 @@ type ThreadEvent = Extract<
 function notifies(event: StoredEvent): event is StoredEvent & ThreadEvent {
   return (notifyingEvents as readonly string[]).includes(event.type);
 }
+
+// Reasons that come from following a thread or repository, which email only those who want it.
+const followingReasons: readonly NotificationReason[] = [
+  'author',
+  'subscribed',
+  'watching',
+];
 
 // Long enough to read the point of a comment in the email, short enough that nobody reads a whole essay there.
 const EXCERPT_LENGTH = 1000;
@@ -352,9 +360,17 @@ export class NotifierService {
             userId,
             issueId: thread.id,
             subscribed: true,
+            participating: true,
           })),
         )
-        .onConflictDoNothing();
+        .onConflictDoUpdate({
+          target: [
+            schema.issueSubscription.userId,
+            schema.issueSubscription.issueId,
+          ],
+          set: { participating: true },
+          setWhere: eq(schema.issueSubscription.participating, false),
+        });
     }
 
     const [followers, watches] = await Promise.all([
@@ -480,21 +496,39 @@ export class NotifierService {
     return { users: users.map((user) => user.id), teams };
   }
 
-  /** Only to verified addresses, so nobody can sign up with someone else's address and have Ghost mail them. Best effort: a failed send is logged and skipped. */
+  /** Followers only if they chose email. Only to verified addresses, so nobody can sign up with someone else's address and have Ghost mail them. Best effort: a failed send is logged and skipped. */
   private async email(
     event: ThreadEvent & { id: string },
     thread: Thread,
     activity: Activity,
     recipients: Map<string, NotificationReason>,
   ) {
+    const direct = [...recipients]
+      .filter(([, reason]) => !followingReasons.includes(reason))
+      .map(([userId]) => userId);
     const [people, actor] = await Promise.all([
       this.db
         .select({ id: schema.user.id, email: schema.user.email })
         .from(schema.user)
+        .leftJoin(
+          schema.issueSubscription,
+          and(
+            eq(schema.issueSubscription.userId, schema.user.id),
+            eq(schema.issueSubscription.issueId, thread.id),
+          ),
+        )
+        .leftJoin(
+          schema.repositoryWatch,
+          and(
+            eq(schema.repositoryWatch.userId, schema.user.id),
+            eq(schema.repositoryWatch.repositoryId, thread.repositoryId),
+          ),
+        )
         .where(
           and(
             inArray(schema.user.id, [...recipients.keys()]),
             eq(schema.user.emailVerified, true),
+            or(inArray(schema.user.id, direct), threadEmails),
           ),
         ),
       event.actorId

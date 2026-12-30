@@ -19,6 +19,8 @@ const watchLevels = [
   ...schema.repositoryWatchLevel.enumValues,
 ] as const;
 export type WatchLevel = (typeof watchLevels)[number];
+const LEVEL_DESCRIPTION =
+  '`participating` notifies about threads the viewer takes part in, `all` about every thread, `ignore` about nothing, mentions included.';
 
 export class NotificationRepositoryDTO {
   @ApiProperty({ example: 'alice' })
@@ -163,20 +165,72 @@ export class UpdateNotificationRequestDTO {
   unread: boolean;
 }
 
+export class NotificationSettingsDTO {
+  @ApiProperty({
+    description:
+      'Whether repositories, issues and pull requests the viewer watches email them, where the watch itself does not say. Off, they reach only the inbox.',
+  })
+  @IsBoolean()
+  emailWatching: boolean;
+}
+
+export class SetIssueSubscriptionRequestDTO {
+  @ApiProperty({
+    description: 'Whether activity on the thread notifies the viewer.',
+  })
+  @IsBoolean()
+  subscribed: boolean;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    nullable: true,
+    description:
+      'Whether to email that activity as well. Null follows the default: on for a thread the viewer took part in, else whatever watching the repository does. Omit to keep the current choice. Unsubscribing clears it.',
+  })
+  @IsBoolean()
+  @IsOptional()
+  email?: boolean | null;
+}
+
 export class IssueSubscriptionDTO {
   @ApiProperty({
     description: 'Whether activity on the thread notifies the viewer.',
   })
   @IsBoolean()
   subscribed: boolean;
+
+  @ApiProperty({
+    description: 'Whether that activity is emailed too, defaults applied.',
+  })
+  @IsBoolean()
+  email: boolean;
+}
+
+export class SetRepositoryWatchRequestDTO {
+  @ApiProperty({ enum: watchLevels, description: LEVEL_DESCRIPTION })
+  @IsIn(watchLevels)
+  level: WatchLevel;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    nullable: true,
+    description:
+      'Whether watching at `all` emails the viewer as well. Null follows their notification settings. Omit to keep the current choice. Other levels clear it.',
+  })
+  @IsBoolean()
+  @IsOptional()
+  email?: boolean | null;
 }
 
 export class RepositoryWatchDTO {
-  @ApiProperty({
-    enum: watchLevels,
-    description:
-      '`participating` notifies about threads the viewer takes part in, `all` about every thread, `ignore` about nothing, mentions included.',
-  })
+  @ApiProperty({ enum: watchLevels, description: LEVEL_DESCRIPTION })
   @IsIn(watchLevels)
   level: WatchLevel;
+
+  @ApiProperty({
+    description:
+      'Whether watching emails the viewer as well, defaults applied. False unless the level is `all`.',
+  })
+  @IsBoolean()
+  email: boolean;
 }

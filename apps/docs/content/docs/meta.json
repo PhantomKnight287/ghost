@@ -6,6 +6,7 @@
     "ssh",
     "signing",
     "pull-requests",
+    "notifications",
     "git-lfs",
     "submodules",
     "webhooks",

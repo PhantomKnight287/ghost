@@ -2898,6 +2898,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the notification settings */
+        get: operations["NotificationsController_getSettings"];
+        /** Change the notification settings */
+        put: operations["NotificationsController_setSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/read": {
         parameters: {
             query?: never;
@@ -8433,6 +8451,10 @@ export interface components {
         UnreadCountResponseDTO: {
             count: number;
         };
+        NotificationSettingsDTO: {
+            /** @description Whether repositories, issues and pull requests the viewer watches email them, where the watch itself does not say. Off, they reach only the inbox. */
+            emailWatching: boolean;
+        };
         UpdateNotificationRequestDTO: {
             unread: boolean;
         };
@@ -8442,10 +8464,29 @@ export interface components {
              * @enum {string}
              */
             level: "participating" | "all" | "ignore";
+            /** @description Whether watching emails the viewer as well, defaults applied. False unless the level is `all`. */
+            email: boolean;
+        };
+        SetRepositoryWatchRequestDTO: {
+            /**
+             * @description `participating` notifies about threads the viewer takes part in, `all` about every thread, `ignore` about nothing, mentions included.
+             * @enum {string}
+             */
+            level: "participating" | "all" | "ignore";
+            /** @description Whether watching at `all` emails the viewer as well. Null follows their notification settings. Omit to keep the current choice. Other levels clear it. */
+            email?: boolean | null;
         };
         IssueSubscriptionDTO: {
             /** @description Whether activity on the thread notifies the viewer. */
             subscribed: boolean;
+            /** @description Whether that activity is emailed too, defaults applied. */
+            email: boolean;
+        };
+        SetIssueSubscriptionRequestDTO: {
+            /** @description Whether activity on the thread notifies the viewer. */
+            subscribed: boolean;
+            /** @description Whether to email that activity as well. Null follows the default: on for a thread the viewer took part in, else whatever watching the repository does. Omit to keep the current choice. Unsubscribing clears it. */
+            email?: boolean | null;
         };
         /**
          * @description Only `accepted` grants access. An `expired` invitation is sent again by inviting the user again.
@@ -17777,6 +17818,72 @@ export interface operations {
             };
         };
     };
+    NotificationsController_getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsDTO"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
+    NotificationsController_setSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationSettingsDTO"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsDTO"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDTO"];
+                };
+            };
+        };
+    };
     NotificationsController_markAllRead: {
         parameters: {
             query?: never;
@@ -17883,7 +17990,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RepositoryWatchDTO"];
+                "application/json": components["schemas"]["SetRepositoryWatchRequestDTO"];
             };
         };
         responses: {
@@ -17949,7 +18056,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IssueSubscriptionDTO"];
+                "application/json": components["schemas"]["SetIssueSubscriptionRequestDTO"];
             };
         };
         responses: {

@@ -35,6 +35,8 @@ export const user = pgTable("user", {
   kind: text("kind", { enum: ["user", "bot"] })
     .notNull()
     .default("user"),
+  // Whether what the user watches emails them, where the watch itself does not say.
+  emailWatching: boolean("email_watching").notNull().default(false),
 });
 
 export const session = pgTable(

@@ -26,6 +26,7 @@ export async function ThreadSubscription({
       repo={repo}
       number={number}
       subscribed={data.subscribed}
+      email={data.email}
     />
   );
 }
