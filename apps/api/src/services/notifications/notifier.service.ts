@@ -76,7 +76,7 @@ type Activity = {
   /** Whether the actor joined the conversation, and so subscribes to it. */
   participates: boolean;
   /** Set when a label was added, which only watches filtered to it hear about. */
-  labelId?: string;
+  label?: { id: string; addedIds: string[] };
   template: NotificationTemplate;
   context: Record<string, unknown>;
 };
@@ -381,7 +381,10 @@ export class NotifierService {
         if (!label) return null;
         return {
           text: null,
-          labelId: event.payload.labelId,
+          label: {
+            id: event.payload.labelId,
+            addedIds: event.payload.addedLabelIds ?? [event.payload.labelId],
+          },
           assigneeIds: [],
           reviewRequestedIds: [],
           participates: false,
@@ -482,13 +485,13 @@ export class NotifierService {
       if (!named.has(userId)) direct.delete(userId);
     }
 
-    const joining = [...direct.keys()];
-    if (activity.participates && event.actorId) joining.push(event.actorId);
-    if (joining.length > 0) {
+    const joining = new Set(direct.keys());
+    if (activity.participates && event.actorId) joining.add(event.actorId);
+    if (joining.size > 0) {
       await this.db
         .insert(schema.issueSubscription)
         .values(
-          joining.map((userId) => ({
+          [...joining].map((userId) => ({
             userId,
             issueId: thread.id,
             subscribed: true,
@@ -519,8 +522,8 @@ export class NotifierService {
         .select({
           userId: schema.repositoryWatch.userId,
           level: schema.repositoryWatch.level,
-          hears: activity.labelId
-            ? watchAwaits(thread, activity.labelId)
+          hears: activity.label
+            ? watchAwaits(thread, activity.label.id, activity.label.addedIds)
             : watchHears(thread),
         })
         .from(schema.repositoryWatch)
@@ -540,7 +543,7 @@ export class NotifierService {
       // a thread's own subscription, unsubscribing and muting included, decides over watching
       for (const { userId, hears } of followers) {
         indirect.delete(userId);
-        if (hears && !activity.labelId) {
+        if (hears && !activity.label) {
           indirect.set(
             userId,
             userId === thread.authorId ? 'author' : 'subscribed',

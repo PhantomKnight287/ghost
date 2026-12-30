@@ -7,11 +7,13 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsTimeZone,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -136,7 +138,8 @@ export class SetNotificationAddressRequestDTO {
     nullable: true,
     description: 'A verified extra address, or null for the account’s.',
   })
+  @IsNotEmpty()
   @IsString()
-  @IsOptional()
+  @ValidateIf((body: SetNotificationAddressRequestDTO) => body.emailId !== null)
   emailId: string | null;
 }

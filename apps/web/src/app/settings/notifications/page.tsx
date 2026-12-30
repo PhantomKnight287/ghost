@@ -1,5 +1,3 @@
-import { notFound } from "next/navigation";
-
 import { createServerClient } from "@/lib/api/server";
 import { NotificationSettingsForm } from "./notification-settings-form";
 import { OrganizationAddresses } from "./organization-addresses";
@@ -11,7 +9,10 @@ export default async function NotificationSettingsPage() {
     client.GET("/api/notifications/settings/addresses"),
     client.GET("/api/emails"),
   ]);
-  if (!settings.data || !addresses.data || !emails.data) notFound();
+  // signed out: the layout is already on its way to sign-in
+  if (settings.response.status === 401) return null;
+  if (!settings.data || !addresses.data || !emails.data)
+    throw new Error("Failed to load your notification settings");
 
   return (
     <div className="flex flex-col gap-8">

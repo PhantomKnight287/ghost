@@ -15,6 +15,7 @@ import { RepositoryAccessService } from '../../services/git/repository-access/re
 import { isoTimestamp } from '../../lib/db/sql.js';
 import {
   emailDefault,
+  isMuted,
   subscriptionOf,
   watchOf,
 } from '../../lib/notifications/email-choice.js';
@@ -94,29 +95,51 @@ export class NotificationsService {
   }
 
   async setUnread(userId: string, id: string, unread: boolean) {
-    const updated = await this.db
-      .update(schema.notification)
-      .set({ unread })
-      .where(
-        and(
-          eq(schema.notification.id, id),
-          eq(schema.notification.userId, userId),
-        ),
-      )
-      .returning({ id: schema.notification.id });
-    if (updated.length === 0) throw new NotificationNotFoundError();
+    await this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(schema.notification)
+        .set({ unread })
+        .where(
+          and(
+            eq(schema.notification.id, id),
+            eq(schema.notification.userId, userId),
+          ),
+        )
+        .returning({
+          issueId: schema.notification.issueId,
+          releaseId: schema.notification.releaseId,
+        });
+      if (!updated) throw new NotificationNotFoundError();
+      if (unread) return;
+      // Later activity turns the entry unread again; what was read by now must not come back in a digest with it.
+      await tx
+        .delete(schema.heldEmail)
+        .where(
+          and(
+            eq(schema.heldEmail.userId, userId),
+            updated.issueId
+              ? eq(schema.heldEmail.issueId, updated.issueId)
+              : eq(schema.heldEmail.releaseId, updated.releaseId ?? ''),
+          ),
+        );
+    });
   }
 
   async markAllRead(userId: string) {
-    await this.db
-      .update(schema.notification)
-      .set({ unread: false })
-      .where(
-        and(
-          eq(schema.notification.userId, userId),
-          eq(schema.notification.unread, true),
-        ),
-      );
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(schema.notification)
+        .set({ unread: false })
+        .where(
+          and(
+            eq(schema.notification.userId, userId),
+            eq(schema.notification.unread, true),
+          ),
+        );
+      await tx
+        .delete(schema.heldEmail)
+        .where(eq(schema.heldEmail.userId, userId));
+    });
   }
 
   async getSubscription(target: IssueRef) {
@@ -130,7 +153,8 @@ export class NotificationsService {
     { subscribed, email, mute, mutedUntil }: SetIssueSubscriptionRequestDTO,
   ) {
     const until = mutedUntil ? new Date(mutedUntil) : null;
-    if (mute === 'date' && (!until || until <= new Date()))
+    // Written so that an unparseable date, which compares false to everything, is refused too.
+    if (mute === 'date' && !(until && until > new Date()))
       throw new InvalidMuteError();
     const { issue } = await this.issues.load(target);
     const choice = subscribed
@@ -259,12 +283,7 @@ export class NotificationsService {
       )
       .where(eq(schema.user.id, userId));
     const { subscription } = following;
-    const muted =
-      subscription?.mute === 'date' &&
-      subscription.mutedUntil &&
-      subscription.mutedUntil <= new Date()
-        ? null
-        : subscription;
+    const muted = subscription && isMuted(subscription) ? subscription : null;
     return {
       subscribed: subscription?.subscribed ?? false,
       watching: !subscription && following.watched,
@@ -369,7 +388,13 @@ export class NotificationsService {
         eq(schema.pullRequest.issueId, schema.issue.id),
       )
       .where(
-        and(eq(schema.notification.userId, userId), readableBy(viewer), where),
+        and(
+          eq(schema.notification.userId, userId),
+          readableBy(viewer),
+          // What was published may have gone back to a draft, which only writers see.
+          sql`${schema.release.isDraft} is not true`,
+          where,
+        ),
       );
   }
 

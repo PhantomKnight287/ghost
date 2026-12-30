@@ -1,5 +1,6 @@
 import { Link, Section, Text } from '@react-email/components';
 
+import type { EmailReason } from '../../lib/notifications/email-choice.js';
 import { ActionButton, EmailLayout, text } from '../components/layout.js';
 import { brand, mono } from '../components/theme.js';
 import { SettingsLink } from '../components/thread.js';
@@ -22,6 +23,15 @@ const DID: Record<string, string> = {
   'release.published': 'published this release',
 };
 
+const BECAUSE: Record<EmailReason, string> = {
+  assigned: 'you are assigned',
+  mentioned: 'you were mentioned',
+  team_mentioned: 'a team you are on was mentioned',
+  review_requested: 'your review was requested',
+  participating: 'you took part in it',
+  watching: 'you follow it',
+};
+
 interface DigestProps {
   appUrl: string;
   threads: {
@@ -33,6 +43,8 @@ interface DigestProps {
     path: string;
     /** Oldest first. */
     events: { actor: string; eventType: string }[];
+    /** Why the reader hears of it. */
+    reasons: EmailReason[];
   }[];
   /** How many more threads there are than `threads` lists. */
   unlisted: number;
@@ -45,7 +57,7 @@ export default function Digest({ appUrl, threads, unlisted }: DigestProps) {
       heading="What you missed"
       preview={threads.map(({ title }) => title).join(', ')}
     >
-      {threads.map(({ repository, number, title, path, events }) => (
+      {threads.map(({ repository, number, title, path, events, reasons }) => (
         <Section key={path} style={{ margin: '0 0 16px' }}>
           <Text style={{ ...text.muted, fontFamily: mono }}>
             {repository}
@@ -68,6 +80,8 @@ export default function Digest({ appUrl, threads, unlisted }: DigestProps) {
                 ),
               ),
             ].join(', ')}
+            . Sent because{' '}
+            {reasons.map((reason) => BECAUSE[reason]).join(' and ')}.
           </Text>
         </Section>
       ))}
@@ -98,6 +112,7 @@ Digest.PreviewProps = {
         { actor: 'bob', eventType: 'issue.commented' },
         { actor: 'carol', eventType: 'issue.closed' },
       ],
+      reasons: ['mentioned', 'watching'],
     },
     {
       repository: 'alice/ghost',
@@ -105,6 +120,7 @@ Digest.PreviewProps = {
       title: 'v1.2.0',
       path: '/alice/ghost/releases/tag/v1.2.0',
       events: [{ actor: 'alice', eventType: 'release.published' }],
+      reasons: ['watching'],
     },
   ],
   unlisted: 3,

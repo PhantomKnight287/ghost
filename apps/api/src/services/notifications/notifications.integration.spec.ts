@@ -878,6 +878,195 @@ describe.skipIf(!CONNECTION)('notifications', () => {
       );
     });
 
+    it('notifies everyone else when someone opens an issue assigned to and mentioning themselves', async () => {
+      await inbox.setWatch(app(ALICE), { level: 'all' });
+      const issue = await open('@ntf-owner @ntf-bob', OWNER, ['ntf-owner']);
+      await outbox.drain();
+      expect(Object.keys(await notified(issue.id)).sort()).toEqual(
+        [ALICE, BOB].sort(),
+      );
+    });
+
+    it('keeps participating off when only watching is on', async () => {
+      const issue = await open(null, ALICE);
+      await outbox.drain();
+      await settings.update(ALICE, { emailReasons: ['watching'] });
+      const news = () => heardBy(() => comment(issue.number));
+      expect(await news()).toEqual(inboxOnly);
+      // the repository's own choice still counts
+      await inbox.setWatch(app(ALICE), { level: 'all', email: true });
+      expect(await news()).toEqual(both);
+    });
+
+    it('hears of a second label its watch awaits, whichever was there first', async () => {
+      const ids = await labels('one', 'two');
+      const names = ids[0] < ids[1] ? ['one', 'two'] : ['two', 'one'];
+      await inbox.setWatch(app(ALICE), {
+        level: 'custom',
+        activities: ['issues'],
+        labels: names,
+      });
+      const issue = await open(null);
+      for (const added of [names.slice(0, 1), names])
+        expect(
+          await heardBy(() =>
+            issues.setIssueLabels({
+              ...ref(OWNER, issue.number),
+              names: added,
+            }),
+          ),
+        ).toEqual(inboxOnly);
+    });
+
+    it('refuses a mute until a date it cannot read', async () => {
+      const issue = await open(null);
+      await expect(
+        inbox.setSubscription(ref(ALICE, issue.number), {
+          subscribed: true,
+          mute: 'date',
+          mutedUntil: '2027-W01-1',
+        }),
+      ).rejects.toThrow('date in the future');
+    });
+
+    it('hides a release that went back to a draft from the inbox and the digest', async () => {
+      await inbox.setWatch(app(ALICE), { level: 'all', email: true });
+      await settings.update(ALICE, { digest: 'hourly' });
+      const release = await publishRelease();
+      await outbox.drain();
+      expect(await inbox.unreadCount(ALICE)).toEqual({ count: 1 });
+      await db
+        .update(schema.release)
+        .set({ isDraft: true, name: 'Secret' })
+        .where(eq(schema.release.id, release.id));
+      expect((await inbox.list(ALICE, {})).notifications).toEqual([]);
+      expect(await inbox.unreadCount(ALICE)).toEqual({ count: 0 });
+      await held.sweep(TOMORROW);
+      expect(emailed()).toEqual([]);
+      expect(await heldRows()).toEqual([]);
+    });
+
+    it('leaves out of a digest what was read or muted, even once there is more', async () => {
+      await inbox.setWatch(app(ALICE), { level: 'all', email: true });
+      await settings.update(ALICE, { digest: 'hourly' });
+      const read = await open(null);
+      const muted = await open(null);
+      await outbox.drain();
+      const { notifications } = await inbox.list(ALICE, {});
+      const entry = notifications.find(
+        ({ thread }) => thread?.number === read.number,
+      );
+      await inbox.setUnread(ALICE, entry?.id ?? '', false);
+      await inbox.setSubscription(ref(ALICE, muted.number), {
+        subscribed: true,
+        email: true,
+        mute: 'date',
+        mutedUntil: TOMORROW.toISOString(),
+      });
+      await comment(read.number);
+      await outbox.drain();
+      await held.sweep(TOMORROW);
+      expect(emailed()).toEqual([['alice', 'digest']]);
+      expect(sendNotificationEmail.mock.calls[0][1].context.threads).toEqual([
+        expect.objectContaining({
+          number: read.number,
+          events: [{ actor: 'ntf-owner', eventType: 'issue.commented' }],
+          reasons: ['watching'],
+        }),
+      ]);
+
+      await comment(read.number);
+      await outbox.drain();
+      await inbox.markAllRead(ALICE);
+      expect(await heldRows()).toEqual([]);
+    });
+
+    it('retries only the address whose summary failed, and lists an issue and a release apart', async () => {
+      await db.insert(schema.organization).values({
+        id: ORGANIZATION,
+        name: 'Acme',
+        slug: 'ntf-acme',
+        createdAt: new Date(),
+      });
+      await db.insert(schema.userEmail).values({
+        id: 'uem_ntf',
+        userId: ALICE,
+        email: 'a@work.test',
+        verified: true,
+      });
+      await db.insert(schema.notificationAddress).values({
+        userId: ALICE,
+        organizationId: ORGANIZATION,
+        emailId: 'uem_ntf',
+      });
+      const [work] = await db
+        .insert(schema.repository)
+        .values({
+          name: 'work',
+          slug: 'work',
+          ownerId: OWNER,
+          organizationId: ORGANIZATION,
+          visibility: 'public',
+        })
+        .returning();
+      await settings.update(ALICE, { digest: 'hourly' });
+      await db.insert(schema.repositoryWatch).values(
+        [repository.id, work.id].map((repositoryId) => ({
+          userId: ALICE,
+          repositoryId,
+          level: 'all' as const,
+          email: true,
+        })),
+      );
+      const issue = await open(null);
+      const release = await publishRelease();
+      await db
+        .update(schema.release)
+        .set({ tagName: String(issue.number) })
+        .where(eq(schema.release.id, release.id));
+      await issues.createIssue({
+        username: 'ntf-acme',
+        repo: 'work',
+        requesterId: OWNER,
+        body: { title: 'Work' },
+      });
+      await outbox.drain();
+
+      sendNotificationEmail.mockImplementation(async (to: string) => {
+        if (to === 'a@work.test') throw new Error('mailbox full');
+      });
+      await held.sweep(TOMORROW);
+      const personal = sendNotificationEmail.mock.calls.find(
+        ([to]) => to === 'ntf-alice@example.com',
+      );
+      expect(personal?.[1].subject).toBe('2 updates on Ghost');
+      expect(await heldRows()).toHaveLength(1);
+
+      sendNotificationEmail.mockReset();
+      await held.sweep(TOMORROW);
+      expect(sendNotificationEmail.mock.calls.map(([to]) => to)).toEqual([
+        'a@work.test',
+      ]);
+      expect(await heldRows()).toEqual([]);
+    });
+
+    it('turns participating off from a digest, in repositories watched with email too', async () => {
+      const issue = await open(null, ALICE);
+      await outbox.drain();
+      await inbox.setWatch(app(ALICE), { level: 'all', email: true });
+      const news = () => heardBy(() => comment(issue.number));
+      expect(await news()).toEqual(both);
+      const { 'List-Unsubscribe': link } = unsubscriptions.headersFor({
+        userId: ALICE,
+        reasons: ['participating'],
+      });
+      await unsubscriptions.unsubscribe(
+        new URL(link.slice(1, -1)).searchParams.get('token') ?? '',
+      );
+      expect(await news()).toEqual(inboxOnly);
+      expect(await inbox.getWatch(app(ALICE))).toMatchObject({ email: true });
+    });
+
     it('watches through a team only what the team newly gives', async () => {
       await db.insert(schema.organization).values({
         id: ORGANIZATION,

@@ -32,6 +32,8 @@ type Subscription = {
   subscribed: boolean;
   participating: boolean;
   email: boolean | null;
+  mute: (typeof schema.threadMute.enumValues)[number] | null;
+  mutedUntil: Date | null;
 };
 type Watch = {
   level: (typeof schema.repositoryWatchLevel.enumValues)[number];
@@ -53,9 +55,16 @@ export function emailDefault({
   settings,
 }: Following): boolean {
   const { emailReasons } = settings ?? schema.defaultNotificationSettings;
-  if (subscription?.participating && emailReasons.includes('participating'))
-    return true;
-  return watch?.email ?? emailReasons.includes('watching');
+  const participates = subscription?.participating ?? false;
+  if (participates && emailReasons.includes('participating')) return true;
+  return watch?.email ?? (!participates && emailReasons.includes('watching'));
+}
+
+/** Whether a mute is on now: one until a date ends by itself. */
+export function isMuted({ mute, mutedUntil }: Subscription) {
+  return mute === 'date'
+    ? mutedUntil !== null && mutedUntil > new Date()
+    : mute !== null;
 }
 
 /** The setting that decides on an email sent for `reason`: a direct reason is its own, and following splits on whether the user took part. */
@@ -80,7 +89,9 @@ export function wantsEmail(
   if (reason !== 'participating' && reason !== 'watching')
     return settings.emailReasons.includes(reason);
 
-  const follows = subscription ? subscription.subscribed : watch !== null;
+  const follows = subscription
+    ? subscription.subscribed && !isMuted(subscription)
+    : watch !== null;
   const event = EVENT_SETTINGS[eventType];
   const events: readonly EmailEvent[] =
     watch?.emailEvents ?? settings.emailEvents;

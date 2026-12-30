@@ -42,12 +42,22 @@ const { RELAY_SECRET, SMTP_URL, PORT = "8025" } = process.env;
 if (!RELAY_SECRET || !SMTP_URL) throw new Error("Set RELAY_SECRET and SMTP_URL");
 
 const smtp = nodemailer.createTransport(SMTP_URL);
+// Checked while reading, since anyone can post here before the secret is known to be wrong.
+const MAX_BYTES = 10 * 1024 * 1024;
 const digest = (value) => createHash("sha256").update(String(value)).digest();
 
 createServer(async (req, res) => {
   try {
     const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > MAX_BYTES) {
+        res.writeHead(413, { Connection: "close" }).end("Too large");
+        return;
+      }
+      chunks.push(chunk);
+    }
     const mail = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!timingSafeEqual(digest(mail.secret), digest(RELAY_SECRET))) {
       res.writeHead(401).end("Wrong secret");

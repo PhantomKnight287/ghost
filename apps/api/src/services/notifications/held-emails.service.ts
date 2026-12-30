@@ -119,11 +119,13 @@ export class HeldEmailsService
     }
   }
 
-  /** The rows go in the transaction that sends them, so a failed send leaves them for the next sweep. */
+  /** Each address's rows go once its summary is sent, so one that fails is retried alone. */
   private async sendTo(tx: Transaction, userId: string, now: Date) {
     const held = await tx
       .select({
         id: schema.heldEmail.id,
+        issueId: schema.heldEmail.issueId,
+        releaseId: schema.heldEmail.releaseId,
         eventType: schema.heldEmail.eventType,
         reason: schema.heldEmail.reason,
         address: verifiedAddress,
@@ -137,6 +139,7 @@ export class HeldEmailsService
         isPullRequest: schema.issue.isPullRequest,
         title: sql<string>`coalesce(${schema.issue.title}, ${schema.release.name}, ${schema.release.tagName})`,
         tagName: schema.release.tagName,
+        isDraft: schema.release.isDraft,
         actor: sql<string>`coalesce(${actor.username}, 'Someone')`,
         unread: schema.notification.unread,
         subscription: schema.issueSubscription,
@@ -212,48 +215,60 @@ export class HeldEmailsService
           await this.access.canRead(repositoryId, userId),
         );
     }
-    // Choices and access may have changed since, and what was read in the inbox is no longer news.
+    // Choices and access may have changed since, a release may be a draft again, and what was read in the inbox is no longer news.
     const news = held.filter(
       (email) =>
+        email.address &&
         email.unread &&
+        !email.isDraft &&
         readable.get(email.repositoryId) &&
         wantsEmail(email, email.reason, email.eventType as EventType),
     );
-    const byAddress = groupBy(news, (email) => email.address);
+    const unsent = new Set<string>();
+    const byAddress = groupBy(news, (email) => email.address ?? '');
     for (const [address, emails] of byAddress) {
-      if (!address) continue;
       const reasons = [...new Set(emails.map((email) => email.reason))];
       const threads = groupBy(
         emails,
-        (email) => `${email.repository} ${email.tagName ?? email.number}`,
+        (email) => email.issueId ?? email.releaseId,
       );
-      await this.mail.sendNotificationEmail(address, {
-        template: 'digest',
-        threadId: emails[0].id,
-        idempotencyKey: `digest:${emails[0].id}`,
-        subject: `${threads.size} ${threads.size === 1 ? 'update' : 'updates'} on Ghost`,
-        headers: this.unsubscribe.headersFor({ userId, reasons }),
-        context: {
-          threads: [...threads.values()].slice(0, MAX_LISTED).map((events) => ({
-            repository: events[0].repository,
-            number: events[0].number,
-            title: events[0].title,
-            path: events[0].tagName
-              ? `/${events[0].repository}/releases/tag/${encodeURIComponent(events[0].tagName)}`
-              : `/${events[0].repository}/${events[0].isPullRequest ? 'pull' : 'issues'}/${events[0].number}`,
-            events: events.map(({ actor, eventType }) => ({
-              actor,
-              eventType,
-            })),
-          })),
-          unlisted: Math.max(0, threads.size - MAX_LISTED),
-        },
-      });
+      try {
+        await this.mail.sendNotificationEmail(address, {
+          template: 'digest',
+          threadId: emails[0].id,
+          idempotencyKey: `digest:${emails[0].id}`,
+          subject: `${threads.size} ${threads.size === 1 ? 'update' : 'updates'} on Ghost`,
+          headers: this.unsubscribe.headersFor({ userId, reasons }),
+          context: {
+            threads: [...threads.values()]
+              .slice(0, MAX_LISTED)
+              .map((events) => ({
+                repository: events[0].repository,
+                number: events[0].number,
+                title: events[0].title,
+                path: events[0].tagName
+                  ? `/${events[0].repository}/releases/tag/${encodeURIComponent(events[0].tagName)}`
+                  : `/${events[0].repository}/${events[0].isPullRequest ? 'pull' : 'issues'}/${events[0].number}`,
+                events: events.map(({ actor, eventType }) => ({
+                  actor,
+                  eventType,
+                })),
+                reasons: [...new Set(events.map(({ reason }) => reason))],
+              })),
+            unlisted: Math.max(0, threads.size - MAX_LISTED),
+          },
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Sending ${userId} held emails failed: ${errorMessage(error)}`,
+        );
+        for (const { id } of emails) unsent.add(id);
+      }
     }
     await tx.delete(schema.heldEmail).where(
       inArray(
         schema.heldEmail.id,
-        held.map((email) => email.id),
+        held.map((email) => email.id).filter((id) => !unsent.has(id)),
       ),
     );
   }

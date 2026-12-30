@@ -322,6 +322,11 @@ describe.skipIf(!hasBackends)('notification choices over HTTP', () => {
           { organization: slug, organizationName: 'Choices', emailId: id },
         ],
       });
+      for (const body of [{}, { emailId: '' }])
+        await call(watcher, 'put', path, body, 400);
+      expect(
+        (await call(watcher, 'get', `${settings}/addresses`)).addresses[0],
+      ).toMatchObject({ emailId: id });
       await call(watcher, 'put', path, { emailId: null }, 204);
       await call(
         watcher,

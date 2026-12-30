@@ -99,7 +99,7 @@ export class NotificationSettingsService {
       .where(sameName(schema.organization.slug, slug));
     if (!organization) throw new OrganizationNotFoundError(slug);
 
-    if (!emailId) {
+    if (emailId === null) {
       await this.db
         .delete(schema.notificationAddress)
         .where(

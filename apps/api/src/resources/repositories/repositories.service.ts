@@ -239,19 +239,28 @@ export class RepositoriesService {
       : null;
     const namespace: Namespace = organization ?? { userId };
 
-    const [newRepo] = await this.db
-      .insert(schema.repository)
-      .values({
-        name: body.name,
-        // The creator, even of an organization's repository, which the organization owns.
-        ownerId: userId,
-        organizationId: organizationIdOf(namespace),
-        slug: await this.freeSlug(namespace, body.name),
-        description: body.description,
-        visibility,
-        defaultBranch: organization?.settings?.defaultBranch ?? null,
-      })
-      .returning();
+    const slug = await this.freeSlug(namespace, body.name);
+    const newRepo = await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(schema.repository)
+        .values({
+          name: body.name,
+          // The creator, even of an organization's repository, which the organization owns.
+          ownerId: userId,
+          organizationId: organizationIdOf(namespace),
+          slug,
+          description: body.description,
+          visibility,
+          defaultBranch: organization?.settings?.defaultBranch ?? null,
+        })
+        .returning();
+      await autoWatch(tx, {
+        userId,
+        repositoryId: created.id,
+        on: 'created',
+      });
+      return created;
+    });
 
     if (body.readme || body.gitignoreTemplate || body.licenseTemplate)
       await this.commitInitialFiles(newRepo, body, userId).catch(
@@ -264,11 +273,6 @@ export class RepositoriesService {
           throw error;
         },
       );
-    await autoWatch(this.db, {
-      userId,
-      repositoryId: newRepo.id,
-      on: 'created',
-    });
 
     return {
       id: newRepo.id,

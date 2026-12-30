@@ -23,7 +23,12 @@ export type EventPayloads = {
   'issue.reopened': { issueId: string };
   'issue.assigned': { issueId: string; assigneeId: string };
   'issue.unassigned': { issueId: string; assigneeId: string };
-  'issue.labeled': { issueId: string; labelId: string };
+  'issue.labeled': {
+    issueId: string;
+    labelId: string;
+    /** Every label the same change added, `labelId` included. Missing from events stored before it was recorded. */
+    addedLabelIds?: string[];
+  };
   'issue.unlabeled': { issueId: string; labelId: string };
   'issue.pinned': { issueId: string };
   'issue.unpinned': { issueId: string };

@@ -1,13 +1,13 @@
 import { schema } from '@ghost/db';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
-import type { Executor } from '../db/executor.js';
+import type { Transaction } from '../db/executor.js';
 import { publishEvent } from '../events/events.js';
 import { acceptedCollaboration } from '../repositories/access/repository-access.js';
 
 /** Watches a repository for someone whose settings ask for it when they create one, or accept an invitation to one. */
 export async function autoWatch(
-  db: Executor,
+  db: Transaction,
   {
     userId,
     repositoryId,
@@ -33,7 +33,7 @@ export async function autoWatch(
 
 /** The same for what teams give their members: every repository of the teams `userId` joined, or `repositoryId` for every member once a team is given it. Whoever already had it as a collaborator or through another team did not join it now, and may have stopped watching it. */
 export async function autoWatchThroughTeams(
-  db: Executor,
+  db: Transaction,
   {
     teamIds,
     ...joined
@@ -75,26 +75,28 @@ export async function autoWatchThroughTeams(
   await watchAll(db, wanted);
 }
 
-/** Leaves a choice someone already made alone. */
+/** Leaves a choice someone already made alone. Its own transaction, or a savepoint in the caller's, so no watch starts without its event. */
 async function watchAll(
-  db: Executor,
+  db: Transaction,
   watches: { userId: string; repositoryId: string }[],
 ) {
   if (watches.length === 0) return;
-  const started = await db
-    .insert(schema.repositoryWatch)
-    .values(watches.map((watch) => ({ ...watch, level: 'all' as const })))
-    .onConflictDoNothing()
-    .returning({
-      userId: schema.repositoryWatch.userId,
-      repositoryId: schema.repositoryWatch.repositoryId,
-    });
-  for (const { userId, repositoryId } of started) {
-    await publishEvent(db, {
-      type: 'watch.started',
-      repositoryId,
-      actorId: userId,
-      payload: {},
-    });
-  }
+  await db.transaction(async (tx) => {
+    const started = await tx
+      .insert(schema.repositoryWatch)
+      .values(watches.map((watch) => ({ ...watch, level: 'all' as const })))
+      .onConflictDoNothing()
+      .returning({
+        userId: schema.repositoryWatch.userId,
+        repositoryId: schema.repositoryWatch.repositoryId,
+      });
+    for (const { userId, repositoryId } of started) {
+      await publishEvent(tx, {
+        type: 'watch.started',
+        repositoryId,
+        actorId: userId,
+        payload: {},
+      });
+    }
+  });
 }

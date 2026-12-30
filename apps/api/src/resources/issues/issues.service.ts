@@ -1627,7 +1627,11 @@ export class IssuesService {
           type: 'issue.labeled',
           repositoryId: base.id,
           actorId: params.requesterId,
-          payload: { issueId: issue.id, labelId: label.id },
+          payload: {
+            issueId: issue.id,
+            labelId: label.id,
+            addedLabelIds: added.map(({ id }) => id),
+          },
         });
       }
 

@@ -1,7 +1,7 @@
 import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import {
@@ -96,17 +96,31 @@ export class UnsubscribeService {
             ),
           );
       }
-      for (const participating of [true, false]) {
-        if (!reasons.includes(participating ? 'participating' : 'watching'))
-          continue;
+      if (reasons.includes('watching')) {
         await tx
           .update(schema.issueSubscription)
           .set({ email: null })
           .where(
             and(
               eq(schema.issueSubscription.userId, userId),
-              eq(schema.issueSubscription.participating, participating),
+              eq(schema.issueSubscription.participating, false),
               eq(schema.issueSubscription.email, true),
+            ),
+          );
+      }
+      if (reasons.includes('participating')) {
+        // False rather than null: a repository watched with email would turn a thread without a choice back on.
+        await tx
+          .update(schema.issueSubscription)
+          .set({ email: false })
+          .where(
+            and(
+              eq(schema.issueSubscription.userId, userId),
+              eq(schema.issueSubscription.participating, true),
+              or(
+                eq(schema.issueSubscription.email, true),
+                sql`exists (select 1 from ${schema.issue} join ${schema.repositoryWatch} on ${schema.repositoryWatch.repositoryId} = ${schema.issue.repositoryId} where ${schema.issue.id} = ${schema.issueSubscription.issueId} and ${schema.repositoryWatch.userId} = ${userId} and ${schema.repositoryWatch.email})`,
+              ),
             ),
           );
       }

@@ -146,6 +146,9 @@ describe('summary emails', () => {
     const text = await plain(<Digest {...Digest.PreviewProps} />);
     expect(text).toContain('alice/ghost #42');
     expect(text).toContain('bob commented, carol closed this');
+    expect(text).toContain(
+      'Sent because you were mentioned and you follow it.',
+    );
     expect(text).toContain('alice published this release');
     expect(text).toContain('And 3 more in your inbox.');
     expect(
