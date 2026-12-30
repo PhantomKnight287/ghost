@@ -89,7 +89,7 @@ export class NotificationSettingsDTO {
 
   @ApiProperty({
     description:
-      'Watch every repository whose collaborator invitation the viewer accepts.',
+      'Watch every repository the viewer gains by accepting an invitation or through a team.',
   })
   @IsBoolean()
   autoWatchJoined: boolean;

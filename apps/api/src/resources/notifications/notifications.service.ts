@@ -30,6 +30,7 @@ import type {
   SetIssueSubscriptionRequestDTO,
   SetRepositoryWatchRequestDTO,
 } from './dto/notification.dto.js';
+import { watchHears } from '../../lib/notifications/watch-hears.js';
 import {
   InvalidMuteError,
   NotificationNotFoundError,
@@ -233,12 +234,13 @@ export class NotificationsService {
   }
 
   private async subscriptionTo(
-    issue: { id: string; repositoryId: string },
+    issue: { id: string; repositoryId: string; isPullRequest: boolean },
     userId: string,
   ): Promise<IssueSubscriptionDTO> {
     const [following] = await this.db
       .select({
         subscription: schema.issueSubscription,
+        watched: sql<boolean>`coalesce(${watchHears(issue)}, false)`,
         watch: schema.repositoryWatch,
         settings: schema.notificationSettings,
       })
@@ -265,6 +267,7 @@ export class NotificationsService {
         : subscription;
     return {
       subscribed: subscription?.subscribed ?? false,
+      watching: !subscription && following.watched,
       email: subscription?.email ?? null,
       emailDefault: emailDefault(following),
       mute: muted?.mute ?? null,

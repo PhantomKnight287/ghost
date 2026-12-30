@@ -5,7 +5,10 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../database/database.module.js';
-import { autoWatch } from '../../lib/notifications/auto-watch.js';
+import {
+  autoWatch,
+  autoWatchThroughTeams,
+} from '../../lib/notifications/auto-watch.js';
 import { publishEvent } from '../../lib/events/events.js';
 import { mailConfigured } from '../../mail/mail.module.js';
 import { MailService } from '../../mail/mail.service.js';
@@ -183,16 +186,33 @@ export class CollaboratorsService {
       );
     if (!team) throw new TeamNotFoundError();
 
-    await this.db
-      .insert(schema.repositoryTeam)
-      .values({ repositoryId: repository.id, teamId: team.id, role: ref.role })
-      .onConflictDoUpdate({
-        target: [
-          schema.repositoryTeam.repositoryId,
-          schema.repositoryTeam.teamId,
-        ],
-        set: { role: ref.role },
-      });
+    await this.db.transaction(async (tx) => {
+      const given = await tx
+        .insert(schema.repositoryTeam)
+        .values({
+          repositoryId: repository.id,
+          teamId: team.id,
+          role: ref.role,
+        })
+        .onConflictDoNothing()
+        .returning({ teamId: schema.repositoryTeam.teamId });
+      if (given.length > 0) {
+        await autoWatchThroughTeams(tx, {
+          teamIds: [team.id],
+          repositoryId: repository.id,
+        });
+        return;
+      }
+      await tx
+        .update(schema.repositoryTeam)
+        .set({ role: ref.role })
+        .where(
+          and(
+            eq(schema.repositoryTeam.repositoryId, repository.id),
+            eq(schema.repositoryTeam.teamId, team.id),
+          ),
+        );
+    });
   }
 
   async removeTeam(ref: RepositoryRef & { teamId: string }) {

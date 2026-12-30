@@ -16,6 +16,10 @@ import type { NotificationReason } from '../../lib/notifications/email-choice.js
 import { RepositoryAccessService } from '../git/repository-access/repository-access.service.js';
 import { excluded } from '../../lib/db/sql.js';
 import {
+  watchAwaits,
+  watchHears,
+} from '../../lib/notifications/watch-hears.js';
+import {
   NotificationEmailsService,
   type NotificationEmail,
   type NotificationSubject,
@@ -202,13 +206,13 @@ export class NotifierService {
           sql`(${schema.repositoryWatch.level} = 'all' or (${schema.repositoryWatch.level} = 'custom' and 'releases' = any(${schema.repositoryWatch.activities})))`,
         ),
       );
+    const readers = await this.access.readersAmong(
+      release.repositoryId,
+      watchers.map(({ userId }) => userId),
+    );
     const recipients = new Map<string, NotificationReason>();
-    for (const { userId } of watchers) {
-      if (
-        userId !== event.actorId &&
-        (await this.access.canRead(release.repositoryId, userId))
-      )
-        recipients.set(userId, 'watching');
+    for (const userId of readers) {
+      if (userId !== event.actorId) recipients.set(userId, 'watching');
     }
     const title = release.title.replace(/[\r\n]+/g, ' ');
     await this.notify(
@@ -471,10 +475,11 @@ export class NotifierService {
       if (!direct.has(userId)) direct.set(userId, 'team_mentioned');
     }
     // mentioning someone who cannot read the thread must neither notify nor subscribe them
+    const named = await this.access.readersAmong(thread.repositoryId, [
+      ...direct.keys(),
+    ]);
     for (const userId of direct.keys()) {
-      if (!(await this.access.canRead(thread.repositoryId, userId))) {
-        direct.delete(userId);
-      }
+      if (!named.has(userId)) direct.delete(userId);
     }
 
     const joining = [...direct.keys()];
@@ -502,10 +507,6 @@ export class NotifierService {
 
     await this.liftMutes(event, thread, [...direct.keys()]);
 
-    const kind = thread.isPullRequest ? 'pull_requests' : 'issues';
-    const filter = sql`from ${schema.repositoryWatchLabel} f where f.user_id = ${schema.repositoryWatch.userId} and f.repository_id = ${schema.repositoryWatch.repositoryId}`;
-    const matching = sql`select min(f.label_id) from ${schema.repositoryWatchLabel} f join ${schema.issueLabel} l on l.label_id = f.label_id and l.issue_id = ${thread.id} where f.user_id = ${schema.repositoryWatch.userId} and f.repository_id = ${schema.repositoryWatch.repositoryId}`;
-    const custom = sql`${schema.repositoryWatch.level} = 'custom' and ${kind} = any(${schema.repositoryWatch.activities})`;
     const [followers, watches] = await Promise.all([
       this.db
         .select({
@@ -518,10 +519,9 @@ export class NotifierService {
         .select({
           userId: schema.repositoryWatch.userId,
           level: schema.repositoryWatch.level,
-          // Several labels added at once are an event each; only the first that matches counts, or each would send an email.
           hears: activity.labelId
-            ? sql<boolean>`${custom} and coalesce((${matching}) = ${activity.labelId}, false)`
-            : sql<boolean>`${schema.repositoryWatch.level} = 'all' or (${custom} and (not exists (select 1 ${filter}) or (${matching}) is not null))`,
+            ? watchAwaits(thread, activity.labelId)
+            : watchHears(thread),
         })
         .from(schema.repositoryWatch)
         .where(eq(schema.repositoryWatch.repositoryId, thread.repositoryId)),
@@ -549,13 +549,13 @@ export class NotifierService {
       }
     }
 
+    const followersWhoRead = await this.access.readersAmong(
+      thread.repositoryId,
+      [...indirect.keys()],
+    );
     const recipients = new Map(direct);
-    // ponytail: one access query per indirect recipient, batch them if threads with hundreds of subscribers show up
     for (const [userId, reason] of indirect) {
-      if (
-        !recipients.has(userId) &&
-        (await this.access.canRead(thread.repositoryId, userId))
-      ) {
+      if (!recipients.has(userId) && followersWhoRead.has(userId)) {
         recipients.set(userId, reason);
       }
     }

@@ -27,7 +27,10 @@ import type { MergedPullReferencesService } from '../issues/merged-pull-referenc
 import { IssueReferencesService } from '../issues/issue-references.service.js';
 import { UsersService } from '../users/users.service.js';
 import { NotificationSettingsService } from '../../resources/notifications/notification-settings.service.js';
-import { autoWatch } from '../../lib/notifications/auto-watch.js';
+import {
+  autoWatch,
+  autoWatchThroughTeams,
+} from '../../lib/notifications/auto-watch.js';
 import { HeldEmailsService } from './held-emails.service.js';
 import { NotificationEmailsService } from './notification-emails.service.js';
 import { NotifierService } from './notifier.service.js';
@@ -300,6 +303,7 @@ describe.skipIf(!CONNECTION)('notifications', () => {
       inbox.getSubscription(ref(ALICE, issue.number)),
     ).resolves.toEqual({
       subscribed: false,
+      watching: false,
       email: null,
       emailDefault: true,
       mute: null,
@@ -872,6 +876,80 @@ describe.skipIf(!CONNECTION)('notifications', () => {
       await expect(unsubscriptions.unsubscribe('e30.AAAA')).rejects.toThrow(
         'not valid',
       );
+    });
+
+    it('watches through a team only what the team newly gives', async () => {
+      await db.insert(schema.organization).values({
+        id: ORGANIZATION,
+        name: 'Acme',
+        slug: 'ntf-acme',
+        createdAt: new Date(),
+      });
+      await db.insert(schema.team).values(
+        ['team_ntf', 'team_ntf_other'].map((id) => ({
+          id,
+          name: id,
+          organizationId: ORGANIZATION,
+          createdAt: new Date(),
+        })),
+      );
+      await db.insert(schema.teamMember).values(
+        [ALICE, BOB, CAROL].map((userId) => ({
+          id: `tm_${userId}`,
+          teamId: 'team_ntf',
+          userId,
+        })),
+      );
+      // BOB has it as a collaborator, CAROL through another team, and OWNER did not ask
+      await collaborate(BOB);
+      await db.insert(schema.teamMember).values([
+        { id: 'tm_carol_2', teamId: 'team_ntf_other', userId: CAROL },
+        { id: 'tm_owner', teamId: 'team_ntf', userId: OWNER },
+      ]);
+      await db.insert(schema.repositoryTeam).values(
+        ['team_ntf', 'team_ntf_other'].map((teamId) => ({
+          teamId,
+          repositoryId: repository.id,
+          role: 'read' as const,
+        })),
+      );
+      for (const userId of [ALICE, BOB, CAROL])
+        await settings.update(userId, { autoWatchJoined: true });
+
+      await autoWatchThroughTeams(db, {
+        teamIds: ['team_ntf'],
+        repositoryId: repository.id,
+      });
+      const watches = await db
+        .select({ userId: schema.repositoryWatch.userId })
+        .from(schema.repositoryWatch)
+        .where(eq(schema.repositoryWatch.repositoryId, repository.id));
+      expect(watches).toEqual([{ userId: ALICE }]);
+      // joined both teams with one invitation, neither is a way in from before
+      await autoWatchThroughTeams(db, {
+        teamIds: ['team_ntf', 'team_ntf_other'],
+        userId: CAROL,
+      });
+      expect(await inbox.getWatch(app(CAROL))).toMatchObject({ level: 'all' });
+    });
+
+    it('finds who may read a repository in one go, as one at a time', async () => {
+      await db.insert(schema.repositoryCollaborator).values({
+        repositoryId: secret.id,
+        userId: ALICE,
+        role: 'read',
+        acceptedAt: new Date(),
+      });
+      const access = new RepositoryAccessService(db);
+      for (const { id } of [repository, secret, { id: 'gone' }]) {
+        const one = [];
+        for (const userId of USERS)
+          if (await access.canRead(id, userId)) one.push(userId);
+        expect([...(await access.readersAmong(id, USERS))].sort()).toEqual(
+          one.sort(),
+        );
+      }
+      expect(await access.readersAmong(repository.id, [])).toEqual(new Set());
     });
 
     it('watches a repository for someone who creates or joins it, when they ask for that', async () => {

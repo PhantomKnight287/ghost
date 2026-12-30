@@ -35662,7 +35662,7 @@
           },
           "autoWatchJoined": {
             "type": "boolean",
-            "description": "Watch every repository whose collaborator invitation the viewer accepts."
+            "description": "Watch every repository the viewer gains by accepting an invitation or through a team."
           }
         },
         "required": [
@@ -35748,7 +35748,7 @@
           },
           "autoWatchJoined": {
             "type": "boolean",
-            "description": "Watch every repository whose collaborator invitation the viewer accepts."
+            "description": "Watch every repository the viewer gains by accepting an invitation or through a team."
           }
         }
       },
@@ -36116,6 +36116,10 @@
             "type": "boolean",
             "description": "Whether activity on the thread notifies the viewer."
           },
+          "watching": {
+            "type": "boolean",
+            "description": "Whether the viewer hears about the thread anyway, from watching the repository. False once they subscribe or unsubscribe, which decides over the watch."
+          },
           "email": {
             "type": "boolean",
             "nullable": true,
@@ -36142,6 +36146,7 @@
         },
         "required": [
           "subscribed",
+          "watching",
           "email",
           "emailDefault",
           "mute",

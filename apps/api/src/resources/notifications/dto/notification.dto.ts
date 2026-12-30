@@ -241,6 +241,13 @@ export class IssueSubscriptionDTO {
   subscribed: boolean;
 
   @ApiProperty({
+    description:
+      'Whether the viewer hears about the thread anyway, from watching the repository. False once they subscribe or unsubscribe, which decides over the watch.',
+  })
+  @IsBoolean()
+  watching: boolean;
+
+  @ApiProperty({
     type: Boolean,
     nullable: true,
     description:

@@ -223,10 +223,14 @@ export function NotificationSettingsForm({
             />
           </Field>
           <Field orientation="horizontal">
-            <FieldTitle>Repositories I am invited to, once I accept</FieldTitle>
+            <FieldContent>
+              <FieldTitle>Repositories I join</FieldTitle>
+              <FieldDescription>
+                By accepting an invitation or through a team.
+              </FieldDescription>
+            </FieldContent>
             <Switch
-              aria-label="Watch repositories I am invited to"
-              className="ml-auto"
+              aria-label="Watch repositories I join"
               checked={settings.autoWatchJoined}
               disabled={isExecuting}
               onCheckedChange={(autoWatchJoined) =>

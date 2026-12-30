@@ -8485,7 +8485,7 @@ export interface components {
             timeZone: string;
             /** @description Watch every repository the viewer creates. */
             autoWatchCreated: boolean;
-            /** @description Watch every repository whose collaborator invitation the viewer accepts. */
+            /** @description Watch every repository the viewer gains by accepting an invitation or through a team. */
             autoWatchJoined: boolean;
         };
         UpdateNotificationSettingsRequestDTO: {
@@ -8507,7 +8507,7 @@ export interface components {
             timeZone?: string;
             /** @description Watch every repository the viewer creates. */
             autoWatchCreated?: boolean;
-            /** @description Watch every repository whose collaborator invitation the viewer accepts. */
+            /** @description Watch every repository the viewer gains by accepting an invitation or through a team. */
             autoWatchJoined?: boolean;
         };
         NotificationAddressDTO: {
@@ -8614,6 +8614,8 @@ export interface components {
         IssueSubscriptionDTO: {
             /** @description Whether activity on the thread notifies the viewer. */
             subscribed: boolean;
+            /** @description Whether the viewer hears about the thread anyway, from watching the repository. False once they subscribe or unsubscribe, which decides over the watch. */
+            watching: boolean;
             /** @description Whether that activity is emailed too. Null follows `emailDefault`. */
             email: boolean | null;
             /** @description What the viewer’s settings, their part in the thread and their watch of the repository come to. */

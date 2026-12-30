@@ -27,7 +27,7 @@ export function SubscribeButton({
   username,
   repo,
   number,
-  subscription: { subscribed, email, emailDefault, mute, mutedUntil },
+  subscription: { subscribed, watching, email, emailDefault, mute, mutedUntil },
 }: {
   username: string;
   repo: string;
@@ -40,7 +40,7 @@ export function SubscribeButton({
   });
   const thread = { username, repo, number };
 
-  if (!subscribed) {
+  if (!subscribed && !watching) {
     return (
       <Button
         variant="outline"
@@ -82,11 +82,13 @@ export function SubscribeButton({
           title={
             mute
               ? `Muted until ${until}.`
-              : "You are notified about activity here."
+              : watching
+                ? "You are notified because you watch this repository."
+                : "You are notified about activity here."
           }
         >
           {isExecuting ? <Spinner /> : <Icon data-icon="inline-start" />}
-          {mute ? "Muted" : "Subscribed"}
+          {mute ? "Muted" : watching ? "Watching" : "Subscribed"}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
