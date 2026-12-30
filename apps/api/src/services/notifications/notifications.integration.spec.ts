@@ -1105,6 +1105,33 @@ describe.skipIf(!CONNECTION)('notifications', () => {
       expect(await heldRows()).toEqual([]);
     });
 
+    it('leaves out what was read between claiming and loading it, though more came', async () => {
+      await inbox.setWatch(app(ALICE), { level: 'all', email: true });
+      await settings.update(ALICE, { digest: 'hourly' });
+      const issue = await open(null);
+      await outbox.drain();
+      const sweeper = held as unknown as {
+        claim(userId: string, now: Date): Promise<string[]>;
+      };
+      const claim = sweeper.claim.bind(held);
+      vi.spyOn(sweeper, 'claim').mockImplementationOnce(async (...args) => {
+        const claimed = await claim(...args);
+        await inbox.markAllRead(ALICE);
+        await comment(issue.number);
+        await outbox.drain();
+        return claimed;
+      });
+      await held.sweep(TOMORROW);
+      expect(emailed()).toEqual([]);
+
+      await held.sweep(TOMORROW);
+      expect(sendNotificationEmail.mock.calls[0][1].context.threads).toEqual([
+        expect.objectContaining({
+          events: [{ actor: 'ntf-owner', eventType: 'issue.commented' }],
+        }),
+      ]);
+    });
+
     it('gives a summary with more in it a key of its own', async () => {
       await inbox.setWatch(app(ALICE), { level: 'all', email: true });
       await settings.update(ALICE, { digest: 'hourly' });

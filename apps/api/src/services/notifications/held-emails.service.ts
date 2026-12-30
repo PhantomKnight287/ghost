@@ -254,7 +254,13 @@ export class HeldEmailsService
         schema.userEmail,
         eq(schema.userEmail.id, schema.notificationAddress.emailId),
       )
-      .where(inArray(schema.heldEmail.id, claimed))
+      .where(
+        and(
+          inArray(schema.heldEmail.id, claimed),
+          // Read in the inbox since it was claimed. Later activity may have made the entry unread again already.
+          isNull(schema.heldEmail.settledAt),
+        ),
+      )
       .orderBy(asc(schema.heldEmail.createdAt), asc(schema.heldEmail.id));
 
     const readable = new Map<string, boolean>();
