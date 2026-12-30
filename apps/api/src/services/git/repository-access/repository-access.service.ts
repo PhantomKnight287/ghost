@@ -97,6 +97,18 @@ export class RepositoryAccessService {
     );
   }
 
+  /** Those of `userIds` who may read the repository, as `canRead` answers for one. */
+  async readersAmong(repositoryId: string, userIds: string[]) {
+    if (userIds.length === 0) return new Set<string>();
+    const [repository] = await this.database
+      .select({ visibility: schema.repository.visibility })
+      .from(schema.repository)
+      .where(eq(schema.repository.id, repositoryId));
+    if (repository?.visibility === 'public') return new Set(userIds);
+    // Every role reads.
+    return new Set((await this.explicitRoles(repositoryId, userIds)).keys());
+  }
+
   /** The role granted to each of `userIds`, leaving out the read access a public repository gives everyone; users granted nothing are left out. */
   async explicitRoles(repositoryId: string, userIds: string[]) {
     if (userIds.length === 0) return new Map<string, Role>();

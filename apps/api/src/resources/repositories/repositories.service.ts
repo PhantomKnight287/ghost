@@ -26,6 +26,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../database/database.module.js';
+import { autoWatch } from '../../lib/notifications/auto-watch.js';
 import { attachmentKey } from '../../lib/attachments/attachments.js';
 import { ownerToken } from '../../lib/codeowners/codeowners.js';
 import { InvalidCursorError, keyset } from '../../lib/db/keyset.js';
@@ -238,19 +239,28 @@ export class RepositoriesService {
       : null;
     const namespace: Namespace = organization ?? { userId };
 
-    const [newRepo] = await this.db
-      .insert(schema.repository)
-      .values({
-        name: body.name,
-        // The creator, even of an organization's repository, which the organization owns.
-        ownerId: userId,
-        organizationId: organizationIdOf(namespace),
-        slug: await this.freeSlug(namespace, body.name),
-        description: body.description,
-        visibility,
-        defaultBranch: organization?.settings?.defaultBranch ?? null,
-      })
-      .returning();
+    const slug = await this.freeSlug(namespace, body.name);
+    const newRepo = await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(schema.repository)
+        .values({
+          name: body.name,
+          // The creator, even of an organization's repository, which the organization owns.
+          ownerId: userId,
+          organizationId: organizationIdOf(namespace),
+          slug,
+          description: body.description,
+          visibility,
+          defaultBranch: organization?.settings?.defaultBranch ?? null,
+        })
+        .returning();
+      await autoWatch(tx, {
+        userId,
+        repositoryId: created.id,
+        on: 'created',
+      });
+      return created;
+    });
 
     if (body.readme || body.gitignoreTemplate || body.licenseTemplate)
       await this.commitInitialFiles(newRepo, body, userId).catch(
@@ -772,6 +782,11 @@ export class RepositoriesService {
           repositoryId: parent.id,
           actorId: requesterId,
           payload: { forkId: row.id },
+        });
+        await autoWatch(tx, {
+          userId: requesterId,
+          repositoryId: row.id,
+          on: 'created',
         });
         if (layers.length > 0)
           await tx.insert(schema.repositoryLogEntry).values(

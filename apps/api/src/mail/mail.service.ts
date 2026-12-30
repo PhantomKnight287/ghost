@@ -6,13 +6,16 @@ import { sql } from 'drizzle-orm';
 
 import { DATABASE } from '../database/database.module.js';
 
-export type ThreadTemplate =
+export type NotificationTemplate =
   | 'thread-opened'
   | 'thread-comment'
   | 'thread-review'
   | 'thread-review-requested'
   | 'thread-assigned'
-  | 'thread-state';
+  | 'thread-state'
+  | 'thread-labeled'
+  | 'release-published'
+  | 'digest';
 
 @Injectable()
 export class MailService {
@@ -121,8 +124,8 @@ export class MailService {
     );
   }
 
-  /** Every email about one issue or pull request names the same thread in `References`, so mail clients file them as one conversation. */
-  async sendThreadEmail(
+  /** Every email about one issue, pull request or release names the same thread in `References`, so mail clients file them as one conversation. */
+  async sendNotificationEmail(
     to: string,
     {
       template,
@@ -130,41 +133,30 @@ export class MailService {
       subject,
       context,
       idempotencyKey,
+      ...email
     }: {
-      template: ThreadTemplate;
+      template: NotificationTemplate;
       threadId: string;
       subject: string;
       context: Record<string, unknown>;
+      headers: Record<string, string>;
       /** The same key enqueues once, so a retried outbox event sends no duplicate. */
       idempotencyKey: string;
     },
   ): Promise<void> {
-    if (this.queue) {
-      await this.enqueueThreadEmail(
-        to,
-        template,
-        subject,
-        context,
-        idempotencyKey,
-      );
+    const headers = {
+      ...email.headers,
+      References: `<${threadId}@${new URL(this.appUrl).hostname}>`,
+    };
+    if (!this.queue) {
+      await this.send(to, subject, template, context, headers);
       return;
     }
-    await this.send(to, subject, template, context, {
-      references: `<${threadId}@${new URL(this.appUrl).hostname}>`,
-    });
-  }
-
-  // ponytail: the HTTP relay carries no headers, so queued mail loses `References` as relayed mail already does; add it to the payload when delivery speaks SMTP.
-  private async enqueueThreadEmail(
-    to: string,
-    template: ThreadTemplate,
-    subject: string,
-    context: Record<string, unknown>,
-    idempotencyKey: string,
-  ) {
     // React and its email renderer are loaded by the first email, not at boot.
-    const { renderThreadEmail } = await import('./render-thread-email.js');
-    const { html, text } = await renderThreadEmail(template, {
+    const { renderNotificationEmail } = await import(
+      './render-notification-email.js'
+    );
+    const { html, text } = await renderNotificationEmail(template, {
       ...context,
       appUrl: this.appUrl,
     });
@@ -173,7 +165,7 @@ export class MailService {
       .values({
         kind: 'email',
         idempotencyKey: `email:${idempotencyKey}`,
-        payload: { to, subject, html, text },
+        payload: { to, subject, html, text, headers },
       })
       .onConflictDoNothing();
     await this.db.execute(sql`NOTIFY delivery`);
@@ -185,14 +177,14 @@ export class MailService {
     subject: string,
     template: string,
     context: Record<string, unknown>,
-    options: { references?: string } = {},
+    headers: Record<string, string> = {},
   ): Promise<void> {
     await this.mailer.sendMail({
       to,
       subject,
       template,
       context: { ...context, appUrl: this.appUrl },
-      ...options,
+      headers,
     });
     this.logger.log(`Sent "${template}" to ${to}`);
   }

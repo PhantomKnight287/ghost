@@ -5,7 +5,7 @@ import { and, eq, gt, isNotNull, ne, or, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
 import type { DomainError } from '../../domain/errors.js';
-import type { Executor } from '../../lib/db/executor.js';
+import type { Executor, Transaction } from '../../lib/db/executor.js';
 import { DEFAULT_RELEASE_ASSET_MAX_BYTES } from '../../lib/releases/release-assets.js';
 import { PUT_OBJECT_MAX_BYTES } from '../../lib/s3/s3.limits.js';
 import { parseByteSize } from '../../lib/storage/byte-size.js';
@@ -271,7 +271,7 @@ export class StorageQuotaService {
     account: StorageAccount,
     kind: StorageKind,
     bytes: number,
-    insert: (tx: Executor) => Promise<T>,
+    insert: (tx: Transaction) => Promise<T>,
   ) {
     return this.db.transaction(async (tx) => {
       const quota = await this.quotaOf(account, kind, tx);

@@ -18,6 +18,7 @@ describe('proxyTransport', () => {
       to: 'user@example.com',
       subject: 'Verify your email',
       html: '<p>hi</p>',
+      headers: { 'List-Unsubscribe': '<https://api.test/u>' },
     });
 
     const [url, init] = fetchMock.mock.calls[0];
@@ -28,6 +29,7 @@ describe('proxyTransport', () => {
       subject: 'Verify your email',
       htmlBody: '<p>hi</p>',
       secret: 's3cret',
+      headers: { 'List-Unsubscribe': '<https://api.test/u>' },
     });
   });
 

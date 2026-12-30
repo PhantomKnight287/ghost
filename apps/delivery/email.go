@@ -15,6 +15,8 @@ type emailPayload struct {
 	Subject string `json:"subject"`
 	HTML    string `json:"html"`
 	Text    string `json:"text"`
+	// Headers the message carries, such as List-Unsubscribe.
+	Headers map[string]string `json:"headers"`
 }
 
 // relaySender makes the request apps/api/src/mail/proxy.transport.ts makes. The relay URL is operator config, not user input, so it skips the SSRF guard.
@@ -31,12 +33,13 @@ func (r relaySender) send(ctx context.Context, j Job) error {
 	if err := json.Unmarshal(j.Payload, &p); err != nil {
 		return fmt.Errorf("decode email payload: %w", err)
 	}
-	body, err := json.Marshal(map[string]string{
+	body, err := json.Marshal(map[string]any{
 		"to":       p.To,
 		"from":     r.from,
 		"subject":  p.Subject,
 		"htmlBody": p.HTML,
 		"textBody": p.Text,
+		"headers":  p.Headers,
 		"secret":   r.secret,
 	})
 	if err != nil {

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { WatchLevel } from "@/components/notifications/common";
+import type { RepositoryWatch } from "@/components/notifications/common";
 import type { ViewerRole } from "@/lib/repository-role";
 
 export type RepositoryParent = {
@@ -22,7 +22,7 @@ export type RepositoryFrameProps = {
   starCount: number;
   viewerHasStarred: boolean;
   /** How the viewer watches the repository; null for a signed-out visitor. Streamed, so the header renders before it lands. */
-  watchLevel: Promise<WatchLevel | null>;
+  watch: Promise<RepositoryWatch | null>;
   forkCount: number;
   /** Open requests only, shown on the Pull requests tab once it lands. */
   openPullRequestCount: Promise<number | undefined>;

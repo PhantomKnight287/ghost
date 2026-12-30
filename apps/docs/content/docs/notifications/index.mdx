@@ -1,0 +1,58 @@
+---
+title: Notifications
+description: What reaches your inbox, what is emailed too, and how to change either.
+---
+
+Every notification lands in your inbox, one entry per issue, pull request or release. Some are emailed as well, to a verified address. Choose which in **Settings → Notifications**.
+
+## What emails you
+
+| Why you are notified | Email by default |
+| --- | --- |
+| You are assigned or mentioned, a team you are on is mentioned, or your review is requested | On |
+| You took part in the thread: opened it, commented, reviewed, or were mentioned or assigned earlier | On |
+| You subscribed to the thread without taking part, or watch the repository | Off |
+
+**Email me when** turns each of these on or off. **Email me about** narrows the last two to the events you care about, such as new issues and merges but not every comment.
+
+The **Subscribed** menu of a thread decides over everything but being assigned, mentioned or asked for a review. Without a choice there, a thread you took part in follows your settings, and only if those leave it out does it follow the repository's **Watch** menu. Everything else follows the **Watch** menu, then your settings. **My default** in either menu clears the choice.
+
+## Watch a repository
+
+Open its **Watch** menu.
+
+- **All activity** covers every issue, pull request and release.
+- **Custom** covers the kinds you pick. Choose labels to hear only about issues and pull requests that carry one of them; you also hear when one is added later. Labels do not narrow releases. You can also choose which events email you from this repository.
+- **Ignore** silences the repository, mentions included.
+
+**Watch automatically** in your settings watches repositories you create, forks included, or join: by accepting an invitation, by being added to a team, or when a team you are on is given one. Repositories you can only reach through an organization's base permission are left out.
+
+If every label a custom watch is narrowed to is deleted, it covers all the threads of the kinds you picked.
+
+## Mute a thread
+
+Open its **Subscribed** menu, which says **Watching** if you hear about it only from watching the repository, and choose **Mute** and until when: you are mentioned, it closes, a day or a week. Mentions, assignments and review requests still reach you.
+
+## Digests and quiet hours
+
+- A **digest** gathers email about what you watch into one summary, every hour or once a day. Everything else is still sent at once.
+- During **quiet hours** no notification email is sent. What waited arrives as one summary when they end, mentions included.
+
+A summary leaves out what you have read in your inbox since. Hours are in the time zone of the browser you last changed them from.
+
+## Send an organization's email elsewhere
+
+Add and verify another address in **Settings → Account**, then pick it for the organization under **Organization email**. If you remove the address, email goes back to your account's.
+
+## Stop email
+
+Every notification email says why it was sent and links to what turns it off. Mail clients that support it also show an unsubscribe button, which does this without signing in:
+
+| Email | What the button turns off |
+| --- | --- |
+| A repository you watch | Email about watching that repository. Threads you took part in or turned on yourself still email you |
+| A thread you follow | Email about following that thread |
+| An assignment, mention or review request | Email for that reason, everywhere |
+| A summary | Email for every reason in the summary, everywhere |
+
+Turning off a repository or a thread leaves mentions, assignments and review requests on. Your inbox is not affected.

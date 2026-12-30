@@ -25,6 +25,7 @@ import {
 } from 'better-auth/plugins';
 import { and, count, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
+import { autoWatchThroughTeams } from './notifications/auto-watch.js';
 import { deleteApps } from './apps/delete-apps.js';
 import { callbackMatches } from './github/callback.js';
 import {
@@ -659,6 +660,21 @@ export function createAuth(db: Database, config: AuthConfig) {
               .insert(schema.organizationSettings)
               .values({ organizationId: organization.id })
               .onConflictDoNothing();
+          },
+          // Ghost adds members through TeamsService; these are Better Auth's own ways onto a team.
+          afterAddTeamMember: async ({ teamMember }) => {
+            await autoWatchThroughTeams(db, {
+              teamIds: [teamMember.teamId],
+              userId: teamMember.userId,
+            });
+          },
+          afterAcceptInvitation: async ({ invitation, member }) => {
+            if (!invitation.teamId) return;
+            // Better Auth joins the ids of several teams with commas.
+            await autoWatchThroughTeams(db, {
+              teamIds: invitation.teamId.split(','),
+              userId: member.userId,
+            });
           },
           // `referenceId` has no foreign key, so the organization's OAuth apps and the keys they minted or added go here.
           afterDeleteOrganization: async ({ organization }) => {

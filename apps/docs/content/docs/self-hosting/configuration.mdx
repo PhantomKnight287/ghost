@@ -87,12 +87,12 @@ is dropped and verification has to stay off.
 | `MAIL_HOST`, `MAIL_PORT` | SMTP server |
 | `MAIL_USER`, `MAIL_PASSWORD` | SMTP credentials |
 | `MAIL_SECURE` | `true` for implicit TLS (port 465). `false` uses STARTTLS when the server offers it |
-| `EMAIL_PROXY` | URL of an HTTP relay that receives each message as JSON |
+| `EMAIL_PROXY` | URL of an HTTP relay that receives each message as JSON. See [Email relay](/self-hosting/email-relay) |
 | `EMAIL_PROXY_SECRET` | Shared secret sent to the relay |
 | `SENDMAIL_PATH` | A sendmail-compatible binary, used when neither SMTP nor a relay is set |
 | `EMAIL_SENDER` | The From address, such as `Ghost <noreply@example.com>` |
 | `EMAIL_VERIFICATION_ENABLED` | `true` makes new accounts verify their address before they sign in |
-| `DELIVERY_EMAIL` | `queue` hands issue and pull request emails to `delivery`, which retries them. Only works with `EMAIL_PROXY` |
+| `DELIVERY_EMAIL` | `queue` hands issue, pull request and release emails to `delivery`, which retries them. Only works with `EMAIL_PROXY` |
 
 ## Storage
 

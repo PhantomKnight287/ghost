@@ -9,7 +9,7 @@ import (
 )
 
 func TestRelaySenderPostsTheProxyTransportBody(t *testing.T) {
-	var got map[string]string
+	var got map[string]any
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ct := r.Header.Get("Content-Type"); ct != "application/json" {
 			t.Errorf("Content-Type = %q", ct)
@@ -21,7 +21,7 @@ func TestRelaySenderPostsTheProxyTransportBody(t *testing.T) {
 	defer relay.Close()
 
 	s := relaySender{url: relay.URL, secret: "s3cret", from: "Ghost <noreply@ghost.local>", client: relay.Client()}
-	job := Job{Kind: "email", Payload: json.RawMessage(`{"to":"bob@example.com","subject":"Hi","html":"<p>Hi</p>","text":"Hi"}`)}
+	job := Job{Kind: "email", Payload: json.RawMessage(`{"to":"bob@example.com","subject":"Hi","html":"<p>Hi</p>","text":"Hi","headers":{"List-Unsubscribe":"<https://api.test/u>"}}`)}
 	if err := s.send(t.Context(), job); err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +34,10 @@ func TestRelaySenderPostsTheProxyTransportBody(t *testing.T) {
 		if got[k] != v {
 			t.Errorf("%s = %q, want %q", k, got[k], v)
 		}
+	}
+	headers, _ := got["headers"].(map[string]any)
+	if headers["List-Unsubscribe"] != "<https://api.test/u>" {
+		t.Errorf("headers = %v, want the job's", got["headers"])
 	}
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Mail, MailOpen } from "lucide-react";
+import { Mail, MailOpen, Tag } from "lucide-react";
 import Link from "next/link";
 import { useAction } from "next-safe-action/hooks";
 import { toast } from "sonner";
@@ -34,6 +34,7 @@ const VERBS: Record<string, string> = {
   "issue.comment_edited": "added a mention",
   "pull_request.review_edited": "added a mention",
   "pull_request.review_comment_edited": "added a mention",
+  "issue.labeled": "labeled this",
   "issue.closed": "closed this",
   "issue.reopened": "reopened this",
   "issue.assigned": "assigned someone",
@@ -41,6 +42,7 @@ const VERBS: Record<string, string> = {
   "pull_request.reviewed": "reviewed this",
   "pull_request.review_commented": "replied to a review",
   "pull_request.review_requested": "requested your review",
+  "release.published": "published this release",
 };
 
 export function NotificationItem({
@@ -56,8 +58,11 @@ export function NotificationItem({
       toast.error(error.serverError ?? "Could not update this notification."),
   });
 
-  const { repository, thread, unread } = notification;
-  const href = `/${repository.owner}/${repository.slug}/${thread.isPullRequest ? "pull" : "issues"}/${thread.number}`;
+  const { repository, thread, release, unread } = notification;
+  const page = thread
+    ? `${thread.isPullRequest ? "pull" : "issues"}/${thread.number}`
+    : `releases/tag/${encodeURIComponent(release?.tagName ?? "")}`;
+  const href = `/${repository.owner}/${repository.slug}/${page}`;
   const ToggleIcon = unread ? MailOpen : Mail;
 
   return (
@@ -74,13 +79,18 @@ export function NotificationItem({
           unread ? "bg-primary" : "bg-transparent",
         )}
       />
-      <ThreadStateIcon
-        isPullRequest={thread.isPullRequest}
-        state={thread.state}
-      />
+      {thread ? (
+        <ThreadStateIcon
+          isPullRequest={thread.isPullRequest}
+          state={thread.state}
+        />
+      ) : (
+        <Tag className="size-4 shrink-0 text-muted-foreground" />
+      )}
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs text-muted-foreground">
-          {repository.owner}/{repository.slug} #{thread.number}
+          {repository.owner}/{repository.slug}{" "}
+          {thread ? `#${thread.number}` : release?.tagName}
         </p>
         <Link
           href={href}
@@ -92,7 +102,7 @@ export function NotificationItem({
             unread && "font-medium",
           )}
         >
-          {thread.title}
+          {thread?.title ?? release?.title}
         </Link>
         <p className="truncate text-xs text-muted-foreground">
           {notification.actorName ?? notification.actorUsername ?? "Someone"}{" "}

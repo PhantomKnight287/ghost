@@ -9,6 +9,11 @@ export const CHANGELOG: {
   body: string;
 }[] = [
   {
+    date: "2026-12-30",
+    title: "Notifications on your terms",
+    body: `New watches reach only your inbox until you ask for email; what you already watched keeps emailing you. In your notification settings, choose which reasons and events email you, gather what you watch into an hourly or daily digest, set quiet hours, watch new repositories automatically and send an organization's email to another of your addresses. A repository's Watch menu can narrow it to issues, pull requests, releases or labels, and a thread can be muted until you are mentioned, it closes, or for a while. Watching a repository now covers its releases. Every notification email says why it was sent and can be unsubscribed from in one click. See [Notifications](${DOCS_URL}/notifications).`,
+  },
+  {
     date: "2026-12-25",
     title: "Reviews that keep their place",
     body: "A review comment now follows its line. It stays on Files changed when a push moves the line, after the pull request is merged too, and comments whose line was rewritten are listed above the diff. A commit's page has the file tree, the split and unified views and Hide whitespace, and you can comment on its lines. Merged and closed pull requests still take comments.",

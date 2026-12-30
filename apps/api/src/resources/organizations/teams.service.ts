@@ -5,6 +5,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../database/database.module.js';
+import { autoWatchThroughTeams } from '../../lib/notifications/auto-watch.js';
 import { membershipIn } from '../../lib/organizations/administered-organization.js';
 import {
   OrganizationForbiddenError,
@@ -111,7 +112,7 @@ export class TeamsService {
     const user = await this.orgMember(organizationId, username);
 
     await this.db.transaction(async (tx) => {
-      await tx
+      const added = await tx
         .insert(schema.teamMember)
         .values({
           id: randomUUID(),
@@ -120,8 +121,14 @@ export class TeamsService {
           membershipKey: membershipKey(found.id, user.id),
           createdAt: new Date(),
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ id: schema.teamMember.id });
       await this.recount(tx, found.id);
+      if (added.length > 0)
+        await autoWatchThroughTeams(tx, {
+          teamIds: [found.id],
+          userId: user.id,
+        });
     });
   }
 

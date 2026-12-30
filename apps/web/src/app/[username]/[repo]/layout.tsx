@@ -95,12 +95,12 @@ export default async function RepositoryLayout({
       params: { path: { username, repo }, query: { state: "open", limit: 1 } },
     })
     .then(({ data }) => data?.openCount);
-  const watchLevel = session
+  const watch = session
     ? client
         .GET("/api/repositories/{username}/{repo}/subscription", {
           params: { path: { username, repo } },
         })
-        .then(({ data }) => data?.level ?? null)
+        .then(({ data }) => data ?? null)
     : Promise.resolve(null);
 
   return (
@@ -116,7 +116,7 @@ export default async function RepositoryLayout({
       branches={branches.data?.branches}
       starCount={repository.data.starCount}
       viewerHasStarred={repository.data.viewerHasStarred}
-      watchLevel={watchLevel}
+      watch={watch}
       forkCount={repository.data.forkCount}
       openPullRequestCount={openPullRequestCount}
       openIssueCount={openIssueCount}

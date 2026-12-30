@@ -1627,7 +1627,11 @@ export class IssuesService {
           type: 'issue.labeled',
           repositoryId: base.id,
           actorId: params.requesterId,
-          payload: { issueId: issue.id, labelId: label.id },
+          payload: {
+            issueId: issue.id,
+            labelId: label.id,
+            addedLabelIds: added.map(({ id }) => id),
+          },
         });
       }
 
@@ -1914,7 +1918,8 @@ export class IssuesService {
       );
   }
 
-  private async resolveLabels(repositoryId: string, names: string[]) {
+  /** The repository's labels with these names, refusing a name it has none for. */
+  async resolveLabels(repositoryId: string, names: string[]) {
     if (names.length === 0) return [];
     const rows = await this.labelsNamed(
       (column) => eq(column, repositoryId),

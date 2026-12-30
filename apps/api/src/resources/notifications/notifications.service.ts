@@ -1,6 +1,6 @@
 import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, count, eq, ne, type SQL, sql } from 'drizzle-orm';
+import { and, count, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../database/database.module.js';
@@ -13,14 +13,29 @@ import {
 } from '../../lib/repositories/access/repository-access.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import { isoTimestamp } from '../../lib/db/sql.js';
+import {
+  emailDefault,
+  isMuted,
+  subscriptionOf,
+  watchOf,
+} from '../../lib/notifications/email-choice.js';
 import { keyset } from '../../lib/db/keyset.js';
 import { IssuesService } from '../issues/issues.service.js';
 import type {
   GetNotificationsQueryDTO,
   GetNotificationsResponseDTO,
-  WatchLevel,
+  NotificationReleaseDTO,
+  NotificationThreadDTO,
+  IssueSubscriptionDTO,
+  RepositoryWatchDTO,
+  SetIssueSubscriptionRequestDTO,
+  SetRepositoryWatchRequestDTO,
 } from './dto/notification.dto.js';
-import { NotificationNotFoundError } from '../../lib/notifications/notifications.errors.js';
+import { watchHears } from '../../lib/notifications/watch-hears.js';
+import {
+  InvalidMuteError,
+  NotificationNotFoundError,
+} from '../../lib/notifications/notifications.errors.js';
 
 const DEFAULT_PAGE_SIZE = 25;
 
@@ -80,112 +95,262 @@ export class NotificationsService {
   }
 
   async setUnread(userId: string, id: string, unread: boolean) {
-    const updated = await this.db
-      .update(schema.notification)
-      .set({ unread })
-      .where(
-        and(
-          eq(schema.notification.id, id),
-          eq(schema.notification.userId, userId),
-        ),
-      )
-      .returning({ id: schema.notification.id });
-    if (updated.length === 0) throw new NotificationNotFoundError();
+    await this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(schema.notification)
+        .set({ unread })
+        .where(
+          and(
+            eq(schema.notification.id, id),
+            eq(schema.notification.userId, userId),
+          ),
+        )
+        .returning({
+          issueId: schema.notification.issueId,
+          releaseId: schema.notification.releaseId,
+        });
+      if (!updated) throw new NotificationNotFoundError();
+      if (unread) return;
+      // Later activity turns the entry unread again; what was read by now must not come back in a digest with it.
+      await tx
+        .update(schema.heldEmail)
+        .set({ settledAt: new Date() })
+        .where(
+          and(
+            eq(schema.heldEmail.userId, userId),
+            isNull(schema.heldEmail.settledAt),
+            updated.issueId
+              ? eq(schema.heldEmail.issueId, updated.issueId)
+              : eq(schema.heldEmail.releaseId, updated.releaseId ?? ''),
+          ),
+        );
+    });
   }
 
   async markAllRead(userId: string) {
-    await this.db
-      .update(schema.notification)
-      .set({ unread: false })
-      .where(
-        and(
-          eq(schema.notification.userId, userId),
-          eq(schema.notification.unread, true),
-        ),
-      );
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(schema.notification)
+        .set({ unread: false })
+        .where(
+          and(
+            eq(schema.notification.userId, userId),
+            eq(schema.notification.unread, true),
+          ),
+        );
+      await tx
+        .update(schema.heldEmail)
+        .set({ settledAt: new Date() })
+        .where(
+          and(
+            eq(schema.heldEmail.userId, userId),
+            isNull(schema.heldEmail.settledAt),
+          ),
+        );
+    });
   }
 
   async getSubscription(target: IssueRef) {
     const { issue } = await this.issues.load(target);
-    const [row] = await this.db
-      .select({ subscribed: schema.issueSubscription.subscribed })
-      .from(schema.issueSubscription)
-      .where(
-        and(
-          eq(schema.issueSubscription.issueId, issue.id),
-          eq(schema.issueSubscription.userId, target.requesterId),
-        ),
-      );
-    return { subscribed: row?.subscribed ?? false };
+    return this.subscriptionTo(issue, target.requesterId);
   }
 
-  async setSubscription(target: IssueRef & { subscribed: boolean }) {
+  /** What is left out keeps the choice made before; null goes back to the default. Unsubscribing forgets them all. */
+  async setSubscription(
+    target: IssueRef,
+    { subscribed, email, mute, mutedUntil }: SetIssueSubscriptionRequestDTO,
+  ) {
+    const until = mutedUntil ? new Date(mutedUntil) : null;
+    // Written so that an unparseable date, which compares false to everything, is refused too.
+    if (mute === 'date' && !(until && until > new Date()))
+      throw new InvalidMuteError();
     const { issue } = await this.issues.load(target);
+    const choice = subscribed
+      ? {
+          subscribed,
+          email,
+          mute,
+          mutedUntil:
+            mute === undefined ? undefined : mute === 'date' ? until : null,
+        }
+      : { subscribed, email: null, mute: null, mutedUntil: null };
     await this.db
       .insert(schema.issueSubscription)
       .values({
         userId: target.requesterId,
         issueId: issue.id,
-        subscribed: target.subscribed,
+        participating: false,
+        ...choice,
       })
       .onConflictDoUpdate({
         target: [
           schema.issueSubscription.userId,
           schema.issueSubscription.issueId,
         ],
-        set: { subscribed: target.subscribed },
+        set: choice,
       });
-    return { subscribed: target.subscribed };
+    return this.subscriptionTo(issue, target.requesterId);
   }
 
-  async getWatch(target: RepositoryRef): Promise<{ level: WatchLevel }> {
+  async getWatch(target: RepositoryRef) {
     const repository = await this.authorize(target);
-    const [row] = await this.db
-      .select({ level: schema.repositoryWatch.level })
-      .from(schema.repositoryWatch)
-      .where(watchOf(repository.id, target.requesterId));
-    return { level: row?.level ?? 'participating' };
+    return this.watchState(repository.id, target.requesterId);
   }
 
-  async setWatch(target: RepositoryRef & { level: WatchLevel }) {
+  /** An email choice left out stays as it was; null goes back to following the account's settings. */
+  async setWatch(
+    target: RepositoryRef,
+    {
+      level,
+      email,
+      emailEvents,
+      activities,
+      labels = [],
+    }: SetRepositoryWatchRequestDTO,
+  ) {
     const repository = await this.authorize(target);
-    if (target.level === 'participating') {
-      await this.db
-        .delete(schema.repositoryWatch)
-        .where(watchOf(repository.id, target.requesterId));
-    } else {
-      const level = target.level;
-      await this.db.transaction(async (tx) => {
-        // Returns a row only when the level changed, so re-saving `all` starts no second watch.
-        const changed = await tx
-          .insert(schema.repositoryWatch)
-          .values({
-            userId: target.requesterId,
-            repositoryId: repository.id,
-            level,
-          })
-          .onConflictDoUpdate({
-            target: [
-              schema.repositoryWatch.userId,
-              schema.repositoryWatch.repositoryId,
-            ],
-            set: { level },
-            setWhere: ne(schema.repositoryWatch.level, level),
-          })
-          .returning({ level: schema.repositoryWatch.level });
-        if (changed.length === 0 || level !== 'all') return;
-        await publishEvent(tx, {
-          type: 'watch.started',
-          repositoryId: repository.id,
-          actorId: target.requesterId,
-          payload: {},
-        });
-      });
+    const userId = target.requesterId;
+    const watch = watchOf(userId, repository.id);
+    if (level === 'participating') {
+      await this.db.delete(schema.repositoryWatch).where(watch);
+      return this.watchState(repository.id, userId);
     }
-    return { level: target.level };
+
+    const filter =
+      level === 'custom'
+        ? await this.issues.resolveLabels(repository.id, labels)
+        : [];
+    const choice = {
+      level,
+      email: level === 'ignore' ? null : email,
+      emailEvents: level === 'ignore' ? null : emailEvents,
+      activities: level === 'custom' ? activities : null,
+    };
+    await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(schema.repositoryWatch)
+        .values({ userId, repositoryId: repository.id, ...choice })
+        .onConflictDoNothing()
+        .returning({ level: schema.repositoryWatch.level });
+      let wasWatching = false;
+      if (!created) {
+        const [before] = await tx
+          .select({ level: schema.repositoryWatch.level })
+          .from(schema.repositoryWatch)
+          .where(watch)
+          .for('update');
+        wasWatching = before?.level !== 'ignore';
+        await tx.update(schema.repositoryWatch).set(choice).where(watch);
+        await tx
+          .delete(schema.repositoryWatchLabel)
+          .where(
+            and(
+              eq(schema.repositoryWatchLabel.userId, userId),
+              eq(schema.repositoryWatchLabel.repositoryId, repository.id),
+            ),
+          );
+      }
+      if (filter.length > 0) {
+        await tx.insert(schema.repositoryWatchLabel).values(
+          filter.map((label) => ({
+            userId,
+            repositoryId: repository.id,
+            labelId: label.id,
+          })),
+        );
+      }
+      if (level === 'ignore' || wasWatching) return;
+      await publishEvent(tx, {
+        type: 'watch.started',
+        repositoryId: repository.id,
+        actorId: userId,
+        payload: {},
+      });
+    });
+    return this.watchState(repository.id, userId);
   }
 
-  /** The user's notifications on threads they can still read: losing access to a repository hides what it sent them. */
+  private async subscriptionTo(
+    issue: { id: string; repositoryId: string; isPullRequest: boolean },
+    userId: string,
+  ): Promise<IssueSubscriptionDTO> {
+    const [following] = await this.db
+      .select({
+        subscription: schema.issueSubscription,
+        watched: sql<boolean>`coalesce(${watchHears(issue)}, false)`,
+        watch: schema.repositoryWatch,
+        settings: schema.notificationSettings,
+      })
+      .from(schema.user)
+      .leftJoin(
+        schema.issueSubscription,
+        subscriptionOf(schema.user.id, issue.id),
+      )
+      .leftJoin(
+        schema.repositoryWatch,
+        watchOf(schema.user.id, issue.repositoryId),
+      )
+      .leftJoin(
+        schema.notificationSettings,
+        eq(schema.notificationSettings.userId, schema.user.id),
+      )
+      .where(eq(schema.user.id, userId));
+    const { subscription } = following;
+    const muted = subscription && isMuted(subscription) ? subscription : null;
+    return {
+      subscribed: subscription?.subscribed ?? false,
+      watching: !subscription && following.watched,
+      email: subscription?.email ?? null,
+      emailDefault: emailDefault(following),
+      mute: muted?.mute ?? null,
+      mutedUntil: muted?.mutedUntil?.toISOString() ?? null,
+    };
+  }
+
+  private async watchState(
+    repositoryId: string,
+    userId: string,
+  ): Promise<RepositoryWatchDTO> {
+    const [[following], labels] = await Promise.all([
+      this.db
+        .select({
+          watch: schema.repositoryWatch,
+          settings: schema.notificationSettings,
+        })
+        .from(schema.user)
+        .leftJoin(schema.repositoryWatch, watchOf(schema.user.id, repositoryId))
+        .leftJoin(
+          schema.notificationSettings,
+          eq(schema.notificationSettings.userId, schema.user.id),
+        )
+        .where(eq(schema.user.id, userId)),
+      this.db
+        .select({ name: schema.label.name })
+        .from(schema.repositoryWatchLabel)
+        .innerJoin(
+          schema.label,
+          eq(schema.label.id, schema.repositoryWatchLabel.labelId),
+        )
+        .where(
+          and(
+            eq(schema.repositoryWatchLabel.userId, userId),
+            eq(schema.repositoryWatchLabel.repositoryId, repositoryId),
+          ),
+        )
+        .orderBy(schema.label.name),
+    ]);
+    const { watch, settings } = following;
+    return {
+      level: watch?.level ?? 'participating',
+      email: watch?.email ?? null,
+      emailDefault: emailDefault({ subscription: null, watch: null, settings }),
+      emailEvents: watch?.emailEvents ?? null,
+      activities: watch?.activities ?? null,
+      labels: labels.map((label) => label.name),
+    };
+  }
+
+  /** The user's notifications on threads and releases they can still read: losing access to a repository hides what it sent them. */
   private inbox(userId: string, where: SQL | undefined) {
     const viewer = { userId };
     return this.db
@@ -201,20 +366,21 @@ export class NotificationsService {
           owner: ownerNameOf(schema.user, schema.organization),
           slug: schema.repository.slug,
         },
-        thread: {
-          number: schema.issue.number,
-          title: schema.issue.title,
-          isPullRequest: schema.issue.isPullRequest,
-          state: sql<
-            'open' | 'closed' | 'merged'
-          >`case when ${schema.pullRequest.state} = 'merged' then 'merged' else ${schema.issue.state}::text end`,
-        },
+        thread: sql<NotificationThreadDTO | null>`case when ${schema.issue.id} is not null then json_build_object('number', ${schema.issue.number}, 'title', ${schema.issue.title}, 'isPullRequest', ${schema.issue.isPullRequest}, 'state', case when ${schema.pullRequest.state} = 'merged' then 'merged' else ${schema.issue.state}::text end) end`,
+        release: sql<NotificationReleaseDTO | null>`case when ${schema.release.id} is not null then json_build_object('tagName', ${schema.release.tagName}, 'title', coalesce(${schema.release.name}, ${schema.release.tagName})) end`,
       })
       .from(schema.notification)
-      .innerJoin(schema.issue, eq(schema.issue.id, schema.notification.issueId))
+      .leftJoin(schema.issue, eq(schema.issue.id, schema.notification.issueId))
+      .leftJoin(
+        schema.release,
+        eq(schema.release.id, schema.notification.releaseId),
+      )
       .innerJoin(
         schema.repository,
-        eq(schema.repository.id, schema.issue.repositoryId),
+        eq(
+          schema.repository.id,
+          sql`coalesce(${schema.issue.repositoryId}, ${schema.release.repositoryId})`,
+        ),
       )
       .innerJoin(schema.user, eq(schema.user.id, schema.repository.ownerId))
       .leftJoin(
@@ -235,7 +401,13 @@ export class NotificationsService {
         eq(schema.pullRequest.issueId, schema.issue.id),
       )
       .where(
-        and(eq(schema.notification.userId, userId), readableBy(viewer), where),
+        and(
+          eq(schema.notification.userId, userId),
+          readableBy(viewer),
+          // What was published may have gone back to a draft, which only writers see.
+          sql`${schema.release.isDraft} is not true`,
+          where,
+        ),
       );
   }
 
@@ -247,11 +419,4 @@ export class NotificationsService {
       operation: 'read',
     });
   }
-}
-
-function watchOf(repositoryId: string, userId: string) {
-  return and(
-    eq(schema.repositoryWatch.repositoryId, repositoryId),
-    eq(schema.repositoryWatch.userId, userId),
-  );
 }

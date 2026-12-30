@@ -1,0 +1,93 @@
+---
+title: Email relay
+description: What an EMAIL_PROXY relay receives, and a small one to run yourself.
+---
+
+Some hosts block outbound SMTP. Set `EMAIL_PROXY` to the URL of an HTTP relay and Ghost posts each message there instead, and the relay sends it on.
+
+## What it receives
+
+A `POST` with a JSON body, for every email Ghost sends:
+
+| Field | Meaning |
+| --- | --- |
+| `to`, `from`, `subject` | As they appear on the message |
+| `htmlBody`, `textBody` | The two versions of the body |
+| `headers` | An object of headers to set on the message. Absent or null when there are none |
+| `secret` | `EMAIL_PROXY_SECRET`, to check that the request comes from Ghost |
+
+Any 2xx answer means the message was sent. Ghost treats anything else as a failure, and `delivery` retries it when `DELIVERY_EMAIL=queue`.
+
+**Set every header in `headers`.** Notification emails carry these:
+
+| Header | Without it |
+| --- | --- |
+| `List-Unsubscribe`, `List-Unsubscribe-Post` | Mail clients show no unsubscribe button |
+| `References` | Emails about one issue or pull request are not grouped into a conversation |
+
+A relay that ignores `headers` still delivers the mail.
+
+For the unsubscribe button to work, the mail provider must also sign both `List-Unsubscribe` headers with DKIM. Most do so themselves; Gmail and Yahoo ignore the button otherwise.
+
+## Run one
+
+This relay passes messages to any SMTP server. Save it as `relay.mjs`:
+
+```js
+import { createHash, timingSafeEqual } from "node:crypto";
+import { createServer } from "node:http";
+import nodemailer from "nodemailer";
+
+const { RELAY_SECRET, SMTP_URL, PORT = "8025" } = process.env;
+if (!RELAY_SECRET || !SMTP_URL) throw new Error("Set RELAY_SECRET and SMTP_URL");
+
+const smtp = nodemailer.createTransport(SMTP_URL);
+// Checked while reading, since anyone can post here before the secret is known to be wrong.
+const MAX_BYTES = 10 * 1024 * 1024;
+const digest = (value) => createHash("sha256").update(String(value)).digest();
+
+createServer(async (req, res) => {
+  try {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > MAX_BYTES) {
+        res.writeHead(413, { Connection: "close" }).end("Too large");
+        return;
+      }
+      chunks.push(chunk);
+    }
+    const mail = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (!timingSafeEqual(digest(mail.secret), digest(RELAY_SECRET))) {
+      res.writeHead(401).end("Wrong secret");
+      return;
+    }
+    await smtp.sendMail({
+      to: mail.to,
+      from: mail.from,
+      subject: mail.subject,
+      html: mail.htmlBody,
+      text: mail.textBody,
+      headers: mail.headers ?? {},
+    });
+    res.writeHead(204).end();
+  } catch (error) {
+    console.error(error);
+    // Anything but a 2xx tells Ghost the message was not sent.
+    res.writeHead(502).end("Not sent");
+  }
+}).listen(Number(PORT));
+```
+
+```bash
+npm install nodemailer
+RELAY_SECRET=<a long random value> SMTP_URL=smtps://user:password@smtp.example.com:465 node relay.mjs
+```
+
+Put it behind HTTPS, since the secret travels in the body, then point Ghost at it:
+
+```bash
+EMAIL_PROXY=https://relay.example.com
+EMAIL_PROXY_SECRET=<the same value>
+```

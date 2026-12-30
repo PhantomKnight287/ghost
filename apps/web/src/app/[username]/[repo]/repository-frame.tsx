@@ -16,7 +16,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, use, useState } from "react";
 
 import { AppHeader } from "@/components/app-header";
-import type { WatchLevel } from "@/components/notifications/common";
+import type { RepositoryWatch } from "@/components/notifications/common";
 import { WatchButton } from "@/components/notifications/watch-button";
 import { TabLink } from "@/components/tab-link";
 import { BranchSelect } from "@/components/repositories/branch-select";
@@ -58,7 +58,7 @@ export function RepositoryFrame({
   branches,
   starCount,
   viewerHasStarred,
-  watchLevel,
+  watch,
   forkCount,
   openPullRequestCount,
   openIssueCount,
@@ -190,7 +190,7 @@ export function RepositoryFrame({
                   <StreamedWatchButton
                     username={username}
                     repo={slug}
-                    level={watchLevel}
+                    watch={watch}
                   />
                 </Suspense>
               )}
@@ -392,13 +392,13 @@ function TabCount({ count }: { count: Promise<number | undefined> }) {
 }
 
 function StreamedWatchButton({
-  level,
+  watch,
   ...props
 }: {
   username: string;
   repo: string;
-  level: Promise<WatchLevel | null>;
+  watch: Promise<RepositoryWatch | null>;
 }) {
-  const value = use(level);
-  return value && <WatchButton {...props} level={value} />;
+  const value = use(watch);
+  return value && <WatchButton {...props} watch={value} />;
 }

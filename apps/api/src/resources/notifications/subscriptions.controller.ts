@@ -8,6 +8,7 @@ import {
   Session,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -19,6 +20,8 @@ import { ErrorResponseDTO } from '../../domain/http.js';
 import {
   IssueSubscriptionDTO,
   RepositoryWatchDTO,
+  SetIssueSubscriptionRequestDTO,
+  SetRepositoryWatchRequestDTO,
 } from './dto/notification.dto.js';
 import { NotificationsService } from './notifications.service.js';
 import { TransformToLowercasePipe } from '../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
@@ -45,21 +48,22 @@ export class SubscriptionsController {
   }
 
   @Put('subscription')
-  @ApiOperation({ summary: 'Watch, stop watching or ignore a repository' })
+  @ApiOperation({
+    summary: 'Watch, customize, stop watching or ignore a repository',
+  })
   @ApiOkResponse({ type: RepositoryWatchDTO })
+  @ApiBadRequestResponse({ type: ErrorResponseDTO })
   @ApiNotFoundResponse({ type: ErrorResponseDTO })
   setWatch(
     @Param('username', TransformToLowercasePipe) username: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
-    @Body() body: RepositoryWatchDTO,
+    @Body() body: SetRepositoryWatchRequestDTO,
     @Session() session: UserSession,
   ): Promise<RepositoryWatchDTO> {
-    return this.notifications.setWatch({
-      username,
-      repo,
-      requesterId: session.user.id,
-      level: body.level,
-    });
+    return this.notifications.setWatch(
+      { username, repo, requesterId: session.user.id },
+      body,
+    );
   }
 
   @Get('issues/:number/subscription')
@@ -85,25 +89,23 @@ export class SubscriptionsController {
 
   @Put('issues/:number/subscription')
   @ApiOperation({
-    summary: 'Subscribe to or unsubscribe from an issue or pull request',
+    summary: 'Subscribe to, mute or unsubscribe from an issue or pull request',
     description:
       'Unsubscribing outlasts the automatic subscription that commenting adds. Mentions and assignments still notify.',
   })
   @ApiOkResponse({ type: IssueSubscriptionDTO })
+  @ApiBadRequestResponse({ type: ErrorResponseDTO })
   @ApiNotFoundResponse({ type: ErrorResponseDTO })
   setSubscription(
     @Param('username', TransformToLowercasePipe) username: string,
     @Param('repo', TransformToLowercasePipe) repo: string,
     @Param('number', ParseIntPipe) number: number,
-    @Body() body: IssueSubscriptionDTO,
+    @Body() body: SetIssueSubscriptionRequestDTO,
     @Session() session: UserSession,
   ): Promise<IssueSubscriptionDTO> {
-    return this.notifications.setSubscription({
-      username,
-      repo,
-      number,
-      requesterId: session.user.id,
-      subscribed: body.subscribed,
-    });
+    return this.notifications.setSubscription(
+      { username, repo, number, requesterId: session.user.id },
+      body,
+    );
   }
 }
