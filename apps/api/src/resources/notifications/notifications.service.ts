@@ -1,6 +1,6 @@
 import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, count, eq, type SQL, sql } from 'drizzle-orm';
+import { and, count, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../database/database.module.js';
@@ -113,10 +113,12 @@ export class NotificationsService {
       if (unread) return;
       // Later activity turns the entry unread again; what was read by now must not come back in a digest with it.
       await tx
-        .delete(schema.heldEmail)
+        .update(schema.heldEmail)
+        .set({ settledAt: new Date() })
         .where(
           and(
             eq(schema.heldEmail.userId, userId),
+            isNull(schema.heldEmail.settledAt),
             updated.issueId
               ? eq(schema.heldEmail.issueId, updated.issueId)
               : eq(schema.heldEmail.releaseId, updated.releaseId ?? ''),
@@ -137,8 +139,14 @@ export class NotificationsService {
           ),
         );
       await tx
-        .delete(schema.heldEmail)
-        .where(eq(schema.heldEmail.userId, userId));
+        .update(schema.heldEmail)
+        .set({ settledAt: new Date() })
+        .where(
+          and(
+            eq(schema.heldEmail.userId, userId),
+            isNull(schema.heldEmail.settledAt),
+          ),
+        );
     });
   }
 
@@ -168,7 +176,12 @@ export class NotificationsService {
       : { subscribed, email: null, mute: null, mutedUntil: null };
     await this.db
       .insert(schema.issueSubscription)
-      .values({ userId: target.requesterId, issueId: issue.id, ...choice })
+      .values({
+        userId: target.requesterId,
+        issueId: issue.id,
+        participating: false,
+        ...choice,
+      })
       .onConflictDoUpdate({
         target: [
           schema.issueSubscription.userId,

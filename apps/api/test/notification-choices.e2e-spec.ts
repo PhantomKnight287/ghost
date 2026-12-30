@@ -343,6 +343,16 @@ describe.skipIf(!hasBackends)('notification choices over HTTP', () => {
       const first = await createRepository(owner, 'first', slug);
       const second = await createRepository(owner, 'second', slug);
       expect(await levelOf(owner, first)).toBe('all');
+      const { slug: forked } = await call(
+        owner,
+        'post',
+        `${first}/fork`,
+        { name: 'forked', visibility: 'public' },
+        201,
+      );
+      expect(
+        await levelOf(owner, `/api/repositories/${owner.username}/${forked}`),
+      ).toBe('all');
       expect(await levelOf(watcher, first)).toBe('participating');
 
       const give = (repository: string, role: string) =>

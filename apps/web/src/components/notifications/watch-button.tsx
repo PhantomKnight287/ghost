@@ -75,7 +75,13 @@ export function WatchButton({
             onValueChange={(next) =>
               next === "custom"
                 ? setCustomizing(true)
-                : execute({ username, repo, level: next as WatchLevel })
+                : execute({
+                    username,
+                    repo,
+                    level: next as WatchLevel,
+                    // Only Custom shows a narrowing, so it must not outlast it.
+                    emailEvents: null,
+                  })
             }
           >
             {watchLevels.map((value) => (

@@ -56,11 +56,13 @@ export class NotificationEmailsService {
   ) {
     const now = new Date();
     const [people, actor] = await Promise.all([
-      this.peopleAmong([...recipients.keys()], about),
+      this.peopleAmong([...recipients.keys()], about, event.id),
       this.usernameOf(event.actorId),
     ]);
     for (const person of people) {
       const reason = recipients.get(person.id);
+      // Held when this event was first handled, and perhaps sent since: this is a retry.
+      if (person.heldId) continue;
       if (!person.address || !reason) continue;
       const emailReason = emailReasonOf(reason, person.subscription);
       if (!wantsEmail(person, emailReason, event.type)) continue;
@@ -110,7 +112,11 @@ export class NotificationEmailsService {
   }
 
   /** Each user with the address this repository's email goes to, and every choice that bears on it. */
-  private peopleAmong(userIds: string[], about: NotificationSubject) {
+  private peopleAmong(
+    userIds: string[],
+    about: NotificationSubject,
+    eventId: string,
+  ) {
     return this.db
       .select({
         id: schema.user.id,
@@ -118,6 +124,7 @@ export class NotificationEmailsService {
         subscription: schema.issueSubscription,
         watch: schema.repositoryWatch,
         settings: schema.notificationSettings,
+        heldId: schema.heldEmail.id,
       })
       .from(schema.user)
       .leftJoin(
@@ -149,6 +156,13 @@ export class NotificationEmailsService {
       .leftJoin(
         schema.userEmail,
         eq(schema.userEmail.id, schema.notificationAddress.emailId),
+      )
+      .leftJoin(
+        schema.heldEmail,
+        and(
+          eq(schema.heldEmail.userId, schema.user.id),
+          eq(schema.heldEmail.eventId, eventId),
+        ),
       )
       .where(inArray(schema.user.id, userIds));
   }

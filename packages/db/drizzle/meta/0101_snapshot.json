@@ -1,5 +1,5 @@
 {
-  "id": "387692f2-b011-4111-9bcc-72eec3241bde",
+  "id": "f449ef38-c2f6-4c9d-99a9-da7898e06286",
   "prevId": "5d6c9eac-a045-4f4d-9793-31ad2ee59f80",
   "version": "7",
   "dialect": "postgresql",
@@ -5756,6 +5756,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "claimed_until": {
+          "name": "claimed_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "settled_at": {
+          "name": "settled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5797,6 +5809,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"held_email\".\"settled_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5924,7 +5937,7 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
-          "default": false
+          "default": true
         },
         "email": {
           "name": "email",

@@ -629,7 +629,12 @@ describe.skipIf(!CONNECTION)('notifications', () => {
       db
         .select()
         .from(schema.heldEmail)
-        .where(eq(schema.heldEmail.userId, ALICE));
+        .where(
+          and(
+            eq(schema.heldEmail.userId, ALICE),
+            isNull(schema.heldEmail.settledAt),
+          ),
+        );
     const TOMORROW = new Date(Date.now() + 25 * 60 * 60 * 1000);
 
     it('gathers watched activity into one digest, and sends the rest at once', async () => {
@@ -1048,6 +1053,80 @@ describe.skipIf(!CONNECTION)('notifications', () => {
         'a@work.test',
       ]);
       expect(await heldRows()).toEqual([]);
+    });
+
+    it('sends an event once, however often it is retried around its summary', async () => {
+      await inbox.setWatch(app(ALICE), { level: 'all', email: true });
+      await settings.update(ALICE, { digest: 'hourly' });
+      const handle = vi.fn().mockRejectedValue(new Error('hook down'));
+      const flaky = new OutboxService(
+        db,
+        notifier,
+        { handle } as unknown as WebhookFanoutService,
+        noCodeownerRequests,
+        noStaleApprovals,
+        { pool },
+      );
+      await open(null);
+      await flaky.drain();
+      await held.sweep(TOMORROW);
+      expect(emailed()).toEqual([['alice', 'digest']]);
+
+      await flaky.drain();
+      expect(await heldRows()).toEqual([]);
+      // nor at once, now that nothing holds it
+      await settings.update(ALICE, { digest: 'off' });
+      await flaky.drain();
+      await held.sweep(TOMORROW);
+      expect(emailed()).toEqual([['alice', 'digest']]);
+    });
+
+    it('sends without holding up the inbox, once between two instances', async () => {
+      await inbox.setWatch(app(ALICE), { level: 'all', email: true });
+      await settings.update(ALICE, { digest: 'hourly' });
+      await open(null);
+      await outbox.drain();
+      let delivered = () => {};
+      sendNotificationEmail.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            delivered = resolve;
+          }),
+      );
+      const sweeping = held.sweep(TOMORROW);
+      await vi.waitFor(() =>
+        expect(sendNotificationEmail).toHaveBeenCalledTimes(1),
+      );
+      await held.sweep(TOMORROW);
+      await inbox.markAllRead(ALICE);
+      delivered();
+      await sweeping;
+      expect(sendNotificationEmail).toHaveBeenCalledTimes(1);
+      expect(await heldRows()).toEqual([]);
+    });
+
+    it('gives a summary with more in it a key of its own', async () => {
+      await inbox.setWatch(app(ALICE), { level: 'all', email: true });
+      await settings.update(ALICE, { digest: 'hourly' });
+      sendNotificationEmail.mockRejectedValue(new Error('gone'));
+      for (let i = 0; i < 2; i++) {
+        await open(null);
+        await outbox.drain();
+        await held.sweep(TOMORROW);
+      }
+      const [first, second] = sendNotificationEmail.mock.calls.map(
+        ([, email]) => email.idempotencyKey,
+      );
+      expect(first).not.toBe(second);
+    });
+
+    it('keeps emailing whoever an API from before the column subscribed', async () => {
+      const issue = await open(null, BOB);
+      await outbox.drain();
+      await db
+        .insert(schema.issueSubscription)
+        .values({ userId: ALICE, issueId: issue.id, subscribed: true });
+      expect(await heardBy(() => comment(issue.number))).toEqual(both);
     });
 
     it('turns participating off from a digest, in repositories watched with email too', async () => {

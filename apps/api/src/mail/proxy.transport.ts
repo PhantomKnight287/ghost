@@ -19,6 +19,7 @@ export function proxyTransport(url: string, secret?: string): Transport {
       const { to, from, subject, html, text, headers } = mail.data;
       fetch(url, {
         method: 'POST',
+        signal: AbortSignal.timeout(30_000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           to: addresses(to),

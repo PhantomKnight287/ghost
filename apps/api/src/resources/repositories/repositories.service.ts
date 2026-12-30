@@ -783,6 +783,11 @@ export class RepositoriesService {
           actorId: requesterId,
           payload: { forkId: row.id },
         });
+        await autoWatch(tx, {
+          userId: requesterId,
+          repositoryId: row.id,
+          on: 'created',
+        });
         if (layers.length > 0)
           await tx.insert(schema.repositoryLogEntry).values(
             layers.map(({ ulid, size }) => ({

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { type Database, schema } from '@ghost/db';
 import {
   Inject,
@@ -6,11 +8,22 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { and, asc, eq, inArray, lt, lte, min, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  min,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../database/database.module.js';
-import type { Transaction } from '../../lib/db/executor.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { groupBy } from '../../lib/group-by.js';
 import type { EventType } from '../../lib/events/events.js';
@@ -27,8 +40,10 @@ import { UnsubscribeService } from './unsubscribe.service.js';
 
 // Longer than Railway's 10 idle minutes, so an API with nothing due can sleep. Also how late an email another instance held can be.
 const MAX_WAIT_MS = 15 * 60 * 1000;
-// A summary that cannot be sent this long after it was due is no longer worth sending.
+// A summary that cannot be sent this long after it was due is no longer worth sending, and an event is retried for far less.
 const KEEP_MS = 3 * 24 * 60 * 60 * 1000;
+// Longer than sending takes, so nobody else sends what is being sent.
+const CLAIM_MS = 15 * 60 * 1000;
 // One summary lists no more than this; the inbox has the rest.
 const MAX_LISTED = 50;
 
@@ -75,29 +90,36 @@ export class HeldEmailsService
     this.due = time;
     this.timer = setTimeout(
       () => {
-        this.sweeping = this.sweep()
+        const now = new Date();
+        this.sweeping = this.sweep(now)
           .catch((error: unknown) =>
             this.logger.error(
               `Sending held emails failed: ${errorMessage(error)}`,
             ),
           )
-          .then(() => this.wakeForNext());
+          .then(() => this.wakeForNext(now));
       },
       Math.max(0, time - Date.now()),
     );
   }
 
-  private async wakeForNext() {
+  /** Whatever was due by `swept` and is still there failed, and waits its turn rather than being retried in a loop. */
+  private async wakeForNext(swept: Date) {
     const latest = Date.now() + MAX_WAIT_MS;
     const next = await this.db
       .select({ sendAt: min(schema.heldEmail.sendAt) })
       .from(schema.heldEmail)
+      .where(
+        and(
+          isNull(schema.heldEmail.settledAt),
+          gt(schema.heldEmail.sendAt, swept),
+        ),
+      )
       .then(
         ([row]) => row.sendAt?.getTime() ?? latest,
         () => latest,
       );
-    // One already due failed just now, and waits its turn rather than being retried in a loop.
-    this.wakeAt(next <= Date.now() ? latest : Math.min(next, latest));
+    this.wakeAt(Math.min(next, latest));
   }
 
   async sweep(now = new Date()) {
@@ -107,10 +129,15 @@ export class HeldEmailsService
     const waiting = await this.db
       .selectDistinct({ userId: schema.heldEmail.userId })
       .from(schema.heldEmail)
-      .where(lte(schema.heldEmail.sendAt, now));
+      .where(
+        and(
+          isNull(schema.heldEmail.settledAt),
+          lte(schema.heldEmail.sendAt, now),
+        ),
+      );
     for (const { userId } of waiting) {
       try {
-        await this.db.transaction((tx) => this.sendTo(tx, userId, now));
+        await this.sendTo(userId, now);
       } catch (error) {
         this.logger.warn(
           `Sending ${userId} held emails failed: ${errorMessage(error)}`,
@@ -119,9 +146,40 @@ export class HeldEmailsService
     }
   }
 
-  /** Each address's rows go once its summary is sent, so one that fails is retried alone. */
-  private async sendTo(tx: Transaction, userId: string, now: Date) {
-    const held = await tx
+  /** Marks what is due as being sent, in one short statement: sending takes as long as the mail server does, and must hold no lock that marking the inbox read waits for. */
+  private async claim(userId: string, now: Date) {
+    const claimed = await this.db
+      .update(schema.heldEmail)
+      .set({ claimedUntil: new Date(Date.now() + CLAIM_MS) })
+      .where(
+        inArray(
+          schema.heldEmail.id,
+          this.db
+            .select({ id: schema.heldEmail.id })
+            .from(schema.heldEmail)
+            .where(
+              and(
+                eq(schema.heldEmail.userId, userId),
+                isNull(schema.heldEmail.settledAt),
+                lte(schema.heldEmail.sendAt, now),
+                or(
+                  isNull(schema.heldEmail.claimedUntil),
+                  lt(schema.heldEmail.claimedUntil, new Date()),
+                ),
+              ),
+            )
+            .for('update', { skipLocked: true }),
+        ),
+      )
+      .returning({ id: schema.heldEmail.id });
+    return claimed.map(({ id }) => id);
+  }
+
+  /** Each address's rows are settled once its summary is sent, so one that fails is retried alone. */
+  private async sendTo(userId: string, now: Date) {
+    const claimed = await this.claim(userId, now);
+    if (claimed.length === 0) return;
+    const held = await this.db
       .select({
         id: schema.heldEmail.id,
         issueId: schema.heldEmail.issueId,
@@ -196,16 +254,8 @@ export class HeldEmailsService
         schema.userEmail,
         eq(schema.userEmail.id, schema.notificationAddress.emailId),
       )
-      .where(
-        and(
-          eq(schema.heldEmail.userId, userId),
-          lte(schema.heldEmail.sendAt, now),
-        ),
-      )
-      .orderBy(asc(schema.heldEmail.createdAt), asc(schema.heldEmail.id))
-      // another instance sweeping at the same moment finds nothing left to send
-      .for('update', { of: schema.heldEmail, skipLocked: true });
-    if (held.length === 0) return;
+      .where(inArray(schema.heldEmail.id, claimed))
+      .orderBy(asc(schema.heldEmail.createdAt), asc(schema.heldEmail.id));
 
     const readable = new Map<string, boolean>();
     for (const { repositoryId } of held) {
@@ -236,7 +286,10 @@ export class HeldEmailsService
         await this.mail.sendNotificationEmail(address, {
           template: 'digest',
           threadId: emails[0].id,
-          idempotencyKey: `digest:${emails[0].id}`,
+          // Of everything in it: a summary sent again with more to say must not pass for the first.
+          idempotencyKey: `digest:${createHash('sha256')
+            .update(emails.map(({ id }) => id).join())
+            .digest('hex')}`,
           subject: `${threads.size} ${threads.size === 1 ? 'update' : 'updates'} on Ghost`,
           headers: this.unsubscribe.headersFor({ userId, reasons }),
           context: {
@@ -265,11 +318,19 @@ export class HeldEmailsService
         for (const { id } of emails) unsent.add(id);
       }
     }
-    await tx.delete(schema.heldEmail).where(
-      inArray(
-        schema.heldEmail.id,
-        held.map((email) => email.id).filter((id) => !unsent.has(id)),
-      ),
-    );
+    await this.db
+      .update(schema.heldEmail)
+      .set({ settledAt: new Date() })
+      .where(
+        inArray(
+          schema.heldEmail.id,
+          claimed.filter((id) => !unsent.has(id)),
+        ),
+      );
+    if (unsent.size > 0)
+      await this.db
+        .update(schema.heldEmail)
+        .set({ claimedUntil: null })
+        .where(inArray(schema.heldEmail.id, [...unsent]));
   }
 }

@@ -9,6 +9,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -77,11 +78,9 @@ export function SubscribeButton({
           variant="outline"
           size="sm"
           disabled={isExecuting}
-          // The server cannot know the reader's time zone.
-          suppressHydrationWarning
           title={
             mute
-              ? `Muted until ${until}.`
+              ? "Activity here does not notify you."
               : watching
                 ? "You are notified because you watch this repository."
                 : "You are notified about activity here."
@@ -100,6 +99,7 @@ export function SubscribeButton({
           }
         />
         <DropdownMenuSeparator />
+        {mute && <DropdownMenuLabel>Muted until {until}</DropdownMenuLabel>}
         {mute ? (
           <DropdownMenuItem
             onSelect={() =>

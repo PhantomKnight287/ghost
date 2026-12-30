@@ -19,20 +19,21 @@ export function heldUntil(
 ): Date | null {
   const clock = new Intl.DateTimeFormat('en-US', {
     timeZone: schedule.timeZone,
+    day: 'numeric',
     hour: 'numeric',
     minute: 'numeric',
     hourCycle: 'h23',
   });
-  const minutesAt = (at: Date) => {
+  const localTime = (at: Date) => {
     const parts = clock.formatToParts(at);
-    const read = (type: 'hour' | 'minute') =>
+    const read = (type: 'day' | 'hour' | 'minute') =>
       Number(parts.find((part) => part.type === type)?.value);
-    return read('hour') * 60 + read('minute');
+    return { day: read('day'), minutes: read('hour') * 60 + read('minute') };
   };
   const isQuiet = (at: Date) => {
     const { quietStart, quietEnd } = schedule;
     if (quietStart === null || quietEnd === null) return false;
-    const hour = minutesAt(at) / 60;
+    const hour = localTime(at).minutes / 60;
     return quietStart < quietEnd
       ? hour >= quietStart && hour < quietEnd
       : hour >= quietStart || hour < quietEnd;
@@ -42,12 +43,17 @@ export function heldUntil(
   if (digested && schedule.digest === 'hourly') at = nextMultiple(now, HOUR_MS);
   if (digested && schedule.digest === 'daily') {
     const due = schedule.digestHour * 60;
-    let before: number;
-    // Passing the hour counts as reaching it: clocks going forward skip one.
+    let before = localTime(at);
+    let after = before;
+    // Passing the hour counts as reaching it, since clocks going forward skip one. Coming to it again the same day does not, since clocks going back repeat one.
     do {
-      before = minutesAt(at);
+      before = after;
       at = nextMultiple(at, STEP_MS);
-    } while (minutesAt(at) < due || (before >= due && before <= minutesAt(at)));
+      after = localTime(at);
+    } while (
+      after.minutes < due ||
+      (after.day === before.day && before.minutes >= due)
+    );
   }
   while (isQuiet(at)) at = nextMultiple(at, STEP_MS);
   return at === now ? null : at;

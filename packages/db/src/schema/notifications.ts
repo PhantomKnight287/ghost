@@ -110,8 +110,8 @@ export const issueSubscription = pgTable(
       .references(() => issue.id, { onDelete: "cascade" })
       .notNull(),
     subscribed: boolean().notNull(),
-    // Whether the user took part in the thread (opened it, commented, was mentioned or assigned) rather than only following it. Participants are emailed unless `email` says otherwise.
-    participating: boolean().notNull().default(false),
+    // Whether the user took part in the thread (opened it, commented, was mentioned or assigned) rather than only following it. True unless said otherwise: rows from before the column, or from an API that does not know it, were all emailed, and stay so.
+    participating: boolean().notNull().default(true),
     // Null follows the account's settings: `participating` for a participant, else whatever watching the repository does.
     email: boolean(),
     // Set while activity stays out of the inbox too; mentions and assignments still notify.
@@ -302,12 +302,18 @@ export const heldEmail = pgTable(
     actorId: text().references(() => user.id, { onDelete: "set null" }),
     reason: text({ enum: emailReasons }).notNull(),
     sendAt: timestamp({ withTimezone: true }).notNull(),
+    // While in the future, an instance is sending it. One that died lets go by itself.
+    claimedUntil: timestamp({ withTimezone: true }),
+    // When it was sent, or no longer had to be. The row stays for a while, so a retried event sends nothing again.
+    settledAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     // a retried event holds no second email
     uniqueIndex("held_email_user_event_idx").on(t.userId, t.eventId),
-    index("held_email_send_idx").on(t.sendAt),
+    index("held_email_send_idx")
+      .on(t.sendAt)
+      .where(sql`${t.settledAt} is null`),
     index("held_email_issue_idx").on(t.issueId),
     index("held_email_release_idx").on(t.releaseId),
     check(

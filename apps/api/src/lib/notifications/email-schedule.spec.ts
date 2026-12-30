@@ -54,6 +54,20 @@ describe('heldUntil', () => {
     ).toBe('2026-03-08T07:00:00.000Z');
   });
 
+  it('sends one daily digest on the night an hour repeats', () => {
+    const repeated = {
+      digest: 'daily' as const,
+      digestHour: 1,
+      timeZone: 'America/New_York',
+    };
+    expect(held(repeated, '2026-11-01T04:30:00Z')).toBe(
+      '2026-11-01T05:00:00.000Z',
+    );
+    expect(held(repeated, '2026-11-01T05:10:00Z')).toBe(
+      '2026-11-02T06:00:00.000Z',
+    );
+  });
+
   it.each([
     [22, 7, '2026-12-30T21:59:00Z', null],
     [22, 7, '2026-12-30T22:00:00Z', '2026-12-31T07:00:00.000Z'],

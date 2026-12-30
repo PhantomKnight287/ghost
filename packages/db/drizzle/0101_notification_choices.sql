@@ -11,6 +11,8 @@ CREATE TABLE "held_email" (
 	"actor_id" text,
 	"reason" text NOT NULL,
 	"send_at" timestamp with time zone NOT NULL,
+	"claimed_until" timestamp with time zone,
+	"settled_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "held_email_subject_check" CHECK (num_nonnulls("held_email"."issue_id", "held_email"."release_id") = 1)
 );
@@ -44,7 +46,7 @@ CREATE TABLE "repository_watch_label" (
 );
 --> statement-breakpoint
 ALTER TABLE "notification" ALTER COLUMN "issue_id" DROP NOT NULL;--> statement-breakpoint
-ALTER TABLE "issue_subscription" ADD COLUMN "participating" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "issue_subscription" ADD COLUMN "participating" boolean DEFAULT true NOT NULL;--> statement-breakpoint
 ALTER TABLE "issue_subscription" ADD COLUMN "email" boolean;--> statement-breakpoint
 ALTER TABLE "issue_subscription" ADD COLUMN "mute" "thread_mute";--> statement-breakpoint
 ALTER TABLE "issue_subscription" ADD COLUMN "muted_until" timestamp with time zone;--> statement-breakpoint
@@ -63,7 +65,7 @@ ALTER TABLE "notification_settings" ADD CONSTRAINT "notification_settings_user_i
 ALTER TABLE "repository_watch_label" ADD CONSTRAINT "repository_watch_label_label_id_label_id_fk" FOREIGN KEY ("label_id") REFERENCES "public"."label"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "repository_watch_label" ADD CONSTRAINT "repository_watch_label_watch_fk" FOREIGN KEY ("user_id","repository_id") REFERENCES "public"."repository_watch"("user_id","repository_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "held_email_user_event_idx" ON "held_email" USING btree ("user_id","event_id");--> statement-breakpoint
-CREATE INDEX "held_email_send_idx" ON "held_email" USING btree ("send_at");--> statement-breakpoint
+CREATE INDEX "held_email_send_idx" ON "held_email" USING btree ("send_at") WHERE "held_email"."settled_at" is null;--> statement-breakpoint
 CREATE INDEX "held_email_issue_idx" ON "held_email" USING btree ("issue_id");--> statement-breakpoint
 CREATE INDEX "held_email_release_idx" ON "held_email" USING btree ("release_id");--> statement-breakpoint
 CREATE INDEX "repository_watch_label_label_idx" ON "repository_watch_label" USING btree ("label_id");--> statement-breakpoint
@@ -71,10 +73,5 @@ ALTER TABLE "notification" ADD CONSTRAINT "notification_release_id_release_id_fk
 CREATE UNIQUE INDEX "notification_user_release_idx" ON "notification" USING btree ("user_id","release_id");--> statement-breakpoint
 CREATE INDEX "notification_release_idx" ON "notification" USING btree ("release_id");--> statement-breakpoint
 ALTER TABLE "notification" ADD CONSTRAINT "notification_subject_check" CHECK (num_nonnulls("notification"."issue_id", "notification"."release_id") = 1);--> statement-breakpoint
--- Nothing recorded who was only mentioned; they are covered by the update below, which keeps the email they get today.
-UPDATE "issue_subscription" s SET "participating" = true WHERE EXISTS (SELECT 1 FROM "issue" i WHERE i."id" = s."issue_id" AND i."author_id" = s."user_id")
-  OR EXISTS (SELECT 1 FROM "issue_comment" c WHERE c."issue_id" = s."issue_id" AND c."author_id" = s."user_id")
-  OR EXISTS (SELECT 1 FROM "issue_assignee" a WHERE a."issue_id" = s."issue_id" AND a."user_id" = s."user_id")
-  OR EXISTS (SELECT 1 FROM "pull_request" p JOIN "pull_request_review" r ON r."pull_request_id" = p."id" WHERE p."issue_id" = s."issue_id" AND r."author_id" = s."user_id" AND r."submitted_at" IS NOT NULL);--> statement-breakpoint
-UPDATE "issue_subscription" SET "email" = true WHERE "subscribed" AND NOT "participating";--> statement-breakpoint
+-- Watching stops emailing by default; whoever watches already keeps the email they get.
 UPDATE "repository_watch" SET "email" = true WHERE "level" = 'all';

@@ -35,6 +35,7 @@ Webhooks need the same events with the same guarantees. They become a second cal
 - A thread's own subscription, unsubscribing and muting included, decides over watching its repository.
 - `release.published` notifies whoever watches releases. A `notification` is about a thread or a release, never both.
 - Every email carries a signed `List-Unsubscribe` link that needs no sign-in and never expires, since all it can do is turn email off. Rotating `BETTER_AUTH_SECRET` breaks the links in emails already sent.
-- `participating` was added after the fact. The migration inferred it from authorship, comments, reviews and assignments, and set `email` on every other existing subscription and watch, so nobody lost mail they were getting.
+- `participating` was added after the fact and defaults to true in the database, so subscriptions from before it, and those an older API writes during a deploy, keep the email they had. Only clicking **Subscribe** writes false. The migration sets `email` on every watch at `all` for the same reason.
+- A held email is claimed, sent and then marked settled rather than deleted, so an event retried after its summary went out sends nothing again. Settled rows are pruned after three days.
 - Only verified addresses get email, so an instance with email verification off sends none; the inbox still fills.
 - Processed events are kept; nothing prunes the table yet.
