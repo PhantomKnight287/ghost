@@ -7,7 +7,7 @@ import {
   ApiPropertyOptional,
   getSchemaPath,
 } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -184,12 +184,15 @@ export class GetIssuesQueryDTO {
   @MaxLength(200)
   q?: string;
 
-  @ApiPropertyOptional({ description: 'Filter by author username.' })
+  @ApiPropertyOptional({ description: 'Filter by author username, or `@me`.' })
   @IsString()
   @IsOptional()
   author?: string;
 
-  @ApiPropertyOptional({ description: 'Filter by assignee username.' })
+  @ApiPropertyOptional({
+    description:
+      'Filter by assignee username, or `@me`. `none` keeps what nobody is assigned to.',
+  })
   @IsString()
   @IsOptional()
   assignee?: string;
@@ -202,6 +205,18 @@ export class GetIssuesQueryDTO {
   @IsString()
   @IsOptional()
   labels?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'A label the issue must carry, repeated for more. Unlike `labels`, a name may hold a comma.',
+    example: ['bug', 'help wanted'],
+  })
+  // A parameter given once arrives as a string.
+  @Transform(({ value }) => (value === undefined ? value : [value].flat()))
+  @IsString({ each: true })
+  @IsOptional()
+  label?: string[];
 
   @ApiPropertyOptional({ enum: ISSUE_SORTS, default: 'created' })
   @IsIn(ISSUE_SORTS)

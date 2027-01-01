@@ -1,0 +1,64 @@
+---
+title: Filtering issues and pull requests
+description: The menus above a list, the query they write, and every filter you can type.
+---
+
+The box above a repository's issues or pull requests holds the whole search as text. The menus in the list's header write into it, so you can pick filters, type them, or mix both:
+
+```text
+is:issue state:open label:"help wanted" author:@me crash
+```
+
+That finds open issues with the label `help wanted`, opened by you, with "crash" in the title or description. Press Enter to run what you typed. While a suggestion is highlighted, Enter fills it in instead, so press it once more to search. Everything you ask for has to match.
+
+To get here from another page of the repository, press `/`, type a few words and pick **Issues in this repository** or **Pull requests in this repository**.
+
+The search is in the page's address, so you can bookmark it or send it to someone. `@me` means whoever opens the link.
+
+## Filters
+
+| Type | To find |
+| --- | --- |
+| `state:open`, `state:closed` | Open or closed. Leave it out for both |
+| `is:merged`, `is:unmerged` | Pull requests that were merged, or were not |
+| `author:alice` | Opened by someone |
+| `assignee:alice` | Assigned to someone |
+| `no:assignee` | Assigned to nobody |
+| `label:bug` | With a label. Repeat it to ask for several at once |
+| `review:approved` | Pull requests with an approval and no standing change request |
+| `review:changes_requested` | Pull requests where someone asked for changes and has not approved since |
+| `review:none` | Pull requests with no standing approval or change request |
+| `review-requested:alice` | Pull requests waiting for a review from someone, or from a team they are in |
+| `sort:created-asc` | Oldest first. Sort by `created`, `updated` or `comments`, each with `-asc` or `-desc` |
+
+Put quotes around a value with a space in it: `label:"help wanted"`.
+
+A merged pull request counts as closed, as on GitHub. Use `is:closed is:unmerged` for the ones closed without merging.
+
+## Words
+
+Anything that is not a filter is looked for in titles and descriptions, in any case. Several words are matched together, in the order you typed them: `push fails` finds "git push fails" but not "fails to push". Comments are not searched.
+
+## Examples
+
+| Search | Finds |
+| --- | --- |
+| `is:issue state:open no:assignee label:bug` | Bugs nobody has picked up |
+| `is:pr state:open review-requested:@me` | What is waiting for your review |
+| `is:pr state:open author:@me review:approved` | Your approved pull requests |
+| `is:issue state:open sort:updated-asc` | Open issues untouched the longest |
+
+## When a filter is ignored
+
+Ghost uses GitHub's syntax but not all of it. A filter it cannot apply, such as `milestone:v1` or an exclusion like `-label:bug`, is named above the list and the rest of the search still runs.
+
+## From the command line
+
+`gh` takes the same filters:
+
+```bash
+gh issue list --search 'no:assignee label:bug sort:updated-asc'
+gh search prs 'review:approved' --author @me
+```
+
+See [GitHub CLI](/github-cli) to set it up.

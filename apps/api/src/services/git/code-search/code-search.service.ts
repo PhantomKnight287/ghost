@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { Coalescer } from '../../../lib/coalescer.js';
 import { errorMessage } from '../../../lib/error-message.js';
 import { CodeSearchUnavailableError } from '../../../lib/git/code-search/code-search.errors.js';
+import { facetsOf } from '../../../lib/git/code-search/facets.js';
 import type { IndexTarget } from '../../../lib/git/code-search/code-search.types.js';
 import {
   indexRepository,
@@ -133,6 +134,7 @@ export class CodeSearchService {
       // searchFiles answers only for the files it is given, however the query is written
       files: await searchFiles({ url, query, files: files.slice(offset, end) }),
       nextCursor: end < files.length ? String(end) : null,
+      facets: facetsOf(files),
     };
   }
 

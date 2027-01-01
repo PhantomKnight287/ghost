@@ -6478,6 +6478,17 @@ export interface components {
             /** @description Up to ten matching lines, each cut at 500 characters with at most twenty ranges. Empty when only the path matched. */
             lines: components["schemas"]["CodeSearchLineDTO"][];
         };
+        CodeSearchFacetDTO: {
+            /** @example TypeScript */
+            name: string;
+            /** @description Matching files, of the first 2,000. */
+            count: number;
+        };
+        CodeSearchFacetsDTO: {
+            languages: components["schemas"]["CodeSearchFacetDTO"][];
+            /** @description The directories where the matching files part ways. Narrowing to one answers with those below it. */
+            paths: components["schemas"]["CodeSearchFacetDTO"][];
+        };
         SearchRepositoryCodeResponseDTO: {
             /**
              * @description The default branch has commits the index does not cover yet. They are being indexed and show up in results within seconds.
@@ -6487,6 +6498,8 @@ export interface components {
             /** @description Files on the default branch that match, best first. */
             files: components["schemas"]["CodeSearchFileDTO"][];
             nextCursor: string | null;
+            /** @description What the matching files can be narrowed to, most files first. */
+            facets: components["schemas"]["CodeSearchFacetsDTO"];
         };
         StargazerDTO: {
             username: string;
@@ -6583,6 +6596,8 @@ export interface components {
             /** @description Files in public repositories that match, best first. Only repositories opened since code search was switched on are indexed. */
             files: components["schemas"]["SearchCodeFileDTO"][];
             nextCursor: string | null;
+            /** @description What the matching files can be narrowed to, most files first. */
+            facets: components["schemas"]["CodeSearchFacetsDTO"];
         };
         IncomingTransferRepositoryDTO: {
             owner: string;
@@ -7112,6 +7127,19 @@ export interface components {
             /** @example main */
             ref: string;
         };
+        LabelDTO: {
+            id: string;
+            /** @example bug */
+            name: string;
+            description: string | null;
+            /**
+             * @description 6 hex chars, no `#`. The client adds `#` when rendering.
+             * @example d73a4a
+             */
+            color: string;
+            createdAt: string;
+            updatedAt: string;
+        };
         PullRequestStackDTO: {
             /** @description The stack's own number in the repository. */
             number: number;
@@ -7141,15 +7169,25 @@ export interface components {
             authorImage: string | null;
             createdAt: string;
             updatedAt: string;
+            labels: components["schemas"]["LabelDTO"][];
+            commentCount: number;
             /** @description The stack this request is in, or null. */
             stack: components["schemas"]["PullRequestStackDTO"] | null;
         };
         /** @enum {string} */
         PullRequestStateFilter: "open" | "closed" | "merged" | "all";
+        /** @enum {string} */
+        ReviewFilter: "none" | "approved" | "changes_requested";
         GetPullRequestsResponseDTO: {
             pullRequests: components["schemas"]["PullRequestDTO"][];
             /** @description Matching the state filter, ignoring the page. */
             total: number;
+            /** @description Open, matching every filter except `state`. */
+            openCount: number;
+            /** @description Closed or merged, matching every filter except `state`. */
+            closedCount: number;
+            /** @description Merged, matching every filter except `state`. */
+            mergedCount: number;
             nextCursor: string | null;
             hasMore: boolean;
         };
@@ -7207,6 +7245,8 @@ export interface components {
             authorImage: string | null;
             createdAt: string;
             updatedAt: string;
+            labels: components["schemas"]["LabelDTO"][];
+            commentCount: number;
             /** @description The stack this request is in, or null. */
             stack: components["schemas"]["PullRequestStackDTO"] | null;
             /** @description The issue it is, which its edit history is kept under. */
@@ -7642,19 +7682,6 @@ export interface components {
         };
         /** @enum {string} */
         IssueState: "open" | "closed";
-        LabelDTO: {
-            id: string;
-            /** @example bug */
-            name: string;
-            description: string | null;
-            /**
-             * @description 6 hex chars, no `#`. The client adds `#` when rendering.
-             * @example d73a4a
-             */
-            color: string;
-            createdAt: string;
-            updatedAt: string;
-        };
         AssigneeDTO: {
             username: string;
             /** @description Display name. */
@@ -11795,7 +11822,7 @@ export interface operations {
     RepositoriesController_searchRepositoryCode: {
         parameters: {
             query: {
-                /** @description A zoekt query: plain text, `/regex/`, `file:` and `lang:` filters, `case:yes`. */
+                /** @description A zoekt query: words, each read as a regular expression, `file:` and `lang:` filters, `-` to exclude, `or`, and `case:yes`. */
                 q: string;
                 /** @description Opaque cursor returned as `nextCursor` by the previous page. Omit for the first page. */
                 cursor?: string;
@@ -12009,7 +12036,7 @@ export interface operations {
     SearchController_searchCode: {
         parameters: {
             query: {
-                /** @description A zoekt query: plain text, `/regex/`, `file:` and `lang:` filters, `case:yes`. */
+                /** @description A zoekt query: words, each read as a regular expression, `file:` and `lang:` filters, `-` to exclude, `or`, and `case:yes`. */
                 q: string;
                 /** @description Opaque cursor returned as `nextCursor` by the previous page. Omit for the first page. */
                 cursor?: string;
@@ -14572,11 +14599,27 @@ export interface operations {
     PullRequestsController_getPullRequests: {
         parameters: {
             query?: {
-                state?: components["schemas"]["PullRequestStateFilter"];
+                /** @description Full-text search over title and body. */
+                q?: string;
+                /** @description Filter by author username, or `@me`. */
+                author?: string;
+                /** @description Filter by assignee username, or `@me`. `none` keeps what nobody is assigned to. */
+                assignee?: string;
+                /** @description Comma-separated label names. An issue must carry all of them. */
+                labels?: string;
+                /** @description A label the issue must carry, repeated for more. Unlike `labels`, a name may hold a comma. */
+                label?: string[];
+                sort?: "created" | "updated" | "comments";
+                direction?: "asc" | "desc";
                 cursor?: string;
                 limit?: number;
+                state?: components["schemas"]["PullRequestStateFilter"];
+                /** @description Whether `state=closed` and `state=all` list merged pull requests. Left out, `all` does and `closed` does not; GitHub's `is:closed` does. */
+                includeMerged?: boolean;
                 /** @description Only pull requests asking this username, or `@me`, for a review, directly or through a team. */
                 reviewRequested?: string;
+                /** @description Where the reviewers' latest verdicts leave the pull request. One standing change request outweighs any approval; `none` has no standing verdict. */
+                review?: components["schemas"]["ReviewFilter"];
             };
             header?: never;
             path: {
@@ -16121,12 +16164,14 @@ export interface operations {
                 state?: components["schemas"]["IssueStateFilter"];
                 /** @description Full-text search over title and body. */
                 q?: string;
-                /** @description Filter by author username. */
+                /** @description Filter by author username, or `@me`. */
                 author?: string;
-                /** @description Filter by assignee username. */
+                /** @description Filter by assignee username, or `@me`. `none` keeps what nobody is assigned to. */
                 assignee?: string;
                 /** @description Comma-separated label names. An issue must carry all of them. */
                 labels?: string;
+                /** @description A label the issue must carry, repeated for more. Unlike `labels`, a name may hold a comma. */
+                label?: string[];
                 sort?: "created" | "updated" | "comments";
                 direction?: "asc" | "desc";
                 cursor?: string;

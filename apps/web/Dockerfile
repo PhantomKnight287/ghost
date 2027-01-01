@@ -14,6 +14,7 @@ COPY apps/landing/package.json apps/landing/package.json
 COPY apps/delivery/package.json apps/delivery/package.json
 COPY apps/importer/package.json apps/importer/package.json
 COPY packages/db/package.json packages/db/package.json
+COPY packages/issue-search/package.json packages/issue-search/package.json
 COPY packages/languages/package.json packages/languages/package.json
 COPY packages/permissions/package.json packages/permissions/package.json
 COPY packages/references/package.json packages/references/package.json
@@ -21,13 +22,15 @@ COPY packages/templates/package.json packages/templates/package.json
 COPY packages/webhooks/package.json packages/webhooks/package.json
 RUN bun install --frozen-lockfile
 
-# @ghost/languages and @ghost/references are bundled with `bun build`, which the
+# @ghost/issue-search, @ghost/languages and @ghost/references are bundled with `bun build`, which the
 # Node build stage below does not have, so they are built here and carried over.
 FROM deps AS shared
 WORKDIR /app
+COPY packages/issue-search packages/issue-search
 COPY packages/languages packages/languages
 COPY packages/references packages/references
-RUN bun run --filter @ghost/languages build \
+RUN bun run --filter @ghost/issue-search build \
+ && bun run --filter @ghost/languages build \
  && bun run --filter @ghost/references build
 
 # Bun installs the workspace, but `next build` runs on Node: the Bun runtime
@@ -36,6 +39,7 @@ FROM node:26-slim AS build
 WORKDIR /app
 COPY --from=deps /app ./
 COPY . .
+COPY --from=shared /app/packages/issue-search/dist packages/issue-search/dist
 COPY --from=shared /app/packages/languages/dist packages/languages/dist
 COPY --from=shared /app/packages/references/dist packages/references/dist
 # NEXT_PUBLIC_* is inlined at build time, so the browser's API origin has to be

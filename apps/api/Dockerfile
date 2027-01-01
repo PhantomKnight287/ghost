@@ -16,6 +16,7 @@ COPY apps/landing/package.json apps/landing/package.json
 COPY apps/delivery/package.json apps/delivery/package.json
 COPY apps/importer/package.json apps/importer/package.json
 COPY packages/db/package.json packages/db/package.json
+COPY packages/issue-search/package.json packages/issue-search/package.json
 COPY packages/languages/package.json packages/languages/package.json
 COPY packages/permissions/package.json packages/permissions/package.json
 COPY packages/references/package.json packages/references/package.json
@@ -27,6 +28,7 @@ FROM deps AS build
 WORKDIR /app
 COPY . .
 RUN bun run --filter @ghost/db build \
+ && bun run --filter @ghost/issue-search build \
  && bun run --filter @ghost/languages build \
  && bun run --filter @ghost/permissions build \
  && bun run --filter @ghost/references build \
@@ -47,13 +49,14 @@ COPY apps/landing/package.json apps/landing/package.json
 COPY apps/delivery/package.json apps/delivery/package.json
 COPY apps/importer/package.json apps/importer/package.json
 COPY packages/db/package.json packages/db/package.json
+COPY packages/issue-search/package.json packages/issue-search/package.json
 COPY packages/languages/package.json packages/languages/package.json
 COPY packages/permissions/package.json packages/permissions/package.json
 COPY packages/references/package.json packages/references/package.json
 COPY packages/templates/package.json packages/templates/package.json
 COPY packages/webhooks/package.json packages/webhooks/package.json
 RUN bun install --frozen-lockfile --production \
-      --filter '@ghost/api' --filter '@ghost/db' --filter '@ghost/languages' \
+      --filter '@ghost/api' --filter '@ghost/db' --filter '@ghost/issue-search' --filter '@ghost/languages' \
       --filter '@ghost/permissions' --filter '@ghost/references' --filter '@ghost/templates' --filter '@ghost/webhooks'
 
 FROM node:26-slim AS runtime
@@ -66,6 +69,7 @@ ENV NODE_ENV=production
 COPY --from=prod-deps /app ./
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/packages/db/dist ./packages/db/dist
+COPY --from=build /app/packages/issue-search/dist ./packages/issue-search/dist
 COPY --from=build /app/packages/languages/dist ./packages/languages/dist
 COPY --from=build /app/packages/permissions/dist ./packages/permissions/dist
 COPY --from=build /app/packages/references/dist ./packages/references/dist

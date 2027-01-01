@@ -715,6 +715,13 @@
       "when": 1798629321100,
       "tag": "0101_notification_choices",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798782249363,
+      "tag": "0102_issue_text_search",
+      "breakpoints": true
     }
   ]
 }

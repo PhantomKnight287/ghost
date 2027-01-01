@@ -1,10 +1,10 @@
 import { type Database, schema } from '@ghost/db';
+import { parseIssueSearch } from '@ghost/issue-search';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, or } from 'drizzle-orm';
 
 import { DATABASE } from '../../../../database/database.module.js';
 import { sameName } from '../../../../lib/db/sql.js';
-import { parseIssueSearch } from '../../../../lib/github/issue-search.js';
 import { perRepository } from '../../../../lib/github/per-repository.js';
 import type { Loaders } from '../../../../lib/github/loaders.js';
 import { tokenReaches } from '../../../../lib/github/token-reach.js';
@@ -73,7 +73,7 @@ export class GithubSearchService {
       nodes,
       edges: nodes.map((node, index) => ({
         node,
-        cursor: issueCursor(found.issues[index]!, 'created'),
+        cursor: issueCursor(found.issues[index]!, found.sort),
       })),
       pageInfo: keysetPageInfo(found, after),
     };
@@ -92,8 +92,18 @@ export class GithubSearchService {
       count: 0,
       hasMore: false,
       nextCursor: null,
+      sort: 'created' as const,
     };
     const search = parseIssueSearch(query);
+    // No issue has a review.
+    if (search.review && search.isPullRequest === false) return nothing;
+    // `sort` and `order` given beside the query win over `sort:` inside it.
+    const order = paging.sort
+      ? { by: paging.sort, direction: paging.direction }
+      : (search.sort ?? {
+          by: 'created' as const,
+          direction: paging.direction,
+        });
     const viewerLogin = viewer
       ? ((await loaders.usersById.load(viewer.userId))?.username ?? undefined)
       : undefined;
@@ -124,13 +134,13 @@ export class GithubSearchService {
     const issueQuery: GetIssuesQueryDTO = {
       state: search.state,
       author: me(search.author),
-      assignee: me(search.assignee),
-      labels: search.labels.join(',') || undefined,
+      assignee: search.unassigned ? 'none' : me(search.assignee),
+      label: search.labels,
       q: search.text || undefined,
       cursor: paging.cursor,
       limit: paging.limit,
-      sort: paging.sort,
-      direction: paging.direction,
+      sort: order.by,
+      direction: order.direction,
     };
     const options: IssueListOptions = {
       offset: paging.offset,
@@ -138,6 +148,7 @@ export class GithubSearchService {
       ...(search.isPullRequest === true
         ? {
             pullRequests: {
+              review: search.review ?? undefined,
               states:
                 search.merged === null
                   ? undefined
@@ -205,6 +216,7 @@ export class GithubSearchService {
             : page.total,
       hasMore: page.hasMore,
       nextCursor: page.nextCursor,
+      sort: order.by,
     };
   }
 }

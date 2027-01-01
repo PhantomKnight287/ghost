@@ -65,6 +65,11 @@ import {
   repositoryFullNameOf,
 } from '../../lib/repositories/access/repository-access.js';
 import type { Violation } from '../../lib/rulesets/rulesets.types.js';
+import {
+  reviewStandsAt,
+  type ReviewFilter,
+} from '../../lib/pull-requests/review-verdicts.js';
+import { threadSortKeys } from '../../lib/issues/thread-sort.js';
 import { PullRefsService } from '../../services/git/pull-refs/pull-refs.service.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
 import { MergedPullReferencesService } from '../../services/issues/merged-pull-references.service.js';
@@ -92,6 +97,7 @@ export type IssueListOptions = {
     headRef?: string;
     /** The login or organization owning the head repository, as in GitHub's `head=owner:branch`. */
     headOwner?: string;
+    review?: ReviewFilter;
   };
   since?: Date;
   assigned?: boolean;
@@ -341,6 +347,7 @@ export class IssuesService {
       (column) => eq(column, repository.id),
       query,
       options,
+      requesterId,
     );
     return {
       ...counts,
@@ -374,6 +381,7 @@ export class IssuesService {
       (column) => inArray(column, readable),
       query,
       options,
+      requesterId,
     );
     const roles = new Map(
       await Promise.all(
@@ -402,81 +410,19 @@ export class IssuesService {
     inRepositories: (repositoryId: PgColumn) => SQL | undefined,
     query: GetIssuesQueryDTO,
     options: IssueListOptions,
+    requesterId: string | undefined,
   ) {
     const state = query.state ?? 'open';
-    const sort = query.sort ?? 'created';
     const list = keyset({
       cursor: query.cursor,
       limit: query.limit ?? DEFAULT_PAGE_SIZE,
       direction: query.direction,
       cursorDirection: options.cursorDirection,
-      keys:
-        sort === 'comments'
-          ? {
-              commentCount: schema.issue.commentCount,
-              createdAt: schema.issue.createdAt,
-              id: schema.issue.id,
-            }
-          : sort === 'updated'
-            ? { updatedAt: schema.issue.updatedAt, id: schema.issue.id }
-            : { createdAt: schema.issue.createdAt, id: schema.issue.id },
+      keys: threadSortKeys(query.sort ?? 'created', schema.issue.id),
     });
 
-    const labelNames = dedupe(
-      (query.labels ?? '')
-        .split(',')
-        .map((name) => name.trim())
-        .filter(Boolean),
-    );
-    const labelFilterIds = await this.labelIdsForFilter(
-      inRepositories,
-      labelNames,
-    );
-    if (labelNames.length > 0 && labelFilterIds === null) {
-      return NO_ROWS;
-    }
-
-    const authorId = query.author
-      ? await this.users.findUserId(query.author)
-      : undefined;
-    if (query.author && !authorId) {
-      return NO_ROWS;
-    }
-    const assigneeId = query.assignee
-      ? await this.users.findUserId(query.assignee)
-      : undefined;
-    if (query.assignee && !assigneeId) {
-      return NO_ROWS;
-    }
-
-    // Label (AND) and assignee filters resolve to id sets first so the main query stays a single indexed scan plus `inArray`.
-    const labelIssueIds: string[] | undefined =
-      labelFilterIds && labelFilterIds.length > 0
-        ? await this.issueIdsWithAllLabels(labelFilterIds, labelNames.length)
-        : undefined;
-    if (labelIssueIds && labelIssueIds.length === 0) {
-      return NO_ROWS;
-    }
-    const assigneeRows = assigneeId
-      ? await this.db
-          .select({ issueId: schema.issueAssignee.issueId })
-          .from(schema.issueAssignee)
-          .where(eq(schema.issueAssignee.userId, assigneeId))
-      : null;
-    const assigneeFilterIds: string[] | undefined = assigneeRows
-      ? assigneeRows.map((row) => row.issueId)
-      : undefined;
-    if (assigneeFilterIds && assigneeFilterIds.length === 0) {
-      return NO_ROWS;
-    }
-
-    const search = query.q?.trim();
-    const searchClause = search
-      ? or(
-          ilike(schema.issue.title, `%${escapeLike(search)}%`),
-          ilike(schema.issue.body, `%${escapeLike(search)}%`),
-        )
-      : undefined;
+    const filter = await this.threadFilter(inRepositories, query, requesterId);
+    if (!filter) return NO_ROWS;
 
     const assignment = this.db
       .select({ issueId: schema.issueAssignee.issueId })
@@ -499,6 +445,7 @@ export class IssuesService {
               pulls.headRef
                 ? eq(schema.pullRequest.headRef, pulls.headRef)
                 : undefined,
+              pulls.review ? reviewStandsAt(this.db, pulls.review) : undefined,
               pulls.headOwner
                 ? inArray(
                     schema.pullRequest.headRepositoryId,
@@ -561,13 +508,8 @@ export class IssuesService {
           : options.assigned
             ? exists(assignment)
             : not(exists(assignment)),
-        authorId ? eq(schema.issue.authorId, authorId) : undefined,
         reviewRequest ? exists(reviewRequest) : undefined,
-        labelIssueIds ? inArray(schema.issue.id, labelIssueIds) : undefined,
-        assigneeFilterIds
-          ? inArray(schema.issue.id, assigneeFilterIds)
-          : undefined,
-        searchClause,
+        filter.where,
       );
 
     const rows = await this.db
@@ -603,6 +545,79 @@ export class IssuesService {
       closedCount: closedRow?.total ?? 0,
       nextCursor,
       hasMore,
+    };
+  }
+
+  /** The filters read off the issue row, which issues and pull requests share. Null when one names a person or label that does not exist, or `@me` signed out, so nothing can match. */
+  async threadFilter(
+    inRepositories: (repositoryId: PgColumn) => SQL | undefined,
+    query: Pick<
+      GetIssuesQueryDTO,
+      'q' | 'author' | 'assignee' | 'labels' | 'label'
+    >,
+    requesterId: string | undefined,
+  ) {
+    const labelNames = dedupe(
+      [...(query.labels ?? '').split(','), ...(query.label ?? [])]
+        // In any case, as labels are looked up: two spellings of one are not two labels to carry.
+        .map((name) => name.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    const labelFilterIds = await this.labelIdsForFilter(
+      inRepositories,
+      labelNames,
+    );
+    if (labelNames.length > 0 && labelFilterIds === null) {
+      return null;
+    }
+
+    const userIdOf = (login: string) =>
+      login === '@me' ? requesterId : this.users.findUserId(login);
+    const authorId = query.author ? await userIdOf(query.author) : undefined;
+    if (query.author && !authorId) {
+      return null;
+    }
+    const unassigned = query.assignee === 'none';
+    const assigneeId =
+      query.assignee && !unassigned
+        ? await userIdOf(query.assignee)
+        : undefined;
+    if (query.assignee && !unassigned && !assigneeId) {
+      return null;
+    }
+
+    const assignment = (userId?: string) =>
+      this.db
+        .select({ issueId: schema.issueAssignee.issueId })
+        .from(schema.issueAssignee)
+        .where(
+          and(
+            eq(schema.issueAssignee.issueId, schema.issue.id),
+            userId ? eq(schema.issueAssignee.userId, userId) : undefined,
+          ),
+        );
+
+    const search = query.q?.trim();
+    const searchClause = search
+      ? or(
+          ilike(schema.issue.title, `%${escapeLike(search)}%`),
+          ilike(schema.issue.body, `%${escapeLike(search)}%`),
+        )
+      : undefined;
+
+    return {
+      where: and(
+        authorId ? eq(schema.issue.authorId, authorId) : undefined,
+        labelFilterIds?.length
+          ? inArray(
+              schema.issue.id,
+              this.issuesWithAllLabels(labelFilterIds, labelNames.length),
+            )
+          : undefined,
+        assigneeId ? exists(assignment(assigneeId)) : undefined,
+        unassigned ? not(exists(assignment())) : undefined,
+        searchClause,
+      ),
     };
   }
 
@@ -1748,6 +1763,22 @@ export class IssuesService {
     return issue;
   }
 
+  /** The labels on each of these issues or pull requests, by issue id; one with none has no entry. */
+  async labelsOf(issueIds: string[]) {
+    const rows = await this.db
+      .select({ issueId: schema.issueLabel.issueId, ...labelColumns })
+      .from(schema.issueLabel)
+      .innerJoin(schema.label, eq(schema.label.id, schema.issueLabel.labelId))
+      .where(inArray(schema.issueLabel.issueId, issueIds));
+    const labels = new Map<string, LabelDTO[]>();
+    for (const { issueId, ...label } of rows) {
+      const list = labels.get(issueId) ?? [];
+      list.push(label);
+      labels.set(issueId, list);
+    }
+    return labels;
+  }
+
   private async expandIssues(
     rows: Issue[],
     requesterId: string | undefined,
@@ -1770,7 +1801,7 @@ export class IssuesService {
     const [
       authors,
       closers,
-      labelRows,
+      labelsByIssue,
       assigneeRows,
       viaRows,
       editRows,
@@ -1786,11 +1817,7 @@ export class IssuesService {
             .from(schema.user)
             .where(inArray(schema.user.id, closerIds))
         : [],
-      this.db
-        .select({ issueId: schema.issueLabel.issueId, ...labelColumns })
-        .from(schema.issueLabel)
-        .innerJoin(schema.label, eq(schema.label.id, schema.issueLabel.labelId))
-        .where(inArray(schema.issueLabel.issueId, ids)),
+      this.labelsOf(ids),
       this.db
         .select({
           issueId: schema.issueAssignee.issueId,
@@ -1831,12 +1858,6 @@ export class IssuesService {
 
     const authorById = new Map(authors.map((u) => [u.id, u]));
     const closerById = new Map(closers.map((u) => [u.id, u]));
-    const labelsByIssue = new Map<string, LabelDTO[]>();
-    for (const { issueId, ...label } of labelRows) {
-      const list = labelsByIssue.get(issueId) ?? [];
-      list.push(label);
-      labelsByIssue.set(issueId, list);
-    }
     const assigneesByIssue = new Map<string, AssigneeDTO[]>();
     for (const row of assigneeRows) {
       const list = assigneesByIssue.get(row.issueId) ?? [];
@@ -1945,15 +1966,14 @@ export class IssuesService {
   }
 
   /** Issues carrying a label of each of `nameCount` names; across repositories one name may be several labels, so names are counted rather than labels. */
-  private async issueIdsWithAllLabels(labelIds: string[], nameCount: number) {
-    const rows = await this.db
+  private issuesWithAllLabels(labelIds: string[], nameCount: number) {
+    return this.db
       .select({ issueId: schema.issueLabel.issueId })
       .from(schema.issueLabel)
       .innerJoin(schema.label, eq(schema.label.id, schema.issueLabel.labelId))
       .where(inArray(schema.issueLabel.labelId, labelIds))
       .groupBy(schema.issueLabel.issueId)
       .having(sql`count(distinct lower(${schema.label.name})) = ${nameCount}`);
-    return rows.map((row) => row.issueId);
   }
 
   /** The accounts behind `usernames`, refusing one who may not be assigned. Whoever is assigned already stays so, though their role is gone. */

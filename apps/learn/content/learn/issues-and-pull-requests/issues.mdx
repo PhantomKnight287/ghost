@@ -25,12 +25,17 @@ The code: <Source path="apps/api/src/resources/issues/issues.service.ts" /> and 
 
 ## Listing
 
-`GET …/issues` filters by `state`, text `q` over title and body, `author`, `assignee`, and `labels` (comma-separated, AND: an issue must carry all of them), sorts by created, updated or comments, and paginates by keyset. It returns `total` plus `openCount` and `closedCount` for the same filters minus state: exactly what the Open/Closed tabs render.
+`GET …/issues` filters by `state`, text `q` over title and body, `author`, `assignee`, and `labels` (comma-separated) or a repeated `label` (AND: an issue must carry all of them), sorts by created, updated or comments, and paginates by keyset. It returns `total` plus `openCount` and `closedCount` for the same filters minus state: exactly what the Open/Closed tabs render.
+
+`author` and `assignee` take `@me` for whoever asks, and `assignee=none` keeps what nobody is assigned to. `GET …/pulls` takes the same filters, through the same <Source path="apps/api/src/resources/issues/issues.service.ts" symbol="threadFilter" />, and adds `reviewRequested` and `review`, which follows each reviewer's latest verdict.
+
+The web app keeps the whole query in `?q=`, in GitHub's syntax: `is:pr state:open label:"help wanted" author:@me`. <Source path="packages/issue-search/src/index.ts" /> reads it, for these pages and for `gh search` alike, and the menus above a list edit that same text. A merged pull request counts as `is:closed`, as on GitHub; the API's own `state=closed` leaves it out unless `includeMerged` is set.
 
 Two design choices worth knowing:
 
 - **`commentCount` is denormalized** onto the issue, so sort-by-comments is one indexed query. Writers bump it; the only cost of drift is sort order.
-- **Label AND is two queries**: first the issue ids carrying all labels (group-by-having), then the ordinary list scan with `inArray`. The main query stays shaped like every other list.
+- **Label AND is a subquery**: the issue ids carrying all labels (group-by-having), inside the ordinary list scan. The main query stays shaped like every other list.
+- **Text search is an `ilike` over trigram indexes** on title and body (`pg_trgm`), so it stays fast however many issues there are. The body's index can outgrow the table itself; that is the price.
 
 ## Pins
 

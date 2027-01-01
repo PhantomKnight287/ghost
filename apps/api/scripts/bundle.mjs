@@ -59,6 +59,8 @@ const { outputs } = await Bun.build({
     '@opentelemetry/auto-instrumentations-node',
     '@opentelemetry/sdk-node',
     '@pyroscope/nodejs',
+    // Nest's mapped types require it as they run, out of a bundle's sight. With a copy of its own in here, `PickType` and its kin would look for the decorators of their parent in the other one and drop every `@Type` and `@Transform`.
+    'class-transformer',
     // Optional peers that Nest and its mailer look for and do without.
     '@apollo/gateway',
     '@apollo/subgraph',

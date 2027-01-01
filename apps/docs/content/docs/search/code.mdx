@@ -1,0 +1,79 @@
+---
+title: Searching code
+description: Find a word, narrow it to some files or a language, and use regular expressions.
+---
+
+Press `/` on any page, or click **Search or jump to** at the top. Type what you are looking for, then pick where: the code of the repository you are in, or the code of every public repository. Both look at the default branch only.
+
+Start with a word. When there are too many results, click a language beside them to narrow the search, or a directory when you are searching one repository. Each click writes a filter into the box, so it also shows you what to type next time.
+
+## Words
+
+| Type | To find files with |
+| --- | --- |
+| `cursor` | "cursor" in the code or in the file's path |
+| `next cursor` | Both words, anywhere in the file, in any order |
+| `"next cursor"` | The two words side by side |
+| `cursor or offset` | Either word |
+| `cursor -offset` | "cursor", but not "offset" |
+
+Lower-case words match in any case: `cursor` also finds `nextCursor`. A word with a capital in it has to match exactly: `Cursor` does not find `cursor`. To decide yourself, add `case:yes` or `case:no`.
+
+## Narrow it to some files
+
+| Type | To keep |
+| --- | --- |
+| `lang:typescript` | One language. Short names such as `ts`, `py` and `cpp` work too |
+| `file:src/` | Paths containing `src/` |
+| `file:\.ts$` | Paths ending in `.ts` |
+| `-file:test` | Everything but paths containing "test" |
+| `-lang:css` | Everything but CSS |
+
+`file:` on its own finds files by name: `file:page` lists every path with "page" in it.
+
+## Regular expressions
+
+Every word is already a regular expression, so there is nothing to switch on. Do not put slashes around it: `/next.*Cursor/` looks for the slashes too.
+
+| Type | To find |
+| --- | --- |
+| `next.*Cursor` | "next", then "Cursor" later on the same line |
+| `read(File\|Dir)` | `readFile` or `readDir` |
+| `^import` | Lines starting with "import" |
+| `"func .*Reader"` | A pattern with a space in it, in quotes |
+
+This is also what catches people out. These characters have a meaning of their own, so put a backslash before one to look for the character itself:
+
+```text
+. * + ? ( ) [ ] { } | ^ $ \
+```
+
+To find `readHeader(`, type `readHeader\(`. Without the backslash the search fails, because the bracket is never closed. Quotes do not help here: they keep words together, and what is inside is still a regular expression.
+
+## Combining
+
+Words and filters next to each other must all match. `or` splits everything on either side of it, so use brackets to keep the choice small:
+
+| Search | Finds |
+| --- | --- |
+| `cursor (lang:css or lang:python)` | "cursor" in CSS or Python files |
+| `cursor lang:css or lang:python` | "cursor" in CSS files, and every Python file |
+
+## Examples
+
+| Search | Finds |
+| --- | --- |
+| `TODO -file:test lang:go` | Notes left in Go code, tests aside |
+| `"func New.*Client" lang:go` | Where a client is created |
+| `password file:\.env` | Secrets that should not be there |
+| `file:Dockerfile node` | Dockerfiles that mention Node |
+
+## When something is missing
+
+- **You just pushed.** New commits take a few seconds to show up. The repository's search page says when it is still catching up.
+- **The file is large.** Files over 2 MB are not searched.
+- **It is on another branch.** Only the default branch is searched.
+- **The search fails.** Look for a bracket or another special character that needs a backslash.
+- **The language finds nothing.** A name Ghost does not know matches no files rather than failing.
+
+On your own server, code search is off until you [set it up](/self-hosting/configuration).

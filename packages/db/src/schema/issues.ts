@@ -105,6 +105,9 @@ export const issue = pgTable(
       t.state,
     ),
     index("issue_repo_updated_idx").on(t.repositoryId, t.updatedAt),
+    // Serve the `ilike` of a text search, which no ordinary index can.
+    index("issue_title_trgm_idx").using("gin", t.title.op("gin_trgm_ops")),
+    index("issue_body_trgm_idx").using("gin", t.body.op("gin_trgm_ops")),
   ],
 );
 

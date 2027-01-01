@@ -140,9 +140,16 @@ export function keysetPageInfo(
 
 /** The cursor that resumes an issue list after this issue, as IssuesService.getIssues pages it by `sort`. */
 export function issueCursor(
-  issue: { id: string; createdAt: string; updatedAt: string },
-  sort: 'created' | 'updated',
+  issue: {
+    id: string;
+    createdAt: string;
+    updatedAt: string;
+    commentCount: number;
+  },
+  sort: 'created' | 'updated' | 'comments',
 ) {
+  if (sort === 'comments')
+    return keysetCursor([issue.commentCount, issue.createdAt, issue.id]);
   return keysetCursor([
     sort === 'updated' ? issue.updatedAt : issue.createdAt,
     issue.id,

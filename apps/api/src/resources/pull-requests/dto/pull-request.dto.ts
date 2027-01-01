@@ -1,7 +1,7 @@
 import { LastEditDTO } from '../../content-edits/dto/content-edit.dto.js';
 import { schema } from '@ghost/db';
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsISO8601,
@@ -9,12 +9,16 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  Max,
-  Min,
   ValidateNested,
 } from 'class-validator';
 
 import { CommitChecksDTO } from '../../checks/dto/check.dto.js';
+import {
+  REVIEW_FILTERS,
+  type ReviewFilter,
+} from '../../../lib/pull-requests/review-verdicts.js';
+import { GetIssuesQueryDTO } from '../../issues/dto/issue.dto.js';
+import { LabelDTO } from '../../issues/dto/label.dto.js';
 import { ReviewerDTO } from './pull-request-review.dto.js';
 
 export class PullRequestSideDTO {
@@ -130,6 +134,15 @@ export class PullRequestDTO {
   @ApiProperty()
   @IsISO8601()
   updatedAt: string;
+
+  @ApiProperty({ type: [LabelDTO] })
+  @ValidateNested({ each: true })
+  @Type(() => LabelDTO)
+  labels: LabelDTO[];
+
+  @ApiProperty()
+  @IsInt()
+  commentCount: number;
 
   @ApiProperty({
     type: PullRequestStackDTO,
@@ -253,7 +266,17 @@ export class PullRequestDetailDTO extends PullRequestDTO {
   viewerCanEdit: boolean;
 }
 
-export class GetPullRequestsQueryDTO {
+export class GetPullRequestsQueryDTO extends PickType(GetIssuesQueryDTO, [
+  'q',
+  'author',
+  'assignee',
+  'labels',
+  'label',
+  'sort',
+  'direction',
+  'cursor',
+  'limit',
+]) {
   @ApiPropertyOptional({
     enumName: 'PullRequestStateFilter',
     enum: [...schema.pullRequestState.enumValues, 'all'],
@@ -263,18 +286,16 @@ export class GetPullRequestsQueryDTO {
   @IsOptional()
   state?: (typeof schema.pullRequestState.enumValues)[number] | 'all';
 
-  @ApiPropertyOptional()
-  @IsString()
+  @ApiPropertyOptional({
+    description:
+      "Whether `state=closed` and `state=all` list merged pull requests. Left out, `all` does and `closed` does not; GitHub's `is:closed` does.",
+  })
+  @Transform(({ value }) =>
+    value === undefined ? value : value === true || value === 'true',
+  )
+  @IsBoolean()
   @IsOptional()
-  cursor?: string;
-
-  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  @IsOptional()
-  limit?: number;
+  includeMerged?: boolean;
 
   @ApiPropertyOptional({
     description:
@@ -283,6 +304,16 @@ export class GetPullRequestsQueryDTO {
   @IsString()
   @IsOptional()
   reviewRequested?: string;
+
+  @ApiPropertyOptional({
+    enumName: 'ReviewFilter',
+    enum: REVIEW_FILTERS,
+    description:
+      "Where the reviewers' latest verdicts leave the pull request. One standing change request outweighs any approval; `none` has no standing verdict.",
+  })
+  @IsIn(REVIEW_FILTERS)
+  @IsOptional()
+  review?: ReviewFilter;
 }
 
 export class GetReviewRequestsQueryDTO extends PickType(
@@ -299,6 +330,20 @@ export class GetPullRequestsResponseDTO {
   @ApiProperty({ description: 'Matching the state filter, ignoring the page.' })
   @IsInt()
   total: number;
+
+  @ApiProperty({ description: 'Open, matching every filter except `state`.' })
+  @IsInt()
+  openCount: number;
+
+  @ApiProperty({
+    description: 'Closed or merged, matching every filter except `state`.',
+  })
+  @IsInt()
+  closedCount: number;
+
+  @ApiProperty({ description: 'Merged, matching every filter except `state`.' })
+  @IsInt()
+  mergedCount: number;
 
   @ApiProperty({ type: String, nullable: true })
   @IsString()

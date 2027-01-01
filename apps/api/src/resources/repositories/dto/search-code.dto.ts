@@ -18,7 +18,7 @@ import { Transform, Type } from 'class-transformer';
 export class SearchCodeQueryDTO {
   @ApiProperty({
     description:
-      'A zoekt query: plain text, `/regex/`, `file:` and `lang:` filters, `case:yes`.',
+      'A zoekt query: words, each read as a regular expression, `file:` and `lang:` filters, `-` to exclude, `or`, and `case:yes`.',
     example: 'readReceivePackHeader lang:typescript',
   })
   @IsString()
@@ -120,6 +120,32 @@ export class CodeSearchFileDTO {
   lines: CodeSearchLineDTO[];
 }
 
+export class CodeSearchFacetDTO {
+  @ApiProperty({ example: 'TypeScript' })
+  @IsString()
+  name: string;
+
+  @ApiProperty({ description: 'Matching files, of the first 2,000.' })
+  @IsInt()
+  count: number;
+}
+
+export class CodeSearchFacetsDTO {
+  @ApiProperty({ type: [CodeSearchFacetDTO] })
+  @ValidateNested({ each: true })
+  @Type(() => CodeSearchFacetDTO)
+  languages: CodeSearchFacetDTO[];
+
+  @ApiProperty({
+    type: [CodeSearchFacetDTO],
+    description:
+      'The directories where the matching files part ways. Narrowing to one answers with those below it.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => CodeSearchFacetDTO)
+  paths: CodeSearchFacetDTO[];
+}
+
 export class SearchRepositoryCodeResponseDTO {
   @ApiProperty({
     description:
@@ -142,6 +168,15 @@ export class SearchRepositoryCodeResponseDTO {
   @IsString()
   @IsOptional()
   nextCursor: string | null;
+
+  @ApiProperty({
+    type: CodeSearchFacetsDTO,
+    description:
+      'What the matching files can be narrowed to, most files first.',
+  })
+  @ValidateNested()
+  @Type(() => CodeSearchFacetsDTO)
+  facets: CodeSearchFacetsDTO;
 }
 
 export class SearchCodeRepositoryDTO {
@@ -180,4 +215,13 @@ export class SearchCodeResponseDTO {
   @IsString()
   @IsOptional()
   nextCursor: string | null;
+
+  @ApiProperty({
+    type: CodeSearchFacetsDTO,
+    description:
+      'What the matching files can be narrowed to, most files first.',
+  })
+  @ValidateNested()
+  @Type(() => CodeSearchFacetsDTO)
+  facets: CodeSearchFacetsDTO;
 }
