@@ -1,6 +1,17 @@
 import { type Database, schema } from '@ghost/db';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, count, eq, isNull, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../database/database.module.js';
@@ -12,6 +23,7 @@ import {
   readableBy,
 } from '../../lib/repositories/access/repository-access.js';
 import { RepositoryAccessService } from '../../services/git/repository-access/repository-access.service.js';
+import { notificationFilter } from '../../lib/notifications/notification-filter.js';
 import { isoTimestamp } from '../../lib/db/sql.js';
 import {
   emailDefault,
@@ -24,6 +36,7 @@ import { IssuesService } from '../issues/issues.service.js';
 import type {
   GetNotificationsQueryDTO,
   GetNotificationsResponseDTO,
+  NotificationFilterDTO,
   NotificationReleaseDTO,
   NotificationThreadDTO,
   IssueSubscriptionDTO,
@@ -38,6 +51,7 @@ import {
 } from '../../lib/notifications/notifications.errors.js';
 
 const DEFAULT_PAGE_SIZE = 25;
+const MAX_REPOSITORIES = 100;
 
 const actor = alias(schema.user, 'actor');
 
@@ -71,18 +85,30 @@ export class NotificationsService {
       },
     });
 
-    const { page, nextCursor } = list.page(
-      await this.inbox(
-        userId,
-        and(
-          query.unread ? eq(schema.notification.unread, true) : undefined,
-          list.where,
-        ),
-      )
+    const unread = query.unread
+      ? eq(schema.notification.unread, true)
+      : undefined;
+    // Without the repository itself, so that the one chosen can be swapped for another.
+    const inbox = this.inbox(
+      userId,
+      and(unread, notificationFilter({ reason: query.reason })),
+    ).as('inbox');
+    const name = sql<string>`${inbox.repository.owner} || '/' || ${inbox.repository.slug}`;
+
+    const [rows, repositories] = await Promise.all([
+      this.inbox(userId, and(unread, notificationFilter(query), list.where))
         .orderBy(...list.orderBy)
         .limit(list.limit),
-    );
-    return { notifications: page, nextCursor };
+      this.db
+        .select({ name, count: count() })
+        .from(inbox)
+        .where(isNotNull(inbox.repository.owner))
+        .groupBy(name)
+        .orderBy(desc(count()), name)
+        .limit(MAX_REPOSITORIES),
+    ]);
+    const { page, nextCursor } = list.page(rows);
+    return { notifications: page, nextCursor, repositories };
   }
 
   async unreadCount(userId: string) {
@@ -127,17 +153,32 @@ export class NotificationsService {
     });
   }
 
-  async markAllRead(userId: string) {
+  /** Marks the whole inbox read, or what `filter` narrows it to. */
+  async markAllRead(userId: string, filter: NotificationFilterDTO = {}) {
+    const isNarrowed = Boolean(filter.repository ?? filter.reason);
+    const inbox = this.inbox(userId, notificationFilter(filter)).as('inbox');
     await this.db.transaction(async (tx) => {
-      await tx
+      const read = await tx
         .update(schema.notification)
         .set({ unread: false })
         .where(
           and(
             eq(schema.notification.userId, userId),
             eq(schema.notification.unread, true),
+            isNarrowed
+              ? inArray(
+                  schema.notification.id,
+                  this.db.select({ id: inbox.id }).from(inbox),
+                )
+              : undefined,
           ),
-        );
+        )
+        .returning({
+          issueId: schema.notification.issueId,
+          releaseId: schema.notification.releaseId,
+        });
+      const subjects = (ids: (string | null)[]) =>
+        ids.filter((id) => id !== null);
       await tx
         .update(schema.heldEmail)
         .set({ settledAt: new Date() })
@@ -145,6 +186,18 @@ export class NotificationsService {
           and(
             eq(schema.heldEmail.userId, userId),
             isNull(schema.heldEmail.settledAt),
+            isNarrowed
+              ? or(
+                  inArray(
+                    schema.heldEmail.issueId,
+                    subjects(read.map(({ issueId }) => issueId)),
+                  ),
+                  inArray(
+                    schema.heldEmail.releaseId,
+                    subjects(read.map(({ releaseId }) => releaseId)),
+                  ),
+                )
+              : undefined,
           ),
         );
     });
@@ -363,7 +416,7 @@ export class NotificationsService {
         unread: schema.notification.unread,
         updatedAt: isoTimestamp(schema.notification.updatedAt),
         repository: {
-          owner: ownerNameOf(schema.user, schema.organization),
+          owner: ownerNameOf(schema.user, schema.organization).as('owner'),
           slug: schema.repository.slug,
         },
         thread: sql<NotificationThreadDTO | null>`case when ${schema.issue.id} is not null then json_build_object('number', ${schema.issue.number}, 'title', ${schema.issue.title}, 'isPullRequest', ${schema.issue.isPullRequest}, 'state', case when ${schema.pullRequest.state} = 'merged' then 'merged' else ${schema.issue.state}::text end) end`,

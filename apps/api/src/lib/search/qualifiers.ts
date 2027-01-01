@@ -1,14 +1,20 @@
-/** Splits `org:acme user:alice rest of query` into the owner it names and the text left to match. `org:` and `user:` both name the owner in `/owner/repo`; the last one given wins. */
-export function ownerQualifier(query: string) {
+/** Splits `org:acme user:alice repo:acme/tools rest of query` into the owner and repository it names and the text left to match. `org:` and `user:` both name the owner in `/owner/repo`, which `repo:` names too; the last one given wins. */
+export function repositoryQualifiers(query: string) {
   let owner: string | null = null;
+  let name: string | null = null;
   const rest = query
     .split(/\s+/)
     .filter((token) => {
-      const match = /^(?:org|user):(\S+)$/i.exec(token);
-      if (match) owner = match[1];
+      const match =
+        /^(?:org|user):(\S+)$/i.exec(token) ??
+        /^repo:([^\s/]+)\/([^\s/]+)$/i.exec(token);
+      if (match) {
+        owner = match[1];
+        name = match[2] ?? null;
+      }
       return !match;
     })
     .join(' ')
     .trim();
-  return { owner, rest };
+  return { owner, name, rest };
 }

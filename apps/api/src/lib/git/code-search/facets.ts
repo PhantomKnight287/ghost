@@ -31,7 +31,8 @@ export function facetsOf(files: Pick<CodeSearchFile, 'path' | 'language'>[]) {
   };
 }
 
-function tally(names: string[]) {
+/** How many files carry each name, most first. */
+export function tally(names: string[]) {
   const counts = new Map<string, number>();
   for (const name of names)
     if (name) counts.set(name, (counts.get(name) ?? 0) + 1);

@@ -1,5 +1,11 @@
 import { createId } from "@paralleldrive/cuid2";
-import { pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import {
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { repository } from "./repository.js";
 
@@ -24,5 +30,8 @@ export const stars = pgTable(
       .defaultNow()
       .$onUpdateFn(() => new Date()),
   },
-  (t) => [uniqueIndex().on(t.userId, t.repositoryId)],
+  (t) => [
+    uniqueIndex().on(t.userId, t.repositoryId),
+    index().on(t.repositoryId),
+  ],
 );

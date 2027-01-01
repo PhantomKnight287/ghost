@@ -1,5 +1,4 @@
-import { schema } from '@ghost/db';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, OmitType } from '@nestjs/swagger';
 
 import { type Role, roleHierarchy } from '@ghost/permissions';
 import {
@@ -8,17 +7,14 @@ import {
 } from './search-repositories.dto.js';
 
 export class ViewerRepositoryDTO extends RepositorySearchResultDTO {
-  @ApiProperty({
-    enumName: 'RepositoryVisibility',
-    enum: schema.repositoryVisiblity.enumValues,
-  })
-  visibility: (typeof schema.repositoryVisiblity.enumValues)[number];
-
   @ApiProperty({ enumName: 'ViewerRole', enum: roleHierarchy })
   viewerRole: Role;
 }
 
-export class GetViewerRepositoriesResponseDTO extends SearchRepositoriesResponseDTO {
+export class GetViewerRepositoriesResponseDTO extends OmitType(
+  SearchRepositoriesResponseDTO,
+  ['repositories', 'languages'],
+) {
   @ApiProperty({ type: [ViewerRepositoryDTO] })
-  declare repositories: ViewerRepositoryDTO[];
+  repositories: ViewerRepositoryDTO[];
 }

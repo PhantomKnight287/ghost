@@ -22,7 +22,6 @@ import { CodeSearchService } from '../services/git/code-search/code-search.servi
 import { StorageQuotaService } from '../services/storage/storage-quota.service.js';
 import { IssueReferencesService } from '../services/issues/issue-references.service.js';
 import { listCommits } from '../lib/git/commits/list-commits.js';
-import { resolveDefaultRef } from '../lib/git/tree/resolve-ref.js';
 import { isPullRef } from '../lib/git/refs/pull-refs.js';
 import { type RefTransition, ZERO_OID } from '../lib/git/wal/wal.types.js';
 import { createUlid } from '../lib/git/wal/ulid.js';
@@ -42,6 +41,8 @@ import {
   ProtectedRefError,
   UnsupportedGitServiceError,
 } from '../lib/git/git.errors.js';
+import { RepositoryLanguageService } from '../services/git/languages/repository-language.service.js';
+import { resolveDefaultRef } from '../lib/git/tree/resolve-ref.js';
 import { DomainError } from '../domain/errors.js';
 import { rejectedPushReport } from '../lib/git/protocol/report-status.js';
 import { withRemoteMessages } from '../lib/git/protocol/side-band.js';
@@ -72,6 +73,7 @@ export class GitService {
     private readonly materializer: RepositoryMaterializerService,
     private readonly contributions: RepositoryContributionService,
     private readonly codeSearch: CodeSearchService,
+    private readonly languages: RepositoryLanguageService,
     private readonly references: IssueReferencesService,
     private readonly pullRefs: PullRefsService,
     private readonly pullRequestPushes: PullRequestPushesService,
@@ -237,6 +239,15 @@ export class GitService {
         isPublic,
         repoDirectory,
       });
+      resolveDefaultRef({ gitDir: repoDirectory })
+        .then((ref) =>
+          this.languages.getLanguages({ repositoryId, repoDirectory, ref }),
+        )
+        .catch((error: unknown) =>
+          this.logger.warn(
+            `Counting languages failed for ${repositoryId}: ${errorMessage(error)}`,
+          ),
+        );
       this.contributions
         .sync({ repositoryId, repoDirectory })
         .catch((error: unknown) =>

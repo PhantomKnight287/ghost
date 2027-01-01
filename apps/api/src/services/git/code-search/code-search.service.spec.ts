@@ -391,6 +391,7 @@ describe('CodeSearchService', () => {
         nextCursor: null,
         // The hidden file is not counted either.
         facets: { languages: [{ name: 'TypeScript', count: 1 }], paths: [] },
+        repositories: [{ name: 'repo_a', count: 1 }],
       });
       expect(listMatchingFiles).toHaveBeenCalledWith({
         url: URL,

@@ -1,0 +1,1 @@
+CREATE INDEX "stars_repository_id_index" ON "stars" USING btree ("repository_id");

@@ -12,7 +12,9 @@ import {
   IsISO8601,
   IsOptional,
   IsString,
+  Matches,
   Max,
+  MaxLength,
   Min,
   ValidateIf,
   ValidateNested,
@@ -138,7 +140,34 @@ export class NotificationDTO {
   release: NotificationReleaseDTO | null;
 }
 
-export class GetNotificationsQueryDTO {
+const REASON_FILTERS = [
+  'review_requested',
+  'mentioned',
+  'assigned',
+  'participating',
+] as const;
+
+export class NotificationFilterDTO {
+  @ApiPropertyOptional({
+    description: "Only one repository's notifications, as `owner/name`.",
+    example: 'octocat/ghost',
+  })
+  @Matches(/^[^\s/]+\/[^\s/]+$/)
+  @MaxLength(200)
+  @IsOptional()
+  repository?: string;
+
+  @ApiPropertyOptional({
+    enum: REASON_FILTERS,
+    description:
+      'Why the viewer was notified. `mentioned` includes mentions of their teams; `participating` covers every thread they took part in.',
+  })
+  @IsIn(REASON_FILTERS)
+  @IsOptional()
+  reason?: (typeof REASON_FILTERS)[number];
+}
+
+export class GetNotificationsQueryDTO extends NotificationFilterDTO {
   @ApiPropertyOptional({
     default: false,
     description: 'Only unread notifications.',
@@ -170,7 +199,26 @@ export class GetNotificationsQueryDTO {
   limit?: number;
 }
 
+export class NotificationRepositoryCountDTO {
+  @ApiProperty({ example: 'octocat/ghost' })
+  @IsString()
+  name: string;
+
+  @ApiProperty()
+  @IsInt()
+  count: number;
+}
+
 export class GetNotificationsResponseDTO {
+  @ApiProperty({
+    type: [NotificationRepositoryCountDTO],
+    description:
+      'The repositories `repository` can narrow this list to, most notifications first. At most 100.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => NotificationRepositoryCountDTO)
+  repositories: NotificationRepositoryCountDTO[];
+
   @ApiProperty({
     type: [NotificationDTO],
     description: 'Most recently active first.',
