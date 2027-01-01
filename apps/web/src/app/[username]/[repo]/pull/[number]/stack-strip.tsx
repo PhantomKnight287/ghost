@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { ChevronRight, GitBranch, Layers } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { ThreadStateIcon } from "@/components/thread-state";
 import { StackMenu } from "./stack-menu";
 import type { components } from "@/lib/api/v1";

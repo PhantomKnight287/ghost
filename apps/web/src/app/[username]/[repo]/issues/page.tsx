@@ -1,9 +1,9 @@
 import { parseIssueSearch } from "@ghost/issue-search";
 import { atLeast } from "@ghost/permissions";
 import { MessageSquare, PlusIcon, TagsIcon } from "lucide-react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { Link } from "@/components/link";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { LabelBadge } from "@/components/issues/label-badge";

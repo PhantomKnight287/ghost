@@ -1,9 +1,9 @@
 import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { Link } from "@/components/link";
 import { AppListingView } from "@/components/apps/app-listing-view";
 import { Button } from "@/components/ui/button";
 import { ProfileAvatar } from "@/components/users/profile-avatar";

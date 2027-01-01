@@ -11,10 +11,10 @@ import {
   ShieldAlert,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import { useAction } from "next-safe-action/hooks";
 import { useState, useSyncExternalStore } from "react";
 
+import { Link } from "@/components/link";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

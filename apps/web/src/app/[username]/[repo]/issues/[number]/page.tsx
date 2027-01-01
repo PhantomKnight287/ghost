@@ -38,6 +38,7 @@ export default async function IssuePage({
     getViewerRole(username, repo),
   ]);
 
+  const canTriage = atLeast(role, "triage");
   const path = { username, repo, number: Number(number) };
   const [issue, timeline, labels] = await Promise.all([
     client.GET("/api/repositories/{username}/{repo}/issues/{number}", {
@@ -46,9 +47,12 @@ export default async function IssuePage({
     client.GET("/api/repositories/{username}/{repo}/issues/{number}/timeline", {
       params: { path },
     }),
-    client.GET("/api/repositories/{username}/{repo}/labels", {
-      params: { path: { username, repo } },
-    }),
+    // Only whoever can change the issue's labels chooses among them.
+    canTriage
+      ? client.GET("/api/repositories/{username}/{repo}/labels", {
+          params: { path: { username, repo } },
+        })
+      : null,
   ]);
 
   notFoundIfHidden(issue.response);
@@ -58,7 +62,6 @@ export default async function IssuePage({
   const viewer = session?.user.username;
   // Server-computed: the author, or whoever can write to the repository.
   const canEdit = issue.data.viewerCanEdit;
-  const canTriage = atLeast(role, "triage");
 
   return (
     <ReferencedThreads
@@ -119,7 +122,7 @@ export default async function IssuePage({
             repo={repo}
             number={Number(number)}
             attached={issue.data.labels}
-            available={labels.data?.labels ?? []}
+            available={labels?.data?.labels ?? []}
             canEdit={canTriage}
             canManage={atLeast(role, "write")}
           />

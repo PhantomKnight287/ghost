@@ -31,7 +31,8 @@ export type RepositoryFrameProps = {
   parent?: RepositoryParent | null;
   /** Whether the file tree beside a file starts collapsed, from the viewer's cookie. */
   fileTreeCollapsed: boolean;
-  /** Second column on the repository root, under the listing on a phone. */
-  sidebar?: ReactNode;
+  /** Second column on the repository root, under the listing on a phone: what it is, then the `@sidebar` slot. */
+  about: ReactNode;
+  sidebar: ReactNode;
   children: ReactNode;
 };

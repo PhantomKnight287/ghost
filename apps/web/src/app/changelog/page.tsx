@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Ghost } from "lucide-react";
 import { Fragment } from "react";
 
+import { Link } from "@/components/link";
 import { Markdown } from "@/components/markdown";
 import { ThemePicker } from "@/components/theme-picker";
 import { Separator } from "@/components/ui/separator";

@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { Button } from "@/components/ui/button";
 
 /** Steps through a pull request's commits. Both arrows always show, so the control keeps its place from the first commit to the last. */

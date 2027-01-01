@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { ReferencedThreads } from "@/components/referenced-threads";
 import { ReleaseCard } from "@/components/releases/release-card";
 import { pageLinks } from "@/lib/agent-pages";

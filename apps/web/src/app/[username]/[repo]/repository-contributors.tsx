@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import { Link } from "@/components/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProfileAvatar } from "@/components/users/profile-avatar";
 import { createServerClient } from "@/lib/api/server";

@@ -1,11 +1,11 @@
 "use client";
 
 import { Pencil, PlusIcon, Trash2 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Link } from "@/components/link";
 import {
   AlertDialog,
   AlertDialogCancel,

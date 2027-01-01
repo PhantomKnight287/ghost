@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { ThreadStateIcon } from "@/components/thread-state";
 import type { components } from "@/lib/api/v1";
 

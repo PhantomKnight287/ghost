@@ -5,8 +5,8 @@ import {
   GitCommitHorizontal,
   RotateCcwClock,
 } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import type { components } from "@/lib/api/v1";
 import { revisionHref } from "@/lib/revision";
 import { cn } from "@/lib/utils";

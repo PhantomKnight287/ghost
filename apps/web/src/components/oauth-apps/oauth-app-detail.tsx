@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { FormSkeleton } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProfileAvatar } from "@/components/users/profile-avatar";

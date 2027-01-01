@@ -2,11 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { File, Search } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
+import { Link } from "@/components/link";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

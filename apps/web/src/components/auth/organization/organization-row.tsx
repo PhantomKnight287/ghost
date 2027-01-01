@@ -3,8 +3,8 @@
 import { useAuthPlugin } from "@better-auth-ui/react";
 import type { Organization } from "better-auth/client";
 import { Settings as SettingsIcon } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions } from "@/components/ui/item";
 import { organizationPlugin } from "@/lib/auth/organization-plugin";

@@ -2,6 +2,7 @@ import { Globe, Mail, MapPin } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { Link } from "@/components/link";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { ProfileAvatar } from "@/components/users/profile-avatar";
 import { MembershipActions } from "./membership-actions";
@@ -27,7 +28,6 @@ import { plural } from "@/lib/og";
 import { cn } from "@/lib/utils";
 
 import { ProfileTabs } from "./page.client";
-import Link from "next/link";
 
 export async function Profile({
   username,

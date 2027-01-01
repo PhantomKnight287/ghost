@@ -2,9 +2,9 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { UsersRound } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 
+import { Link } from "@/components/link";
 import { SettingCard } from "@/components/repositories/setting-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";

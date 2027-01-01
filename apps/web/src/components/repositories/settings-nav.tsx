@@ -19,9 +19,9 @@ import {
   Webhook,
 } from "lucide-react";
 import { Fragment } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { Link } from "@/components/link";
 import { useScrollToCurrent } from "@/lib/use-scroll-to-current";
 import { cn } from "@/lib/utils";
 

@@ -1,12 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
 import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 
+import { Link } from "@/components/link";
 import { MarkdownEditor } from "@/components/markdown-editor/markdown-editor";
 import { BranchSelect } from "@/components/repositories/branch-select";
 import { Button } from "@/components/ui/button";

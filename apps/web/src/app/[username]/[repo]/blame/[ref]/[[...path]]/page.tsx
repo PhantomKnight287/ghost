@@ -1,8 +1,8 @@
 import { TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { Link } from "@/components/link";
 import { FileCommitBar } from "@/components/repositories/file-commit-bar";
 import {
   FileHistoryLink,

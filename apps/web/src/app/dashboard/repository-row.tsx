@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { BookLock, BookMarked } from "lucide-react";
+import { Link } from "@/components/link";
 import type { Repository } from "@/components/repository-card";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { Skeleton } from "@/components/ui/skeleton";

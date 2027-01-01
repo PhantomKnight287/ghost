@@ -9,12 +9,12 @@ import {
   Trash2,
 } from "lucide-react";
 import { cn } from "cn";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
 import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { Link } from "@/components/link";
 import {
   closeIssue,
   commentOnIssue,

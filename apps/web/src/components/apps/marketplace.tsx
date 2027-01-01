@@ -1,6 +1,6 @@
 import { APP_CATEGORIES, type AppCategory } from "@ghost/permissions";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { categoryLabel } from "@/components/apps/category-label";
 import { MarketplaceCategoryMenu } from "@/components/apps/marketplace-category-menu";
 import { marketplaceHref } from "@/components/apps/marketplace-href";

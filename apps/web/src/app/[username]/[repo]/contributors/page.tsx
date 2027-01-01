@@ -1,7 +1,7 @@
 import { Users } from "lucide-react";
+import { Link } from "@/components/link";
 import { UserName } from "@/components/users/user-link";
 import { ProfileAvatar } from "@/components/users/profile-avatar";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { FromNowHoverCard } from "@/components/from-now-card";

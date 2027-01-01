@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { Link } from "@/components/link";
 import { ErrorPage } from "@/components/error-page";
 import { Button } from "@/components/ui/button";
 

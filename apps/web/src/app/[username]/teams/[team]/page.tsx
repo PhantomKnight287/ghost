@@ -1,7 +1,7 @@
 import { BookLock, BookMarked, UsersRound } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { Link } from "@/components/link";
 import { AppHeader } from "@/components/app-header";
 import { TeamMembers } from "@/components/organizations/team-members";
 import { Badge } from "@/components/ui/badge";

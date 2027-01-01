@@ -1,8 +1,8 @@
 "use client";
 
 import { parseIssueSearch } from "@ghost/issue-search";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { ChoiceMenu } from "@/components/threads/choice-menu";
 import { FilterMenu } from "@/components/threads/filter-menu";
 import { LabelOptions } from "@/components/threads/label-options";

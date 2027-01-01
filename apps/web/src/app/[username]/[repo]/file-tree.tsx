@@ -2,9 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, File, Folder, FolderGit2 } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 
+import { Link } from "@/components/link";
 import { SubmoduleLink } from "@/components/repositories/submodule-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiClient, unwrap } from "@/lib/api/client";

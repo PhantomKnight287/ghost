@@ -10,6 +10,8 @@ From <Source path="docs/code-standards.md" />, the ones that bite in the web app
 3. **Every suspended boundary has a real skeleton** (rule 10). `fallback={null}` is banned: the layout jumps when content arrives. The skeleton lives beside the component it stands in for (`RepositoryReadme` and `RepositoryReadmeSkeleton`).
 4. **No local builders** (rule 2). Pagination links, hrefs and the like are built once, by the component that renders them, from parts: `<CursorPagination pathname params cursor nextCursor />`, not a `hrefFor()` in every page.
 5. **Permissions come from `@ghost/permissions`.** Hide what a viewer cannot do with `atLeast(viewerRole, 'write')`, but never rely on hiding: the API decides.
+6. **Link with `@/components/link`**, not `next/link` (the linter insists). Next loads every link in view ahead, and each of those is a page rendered on the server whose API calls count against the visitor's rate limit: a list of 20 issues made 79 calls where it needed 11. <Source path="apps/web/src/components/link.tsx" /> waits until someone rests on a link.
+7. **Ask for nothing a page does not show.** A layout runs for every page under it, so what only one of them shows goes in that page, or in a slot such as `[repo]/@sidebar`. Skip what only a signed-in viewer could use when nobody is.
 
 ## Next.js here is newer than you remember
 

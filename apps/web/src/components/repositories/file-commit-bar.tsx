@@ -1,6 +1,6 @@
 import { GitCommitHorizontal } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import type { components } from "@/lib/api/v1";
 

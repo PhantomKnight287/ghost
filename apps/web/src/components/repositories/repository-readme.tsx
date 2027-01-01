@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { FileText } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { Link } from "@/components/link";
 import { Markdown } from "@/components/markdown";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createServerClient } from "@/lib/api/server";

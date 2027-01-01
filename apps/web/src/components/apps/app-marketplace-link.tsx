@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@/components/link";
 
 /** Sends the owner to the app's public page once it is listed, and to the marketplace to see what listing looks like until then. */
 export function AppMarketplaceLink({

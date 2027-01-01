@@ -1,16 +1,9 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 
-import { LatestRelease, LatestReleaseSkeleton } from "./latest-release";
 import { RepositoryAbout } from "./repository-about";
-import {
-  RepositoryContributors,
-  RepositoryContributorsSkeleton,
-} from "./repository-contributors";
 import { RepositoryFrame } from "./repository-frame";
-import { RepositoryLanguagesSkeleton } from "./repository-languages";
 import {
   createServerClient,
   getServerSession,
@@ -20,7 +13,6 @@ import { canonicalPath, PATH_HEADER } from "@/lib/canonical-path";
 
 import { FILE_TREE_COLLAPSED_COOKIE } from "./file-tree-cookie";
 import { ImportBanner } from "./import-banner";
-import { RepositoryLanguagesSection } from "./repository-languages-section";
 
 export async function generateMetadata({
   params,
@@ -44,6 +36,7 @@ export async function generateMetadata({
 export default async function RepositoryLayout({
   params,
   children,
+  sidebar,
 }: LayoutProps<"/[username]/[repo]">) {
   const { username, repo } = await params;
 
@@ -124,30 +117,16 @@ export default async function RepositoryLayout({
       fileTreeCollapsed={
         cookieStore.get(FILE_TREE_COLLAPSED_COOKIE)?.value === "1"
       }
-      sidebar={
-        <>
-          <RepositoryAbout
-            username={username}
-            slug={repository.data.slug}
-            description={repository.data.description}
-            starCount={repository.data.starCount}
-            forkCount={repository.data.forkCount}
-          />
-
-          <Suspense fallback={<LatestReleaseSkeleton />}>
-            <LatestRelease username={username} repo={repository.data.slug} />
-          </Suspense>
-
-          <Suspense fallback={<RepositoryContributorsSkeleton />}>
-            <RepositoryContributors username={username} repo={repo} />
-          </Suspense>
-
-          {/* Its own fetch: a first-ever language count of a big repository must not hold up the file listing. */}
-          <Suspense fallback={<RepositoryLanguagesSkeleton />}>
-            <RepositoryLanguagesSection username={username} repo={repo} />
-          </Suspense>
-        </>
+      about={
+        <RepositoryAbout
+          username={username}
+          slug={repository.data.slug}
+          description={repository.data.description}
+          starCount={repository.data.starCount}
+          forkCount={repository.data.forkCount}
+        />
       }
+      sidebar={sidebar}
     >
       {runningImport && (
         <ImportBanner

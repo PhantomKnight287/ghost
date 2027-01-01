@@ -2,12 +2,12 @@
 
 import { Databuddy } from "@databuddy/sdk/react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ThemeProvider } from "next-themes";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import type { ReactNode } from "react";
 
+import { Link } from "@/components/link";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { ThemeEffects } from "@/components/theme-effects";
 import { apiKeyPlugin } from "@/lib/auth/api-key-plugin";

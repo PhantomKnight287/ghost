@@ -1,9 +1,9 @@
 "use client";
 
 import { Plus, Tag } from "lucide-react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { Link } from "@/components/link";
 import { TabLink } from "@/components/tab-link";
 import { Button } from "@/components/ui/button";
 

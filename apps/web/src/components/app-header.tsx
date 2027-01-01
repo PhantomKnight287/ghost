@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { Suspense, useState } from "react";
 import { CircleUser, Ghost, Plus, Store } from "lucide-react";
 
+import { Link } from "@/components/link";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { NewRepositoryDialog } from "@/components/repositories/new-repository-dialog";
 import { ResumedImport } from "@/components/repositories/resumed-import";

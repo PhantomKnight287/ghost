@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { Link } from "@/components/link";
 import type { CountedDiffFile } from "@/types/diffs";
 
 import { DiffStat } from "./diff-stat";

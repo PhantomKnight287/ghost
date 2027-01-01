@@ -2,10 +2,10 @@
 
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { useState } from "react";
 import { BookMarked, GitBranch, Plus, Search, Users } from "lucide-react";
 
+import { Link } from "@/components/link";
 import { AppHeader } from "@/components/app-header";
 import { CreateOrganizationDialog } from "@/components/auth/organization/create-organization-dialog";
 import { Invitations } from "./invitations";

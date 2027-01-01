@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import { CreatePullRequestForm } from "./create-pull-request-form";
+import { Link } from "@/components/link";
 import { DiffView } from "@/components/pull-requests/diff-view";
 import { CommandsField } from "@/components/repositories/clone-popover";
 import { Button } from "@/components/ui/button";

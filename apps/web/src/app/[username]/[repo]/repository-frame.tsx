@@ -11,10 +11,10 @@ import {
   PanelLeftOpen,
   Settings,
 } from "lucide-react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, use, useState } from "react";
 
+import { Link } from "@/components/link";
 import { AppHeader } from "@/components/app-header";
 import type { RepositoryWatch } from "@/components/notifications/common";
 import { WatchButton } from "@/components/notifications/watch-button";
@@ -64,6 +64,7 @@ export function RepositoryFrame({
   openIssueCount,
   parent,
   fileTreeCollapsed,
+  about,
   sidebar,
   children,
 }: RepositoryFrameProps) {
@@ -373,8 +374,9 @@ export function RepositoryFrame({
             )}
           </div>
 
-          {sidebar && showSidebar ? (
+          {showSidebar ? (
             <aside className="flex w-full flex-col gap-6 lg:w-72 lg:shrink-0">
+              {about}
               {sidebar}
             </aside>
           ) : null}
