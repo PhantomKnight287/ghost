@@ -2,6 +2,9 @@
 export const languageFilter = (name: string) =>
   `lang:${/\s/.test(name) ? `"${name}"` : name}`;
 
+/** The filter keeping one repository's files, by its `owner/name`. */
+export const repositoryFilter = (name: string) => `repo:${name}`;
+
 /** The filter keeping the files under a directory. A space or quote would end the word, so those go by their code. */
 export const pathFilter = (directory: string) =>
   `file:^${directory
@@ -30,11 +33,11 @@ function termsOf(query: string) {
   return term ? [...terms, term] : terms;
 }
 
-/** Languages are named in any case; two directories can differ by case alone. */
+/** Languages and repositories are named in any case; two directories can differ by case alone. */
 const isSame = (term: string, filter: string) =>
-  filter.startsWith("lang:")
-    ? term.toLowerCase() === filter.toLowerCase()
-    : term === filter;
+  filter.startsWith("file:")
+    ? term === filter
+    : term.toLowerCase() === filter.toLowerCase();
 
 /** Whether `filter` narrows the whole query, and not one side of an `or`. */
 export function hasFilter(query: string, filter: string) {
@@ -42,12 +45,13 @@ export function hasFilter(query: string, filter: string) {
   return !terms.includes("or") && terms.some((term) => isSame(term, filter));
 }
 
-/** The query narrowed by `filter` in place of its other one of that kind, since no file has two languages; or without it, when it is already on. */
+/** The query narrowed by `filter` in place of its other one of that kind, since no file has two languages or is in two repositories; or without it, when it is already on. */
 export function toggleFilter(query: string, filter: string) {
   const terms = termsOf(query);
   // Beside an `or`, a filter would narrow only the side it stands on, and one already there belongs to its side.
   if (terms.includes("or")) return `(${query.trim()}) ${filter}`;
-  const kind = filter.startsWith("lang:") ? "lang:" : "file:^";
+  const kind =
+    ["lang:", "repo:"].find((name) => filter.startsWith(name)) ?? "file:^";
   const rest = terms.filter((term) => !term.startsWith(kind));
   return (hasFilter(query, filter) ? rest : [...rest, filter]).join(" ");
 }

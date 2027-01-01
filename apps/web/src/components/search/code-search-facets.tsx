@@ -4,6 +4,7 @@ import {
   hasFilter,
   languageFilter,
   pathFilter,
+  repositoryFilter,
   toggleFilter,
 } from "@/lib/code-query";
 import { cn } from "@/lib/utils";
@@ -20,12 +21,18 @@ export function CodeSearchFacets({
   params = {},
 }: {
   query: string;
-  facets: components["schemas"]["CodeSearchFacetsDTO"];
+  facets: components["schemas"]["CodeSearchFacetsDTO"] &
+    Partial<components["schemas"]["PublicCodeSearchFacetsDTO"]>;
   pathname: string;
   /** The page's other query parameters, kept on every link. */
   params?: Record<string, string>;
 }) {
   const groups = [
+    {
+      title: "Repositories",
+      facets: facets.repositories ?? [],
+      filterOf: repositoryFilter,
+    },
     { title: "Languages", facets: facets.languages, filterOf: languageFilter },
     { title: "Paths", facets: facets.paths, filterOf: pathFilter },
   ].filter((group) => group.facets.length > 0);

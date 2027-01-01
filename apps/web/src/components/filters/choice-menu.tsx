@@ -1,6 +1,6 @@
 "use client";
 
-import { FilterMenuButton } from "@/components/threads/filter-menu";
+import { FilterMenuButton } from "@/components/filters/filter-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,7 +8,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Suggestion } from "@/lib/thread-search";
 
 /** A filter with a few fixed choices. */
 export function ChoiceMenu({
@@ -20,10 +19,10 @@ export function ChoiceMenu({
 }: {
   label: string;
   isOn: boolean;
-  options: Suggestion[];
-  /** The token of the option it stands at. */
+  options: { text: string; label: string }[];
+  /** The text of the option it stands at. */
   chosen: string | null;
-  onChoose: (token: string) => void;
+  onChoose: (text: string) => void;
 }) {
   return (
     <DropdownMenu>

@@ -9,6 +9,7 @@ import { pageLinks } from "@/lib/agent-pages";
 import { createServerClient, getServerSession } from "@/lib/api/server";
 import { canonicalPath, PATH_HEADER } from "@/lib/canonical-path";
 import { plural } from "@/lib/og";
+import { oneOf, REPOSITORY_TYPES, repositoryFilters } from "@/lib/url-filters";
 
 import { Profile, ProfileSkeleton } from "./profile";
 
@@ -66,7 +67,8 @@ export default async function ProfilePage({
   const { username } = await params;
   const app = botAppSlug(username);
   if (app) redirect(`/apps/${app}`);
-  const { q, cursor } = await searchParams;
+  const query = await searchParams;
+  const { q, cursor } = query;
   const viewer = (await getServerSession())?.user.username ?? "";
   // Before the Suspense boundary, so an unknown name answers a real 404 rather than a 200 with the not-found page streamed into it.
   const [user, organization] = await loadOwner(username);
@@ -85,6 +87,10 @@ export default async function ProfilePage({
         <Profile
           username={username}
           viewer={viewer}
+          filters={{
+            ...repositoryFilters(query),
+            type: oneOf(query.type, REPOSITORY_TYPES),
+          }}
           query={typeof q === "string" ? q.trim() : ""}
           cursor={typeof cursor === "string" ? cursor : undefined}
         />

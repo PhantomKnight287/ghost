@@ -9,6 +9,7 @@ import { callApi } from "@/lib/api/server";
 import {
   emailEvents,
   emailReasons,
+  notificationReasons,
   watchActivities,
   watchLevels,
 } from "./common";
@@ -28,11 +29,20 @@ export const setNotificationUnread = actionClient
     revalidatePath("/notifications");
   });
 
-export const markAllNotificationsRead = actionClient.action(async () => {
-  await callApi((client) => client.POST("/api/notifications/read", {}));
+export const markAllNotificationsRead = actionClient
+  .inputSchema(
+    z.object({
+      repository: z.string().optional(),
+      reason: z.enum(notificationReasons).optional(),
+    }),
+  )
+  .action(async ({ parsedInput: query }) => {
+    await callApi((client) =>
+      client.POST("/api/notifications/read", { params: { query } }),
+    );
 
-  revalidatePath("/notifications");
-});
+    revalidatePath("/notifications");
+  });
 
 export const setThreadSubscription = actionClient
   .inputSchema(

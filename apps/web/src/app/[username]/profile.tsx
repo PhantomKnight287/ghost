@@ -28,17 +28,19 @@ import { createServerClient, getAdminOrganizations } from "@/lib/api/server";
 import { plural } from "@/lib/og";
 import { cn } from "@/lib/utils";
 
-import { ProfileTabs } from "./page.client";
+import { ProfileTabs, type RepositoryListFilters } from "./page.client";
 
 export async function Profile({
   username,
   viewer,
   query,
+  filters,
   cursor,
 }: {
   username: string;
   viewer: string;
   query: string;
+  filters: RepositoryListFilters;
   cursor?: string;
 }) {
   const client = await createServerClient();
@@ -51,6 +53,7 @@ export async function Profile({
       params: {
         path: { username },
         query: {
+          ...filters,
           limit: 20,
           q: query || undefined,
           cursor,
@@ -252,11 +255,15 @@ export async function Profile({
                 ]
           }
           repositories={data.repositories}
+          languages={data.languages}
+          // Those who can see its private repositories, if it has any.
+          seesPrivate={org ? Boolean(org.viewerRole) : isViewer}
           query={query}
+          filters={filters}
           pagination={
             <CursorPagination
               pathname={`/${username}`}
-              params={{ tab: "repositories", q: query }}
+              params={{ tab: "repositories", q: query, ...filters }}
               cursor={cursor}
               nextCursor={data.nextCursor}
             />
