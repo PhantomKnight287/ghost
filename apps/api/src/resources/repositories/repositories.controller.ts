@@ -99,6 +99,7 @@ import {
 import { UpdateRepositoryRequestDTO } from './dto/update-repository.dto.js';
 import { GetViewerRepositoriesResponseDTO } from './dto/get-viewer-repositories.dto.js';
 import { ExpensiveRead } from '../../rate-limit/rate-limit.guard.js';
+import { RepositoryDetailsDTO } from './dto/repository-details.dto.js';
 import { RepositoryEntity } from './entities/repository.entity.js';
 import { RepositoriesService } from './repositories.service.js';
 import { TransformToLowercasePipe } from '../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
@@ -181,7 +182,7 @@ export class RepositoriesController {
     description: 'Get a single repository by owner username and slug',
   })
   @ApiOkResponse({
-    type: RepositoryEntity,
+    type: RepositoryDetailsDTO,
   })
   @ApiNotFoundResponse({
     type: ErrorResponseDTO,

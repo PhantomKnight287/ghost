@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { SectionBoundary } from "@/components/section-boundary";
 import { RepositoryContents } from "@/components/repositories/repository-contents";
 import {
   RepositoryReadme,
@@ -65,14 +66,16 @@ export default async function RepositoryTreePage({
         owner={username}
         slug={repo}
       />
-      <Suspense fallback={<RepositoryReadmeSkeleton />}>
-        <RepositoryReadme
-          owner={username}
-          slug={repo}
-          revision={revision}
-          path={dirPath}
-        />
-      </Suspense>
+      <SectionBoundary name="the README">
+        <Suspense fallback={<RepositoryReadmeSkeleton />}>
+          <RepositoryReadme
+            owner={username}
+            slug={repo}
+            revision={revision}
+            path={dirPath}
+          />
+        </Suspense>
+      </SectionBoundary>
     </>
   );
 }

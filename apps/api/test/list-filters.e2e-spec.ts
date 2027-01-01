@@ -307,6 +307,18 @@ describe.skipIf(!hasBackends)('list filters', () => {
     ).toEqual(['Write docs']);
   });
 
+  it('counts what is open with the repository itself', async () => {
+    const { body } = await api()
+      .get(`/api/repositories/${repo}`)
+      .set('cookie', bob.cookie)
+      .expect(200);
+    expect(body).toMatchObject({
+      openIssueCount: 2,
+      openPullRequestCount: 2,
+      import: null,
+    });
+  });
+
   it("follows each reviewer's latest verdict", async () => {
     const standing = async () => ({
       none: await titles({ review: 'none' }),

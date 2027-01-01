@@ -18,6 +18,7 @@ import {
   ImportNotFoundError,
   ImportRetryWouldOverwriteError,
 } from '../../lib/imports/imports.errors.js';
+import { importStatusOf } from '../../lib/imports/import-status.js';
 import {
   githubAccessToken,
   githubAccountIdOf,
@@ -91,19 +92,9 @@ export class ImportsService {
       requesterId,
       operation: 'read',
     });
-    const [row] = await this.db
-      .select({
-        status: schema.repositoryImport.status,
-        source: schema.repositoryImport.source,
-        attempts: schema.repositoryImport.attempts,
-        lastError: schema.repositoryImport.lastError,
-        createdAt: isoTimestamp(schema.repositoryImport.createdAt),
-        updatedAt: isoTimestamp(schema.repositoryImport.updatedAt),
-      })
-      .from(schema.repositoryImport)
-      .where(eq(schema.repositoryImport.repositoryId, repository.id));
-    if (!row) throw new ImportNotFoundError();
-    return row;
+    const status = await importStatusOf(this.db, repository.id);
+    if (!status) throw new ImportNotFoundError();
+    return status;
   }
 
   async retry({

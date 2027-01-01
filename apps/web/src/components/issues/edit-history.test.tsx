@@ -2,8 +2,10 @@ import { describe, expect, mock, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 
-// a server action module, which only the framework can load
+// A mock outlives its file, so the rest of the module has to stay for whoever imports it next.
+const actions = { ...(await import("@/components/issues/actions")) };
 mock.module("@/components/issues/actions", () => ({
+  ...actions,
   deleteRevision: async () => ({}),
 }));
 const { EditHistory } = await import("./edit-history");

@@ -12,6 +12,7 @@ import {
 } from "@/components/notifications/thread-subscription";
 import { Badge } from "@/components/ui/badge";
 import { atLeast } from "@ghost/permissions";
+import { SectionBoundary } from "@/components/section-boundary";
 import {
   createServerClient,
   getViewerRole,
@@ -137,13 +138,15 @@ export default async function PullRequestLayout({
               repo={repo}
               number={pull.data.number}
             />
-            <Suspense fallback={<ThreadSubscriptionSkeleton />}>
-              <ThreadSubscription
-                username={username}
-                repo={repo}
-                number={Number(number)}
-              />
-            </Suspense>
+            <SectionBoundary name="your subscription">
+              <Suspense fallback={<ThreadSubscriptionSkeleton />}>
+                <ThreadSubscription
+                  username={username}
+                  repo={repo}
+                  number={Number(number)}
+                />
+              </Suspense>
+            </SectionBoundary>
           </div>
         </div>
       </div>

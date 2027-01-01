@@ -2,6 +2,7 @@ import { Globe, Mail, MapPin } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { SectionBoundary } from "@/components/section-boundary";
 import { Link } from "@/components/link";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { ProfileAvatar } from "@/components/users/profile-avatar";
@@ -221,11 +222,13 @@ export async function Profile({
                           value: "teams",
                           label: "Teams",
                           content: (
-                            <Suspense
-                              fallback={<OrganizationTeamListSkeleton />}
-                            >
-                              <OrganizationTeamList slug={username} />
-                            </Suspense>
+                            <SectionBoundary name="the teams">
+                              <Suspense
+                                fallback={<OrganizationTeamListSkeleton />}
+                              >
+                                <OrganizationTeamList slug={username} />
+                              </Suspense>
+                            </SectionBoundary>
                           ),
                         },
                       ]
@@ -236,12 +239,14 @@ export async function Profile({
                     value: "organizations",
                     label: "Organizations",
                     content: (
-                      <Suspense fallback={<PeopleListSkeleton />}>
-                        <UserOrganizations
-                          username={username}
-                          isViewer={isViewer}
-                        />
-                      </Suspense>
+                      <SectionBoundary name="the organizations">
+                        <Suspense fallback={<PeopleListSkeleton />}>
+                          <UserOrganizations
+                            username={username}
+                            isViewer={isViewer}
+                          />
+                        </Suspense>
+                      </SectionBoundary>
                     ),
                   },
                 ]
@@ -258,29 +263,33 @@ export async function Profile({
           }
           overview={
             <>
-              <Suspense fallback={<RepositoryReadmeSkeleton bare />}>
-                {/* The README of user/user is that person's bio; an organization's lives at .ghost/profile/README.md. */}
-                <RepositoryReadme
-                  owner={username}
-                  slug={org ? ".ghost" : username}
-                  path={org ? "profile" : undefined}
-                  bare
-                  fallback={
-                    <p className="text-sm text-muted-foreground">
-                      {isViewer
-                        ? `Introduce ${org ? "the organization" : "yourself"}: add ${org ? "profile/README.md to a public repository named .ghost" : `a README to a public repository named ${username}`} and it shows here.`
-                        : `${username} hasn't written a profile README yet.`}
-                    </p>
-                  }
-                />
-              </Suspense>
+              <SectionBoundary name="the README">
+                <Suspense fallback={<RepositoryReadmeSkeleton bare />}>
+                  {/* The README of user/user is that person's bio; an organization's lives at .ghost/profile/README.md. */}
+                  <RepositoryReadme
+                    owner={username}
+                    slug={org ? ".ghost" : username}
+                    path={org ? "profile" : undefined}
+                    bare
+                    fallback={
+                      <p className="text-sm text-muted-foreground">
+                        {isViewer
+                          ? `Introduce ${org ? "the organization" : "yourself"}: add ${org ? "profile/README.md to a public repository named .ghost" : `a README to a public repository named ${username}`} and it shows here.`
+                          : `${username} hasn't written a profile README yet.`}
+                      </p>
+                    }
+                  />
+                </Suspense>
+              </SectionBoundary>
               {org && org.pinned.length > 0 && (
                 <PinnedRepositories owner={username} pinned={org.pinned} />
               )}
               {!org && (
-                <Suspense fallback={<ContributionGraphSkeleton />}>
-                  <ProfileContributions username={username} />
-                </Suspense>
+                <SectionBoundary name="the contributions">
+                  <Suspense fallback={<ContributionGraphSkeleton />}>
+                    <ProfileContributions username={username} />
+                  </Suspense>
+                </SectionBoundary>
               )}
             </>
           }

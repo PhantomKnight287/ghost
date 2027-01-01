@@ -64,30 +64,16 @@ export default async function RepositoryLayout({
     );
   }
 
-  // Only the branches hold up the frame: the header needs them to read the revision out of the path. Everything else streams in behind its own boundary, so the file listing never waits on a count. The import status, one row, comes alongside them so its banner never pushes the page down.
-  const [branches, importStatus] = await Promise.all([
-    client.GET("/api/repositories/{username}/{slug}/branches", {
-      params: { path: { username, slug: repo } },
-    }),
-    client.GET("/api/repositories/{username}/{repo}/import", {
-      params: { path: { username, repo } },
-    }),
-  ]);
+  // The header needs the branches to read the revision out of the path; the rest of what it shows came with the repository.
+  const branches = await client.GET(
+    "/api/repositories/{username}/{slug}/branches",
+    { params: { path: { username, slug: repo } } },
+  );
   // Most repositories were never imported; a finished import leaves nothing to show either.
   const runningImport =
-    importStatus.data && importStatus.data.status !== "succeeded"
-      ? importStatus.data
+    repository.data.import && repository.data.import.status !== "succeeded"
+      ? repository.data.import
       : null;
-  const openPullRequestCount = client
-    .GET("/api/repositories/{username}/{repo}/pulls", {
-      params: { path: { username, repo }, query: { state: "open", limit: 1 } },
-    })
-    .then(({ data }) => data?.total);
-  const openIssueCount = client
-    .GET("/api/repositories/{username}/{repo}/issues", {
-      params: { path: { username, repo }, query: { state: "open", limit: 1 } },
-    })
-    .then(({ data }) => data?.openCount);
   const watch = session
     ? client
         .GET("/api/repositories/{username}/{repo}/subscription", {
@@ -111,8 +97,8 @@ export default async function RepositoryLayout({
       viewerHasStarred={repository.data.viewerHasStarred}
       watch={watch}
       forkCount={repository.data.forkCount}
-      openPullRequestCount={openPullRequestCount}
-      openIssueCount={openIssueCount}
+      openPullRequestCount={repository.data.openPullRequestCount}
+      openIssueCount={repository.data.openIssueCount}
       parent={repository.data.parent}
       fileTreeCollapsed={
         cookieStore.get(FILE_TREE_COLLAPSED_COOKIE)?.value === "1"

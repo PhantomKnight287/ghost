@@ -10,6 +10,7 @@ import {
   ThreadSubscription,
   ThreadSubscriptionSkeleton,
 } from "@/components/notifications/thread-subscription";
+import { SectionBoundary } from "@/components/section-boundary";
 import { createServerClient, notFoundIfHidden } from "@/lib/api/server";
 import { cn } from "@/lib/utils";
 import { threadStateStyle } from "@/components/thread-state";
@@ -103,13 +104,15 @@ export default async function IssueLayout({
           )}
 
           <div className="ml-auto">
-            <Suspense fallback={<ThreadSubscriptionSkeleton />}>
-              <ThreadSubscription
-                username={username}
-                repo={repo}
-                number={Number(number)}
-              />
-            </Suspense>
+            <SectionBoundary name="your subscription">
+              <Suspense fallback={<ThreadSubscriptionSkeleton />}>
+                <ThreadSubscription
+                  username={username}
+                  repo={repo}
+                  number={Number(number)}
+                />
+              </Suspense>
+            </SectionBoundary>
           </div>
         </div>
       </div>
