@@ -406,23 +406,21 @@ export class PullRequestsService {
     });
 
     const state = query.state ?? 'open';
-    const withMerged = state === 'closed' && query.includeMerged;
+    const states =
+      state === 'all' || state === 'closed'
+        ? [
+            ...(state === 'all' ? (['open'] as const) : []),
+            'closed' as const,
+            ...((query.includeMerged ?? state === 'all')
+              ? (['merged'] as const)
+              : []),
+          ]
+        : [state];
     const rows = await this.db
       .select(pullRequestColumns)
       .from(schema.pullRequest)
       .innerJoin(schema.issue, eq(schema.issue.id, schema.pullRequest.issueId))
-      .where(
-        and(
-          where,
-          state === 'all'
-            ? undefined
-            : inArray(
-                schema.pullRequest.state,
-                withMerged ? ['closed', 'merged'] : [state],
-              ),
-          list.where,
-        ),
-      )
+      .where(and(where, inArray(schema.pullRequest.state, states), list.where))
       .orderBy(...list.orderBy)
       .limit(list.limit);
 
@@ -440,12 +438,7 @@ export class PullRequestsService {
 
     return {
       pullRequests: await this.expandPullRequests(page),
-      total:
-        state === 'all'
-          ? counts.open + closedCount
-          : withMerged
-            ? closedCount
-            : counts[state],
+      total: states.reduce((total, one) => total + counts[one], 0),
       openCount: counts.open,
       closedCount,
       mergedCount: counts.merged,

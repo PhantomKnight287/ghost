@@ -16,8 +16,9 @@ describe("filters", () => {
   test("take a directory's characters as they are", () => {
     expect(pathFilter("apps/web")).toBe("file:^apps/web/");
     expect(pathFilter("my dir (x)/a+b")).toBe(
-      "file:^my\\x20dir\\x20\\(x\\)/a\\+b/",
+      "file:^my\\x{20}dir\\x{20}\\(x\\)/a\\+b/",
     );
+    expect(pathFilter("my\u2003dir")).toBe("file:^my\\x{2003}dir/");
   });
 });
 
@@ -46,7 +47,39 @@ describe("toggleFilter", () => {
   });
 });
 
+describe("a query with groups", () => {
+  test("keeps a group whole, and narrows beside it", () => {
+    expect(toggleFilter("cursor (lang:css or lang:python)", "lang:CSS")).toBe(
+      "cursor (lang:css or lang:python) lang:CSS",
+    );
+  });
+
+  test("narrows every side of an or, brackets or not", () => {
+    expect(toggleFilter("(cursor or offset) or another", "lang:CSS")).toBe(
+      "((cursor or offset) or another) lang:CSS",
+    );
+    expect(toggleFilter("cursor or offset lang:css", "lang:Go")).toBe(
+      "(cursor or offset lang:css) lang:Go",
+    );
+  });
+
+  test("reads a bracket after a backslash, and an or inside a word, as text", () => {
+    expect(toggleFilter("read\\( or write", "lang:Go")).toBe(
+      "(read\\( or write) lang:Go",
+    );
+    expect(toggleFilter("read(a or b) x", "lang:Go")).toBe(
+      "read(a or b) x lang:Go",
+    );
+  });
+});
+
 describe("hasFilter", () => {
+  test("tells directories apart by case, and ignores one side of an or", () => {
+    expect(hasFilter("x file:^src/", "file:^Src/")).toBe(false);
+    expect(toggleFilter("x file:^src/", "file:^Src/")).toBe("x file:^Src/");
+    expect(hasFilter("a or b lang:css", "lang:css")).toBe(false);
+  });
+
   test("matches a whole filter, in any case", () => {
     expect(hasFilter("cursor lang:css", "lang:CSS")).toBe(true);
     expect(hasFilter("cursor -lang:css", "lang:css")).toBe(false);

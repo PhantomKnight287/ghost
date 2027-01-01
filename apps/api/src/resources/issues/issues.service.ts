@@ -559,7 +559,8 @@ export class IssuesService {
   ) {
     const labelNames = dedupe(
       [...(query.labels ?? '').split(','), ...(query.label ?? [])]
-        .map((name) => name.trim())
+        // In any case, as labels are looked up: two spellings of one are not two labels to carry.
+        .map((name) => name.trim().toLowerCase())
         .filter(Boolean),
     );
     const labelFilterIds = await this.labelIdsForFilter(

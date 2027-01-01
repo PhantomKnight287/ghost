@@ -288,10 +288,11 @@ export class GetPullRequestsQueryDTO extends PickType(GetIssuesQueryDTO, [
 
   @ApiPropertyOptional({
     description:
-      "With `state=closed`, also the merged ones, as GitHub's `is:closed` reads it.",
-    default: false,
+      "Whether `state=closed` and `state=all` list merged pull requests. Left out, `all` does and `closed` does not; GitHub's `is:closed` does.",
   })
-  @Transform(({ value }) => value === true || value === 'true')
+  @Transform(({ value }) =>
+    value === undefined ? value : value === true || value === 'true',
+  )
   @IsBoolean()
   @IsOptional()
   includeMerged?: boolean;

@@ -27,14 +27,15 @@ const labels = [
 
 describe("searching a list", () => {
   let ui: typeof import("@testing-library/react/pure");
-  let useThreadQuery: typeof import("./use-thread-query").useThreadQuery;
+  let useThreadQuery: typeof import("./thread-query").useThreadQuery;
+  let ThreadQueryProvider: typeof import("./thread-query").ThreadQueryProvider;
   let ThreadSearchBox: typeof import("./thread-search-box").ThreadSearchBox;
 
   // The DOM is there for these tests alone: the other files render to a string, as the server does.
   beforeAll(async () => {
     GlobalRegistrator.register();
     ui = await import("@testing-library/react/pure");
-    ({ useThreadQuery } = await import("./use-thread-query"));
+    ({ useThreadQuery, ThreadQueryProvider } = await import("./thread-query"));
     ({ ThreadSearchBox } = await import("./thread-search-box"));
   });
   afterEach(() => {
@@ -46,13 +47,14 @@ describe("searching a list", () => {
   const box = (query = "is:issue state:open") => {
     const tree = (shown: string) => (
       <QueryClientProvider client={new QueryClient()}>
-        <ThreadSearchBox
+        <ThreadQueryProvider
           username="ada"
           repo="tools"
           kind="issues"
           query={shown}
-          labels={labels}
-        />
+        >
+          <ThreadSearchBox labels={labels} />
+        </ThreadQueryProvider>
       </QueryClientProvider>
     );
     const view = ui.render(tree(query));
@@ -126,37 +128,68 @@ describe("searching a list", () => {
     expect(push.mock.calls[0]?.[0]).toBe("/ada/tools/issues");
   });
 
-  test("builds a second label on the first, before the list has come back", async () => {
+  describe("before the list has come back", () => {
     const neverArrives = new Promise<void>(() => {});
-    // Like the router: the navigation is a transition that stays pending while the new page loads.
+    /** Like the router: the navigation is a transition that stays pending while the new page loads. */
     function Page() {
       const [href, setHref] = useState<string>();
       push.mockImplementation(setHref);
       if (href) use(neverArrives);
-      const { query, show } = useThreadQuery({
-        username: "ada",
-        repo: "tools",
-        kind: "issues",
-        query: "is:issue",
-      });
+      return (
+        <QueryClientProvider client={new QueryClient()}>
+          <ThreadQueryProvider
+            username="ada"
+            repo="tools"
+            kind="issues"
+            query="is:issue"
+          >
+            <ThreadSearchBox labels={labels} />
+            <LabelButtons />
+          </ThreadQueryProvider>
+        </QueryClientProvider>
+      );
+    }
+    function LabelButtons() {
+      const { query, show } = useThreadQuery();
       return labels.map(({ name }) => (
         <button key={name} onClick={() => show(toggleLabel(query, name))}>
           {name}
         </button>
       ));
     }
-    const view = ui.render(
-      <Suspense>
-        <Page />
-      </Suspense>,
-    );
-    for (const { name } of labels)
-      await ui.act(
-        async () => void ui.fireEvent.click(view.getByRole("button", { name })),
+    const open = () => {
+      const view = ui.render(
+        <Suspense>
+          <Page />
+        </Suspense>,
       );
-    expect(push.mock.calls.map(([href]) => href)).toEqual([
-      "/ada/tools/issues?q=is%3Aissue+label%3Abug",
-      "/ada/tools/issues?q=is%3Aissue+label%3Abug+label%3A%22help+wanted%22",
-    ]);
+      return {
+        input: view.getByRole("combobox") as HTMLInputElement,
+        pick: (name: string) =>
+          ui.act(
+            async () =>
+              void ui.fireEvent.click(view.getByRole("button", { name })),
+          ),
+      };
+    };
+    const shown = () => push.mock.calls.map(([href]) => href);
+
+    test("builds a second label on the first", async () => {
+      const { pick } = open();
+      await pick("bug");
+      await pick("help wanted");
+      expect(shown()).toEqual([
+        "/ada/tools/issues?q=is%3Aissue+label%3Abug",
+        "/ada/tools/issues?q=is%3Aissue+label%3Abug+label%3A%22help+wanted%22",
+      ]);
+    });
+
+    test("searches from the box with the label just picked", async () => {
+      const { pick, input } = open();
+      await pick("bug");
+      expect(input.value).toBe("is:issue label:bug");
+      await ui.act(async () => void ui.fireEvent.submit(input.form!));
+      expect(shown().at(-1)).toBe("/ada/tools/issues?q=is%3Aissue+label%3Abug");
+    });
   });
 });

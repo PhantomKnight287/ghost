@@ -27,7 +27,7 @@ import { apiClient, unwrap } from "@/lib/api/client";
 import { rankPaths } from "@/lib/fuzzy-path";
 import { revisionHref } from "@/lib/revision";
 import { suggestIssues } from "@/lib/suggestions";
-import { threadListHref } from "@/lib/thread-search";
+import { ofKind, threadListHref } from "@/lib/thread-search";
 
 const SHOWN = 5;
 
@@ -43,8 +43,11 @@ export function HeaderSearch({
   const text = typed.trim();
   const [search] = useDebouncedValue(text, { wait: 200 });
 
-  // Form fields are ignored by default, so a slash typed into one stays there.
-  useHotkeys("/", () => setOpen(true), { preventDefault: true, useKey: true });
+  // Form fields are ignored by default, so a slash typed into one stays there. Some layouts reach it with Shift.
+  useHotkeys(["/", "shift+/"], () => setOpen(true), {
+    preventDefault: true,
+    useKey: true,
+  });
 
   const { owner = "", slug = "", defaultBranch = null } = repository ?? {};
   const base = `/${owner}/${slug}`;
@@ -80,7 +83,7 @@ export function HeaderSearch({
     threadListHref(
       { username: owner, repo: slug },
       kind,
-      text && `${kind === "issues" ? "is:issue" : "is:pr"} ${text}`,
+      text && ofKind(text, kind),
     );
   const places = [
     ...(repository
@@ -121,94 +124,90 @@ export function HeaderSearch({
   };
 
   return (
-    <>
-      <Button
-        variant="outline"
-        aria-label="Search"
-        aria-keyshortcuts="/"
-        className="font-normal text-muted-foreground max-sm:size-8 max-sm:border-transparent max-sm:px-0! sm:w-56 sm:justify-start"
-        onClick={() => setOpen(true)}
-      >
-        <Search data-icon="inline-start" />
-        <span className="max-sm:hidden">Search or jump to</span>
-        <kbd className="ml-auto rounded border px-1 font-mono text-xs max-sm:hidden">
-          /
-        </kbd>
-      </Button>
-
-      <CommandDialog
-        open={open}
-        onOpenChange={setOpen}
-        title="Search"
-        description="Type what to look for, then choose where."
-        shouldFilter={false}
-        className="top-20 translate-y-0 sm:max-w-xl"
-      >
-        <CommandInput
-          placeholder="Search or jump to"
-          value={typed}
-          onValueChange={setTyped}
-        />
-        <CommandList className="max-h-[60vh]">
-          <CommandGroup>
-            {places.map(({ label, Icon, href }) => (
-              <CommandItem key={label} value={label} onSelect={() => go(href)}>
-                <Icon className="size-4 shrink-0 text-muted-foreground" />
-                {text ? (
-                  <>
-                    <span className="min-w-0 truncate">{text}</span>
-                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                      {label}
-                    </span>
-                  </>
-                ) : (
-                  label
-                )}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          {text && threads.length + paths.length > 0 && (
-            <CommandGroup heading="Jump to">
-              {threads
-                .slice(0, SHOWN)
-                .map(({ number, title, state, isPullRequest }) => (
-                  <CommandItem
-                    key={number}
-                    value={`#${number}`}
-                    onSelect={() =>
-                      go(
-                        `${base}/${isPullRequest ? "pull" : "issues"}/${number}`,
-                      )
-                    }
-                  >
-                    <ThreadStateIcon
-                      isPullRequest={isPullRequest}
-                      state={state}
-                    />
-                    <span className="min-w-0 truncate">{title}</span>
-                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                      #{number}
-                    </span>
-                  </CommandItem>
-                ))}
-              {paths.map((path) => (
+    <CommandDialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <Button
+          variant="outline"
+          aria-label="Search"
+          aria-keyshortcuts="/"
+          className="font-normal text-muted-foreground max-sm:size-8 max-sm:border-transparent max-sm:px-0! sm:w-56 sm:justify-start"
+        >
+          <Search data-icon="inline-start" />
+          <span className="max-sm:hidden">Search or jump to</span>
+          <kbd className="ml-auto rounded border px-1 font-mono text-xs max-sm:hidden">
+            /
+          </kbd>
+        </Button>
+      }
+      title="Search"
+      description="Type what to look for, then choose where."
+      shouldFilter={false}
+      className="top-20 translate-y-0 sm:max-w-xl"
+    >
+      <CommandInput
+        placeholder="Search or jump to"
+        value={typed}
+        onValueChange={setTyped}
+      />
+      <CommandList className="max-h-[60vh]">
+        <CommandGroup>
+          {places.map(({ label, Icon, href }) => (
+            <CommandItem key={label} value={label} onSelect={() => go(href)}>
+              <Icon className="size-4 shrink-0 text-muted-foreground" />
+              {text ? (
+                <>
+                  <span className="min-w-0 truncate">{text}</span>
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                    {label}
+                  </span>
+                </>
+              ) : (
+                label
+              )}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        {text && threads.length + paths.length > 0 && (
+          <CommandGroup heading="Jump to">
+            {threads
+              .slice(0, SHOWN)
+              .map(({ number, title, state, isPullRequest }) => (
                 <CommandItem
-                  key={path}
-                  value={path}
+                  key={number}
+                  value={`#${number}`}
                   onSelect={() =>
-                    go(revisionHref(base, "blob", defaultBranch!, path))
+                    go(`${base}/${isPullRequest ? "pull" : "issues"}/${number}`)
                   }
                 >
-                  <File className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 truncate font-mono text-xs">
-                    {path}
+                  <ThreadStateIcon
+                    isPullRequest={isPullRequest}
+                    state={state}
+                  />
+                  <span className="min-w-0 truncate">{title}</span>
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                    #{number}
                   </span>
                 </CommandItem>
               ))}
-            </CommandGroup>
-          )}
-        </CommandList>
-      </CommandDialog>
-    </>
+            {paths.map((path) => (
+              <CommandItem
+                key={path}
+                value={path}
+                onSelect={() =>
+                  go(revisionHref(base, "blob", defaultBranch!, path))
+                }
+              >
+                <File className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 truncate font-mono text-xs">
+                  {path}
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+      </CommandList>
+    </CommandDialog>
   );
 }

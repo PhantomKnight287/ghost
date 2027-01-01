@@ -28,7 +28,7 @@ import { LabelForm } from "@/components/issues/label-form";
 import {
   DEFAULT_THREAD_QUERY,
   threadListHref,
-  toggleLabel,
+  withLabel,
 } from "@/lib/thread-search";
 
 export function LabelManager({
@@ -150,7 +150,7 @@ export function LabelManager({
                     href={threadListHref(
                       { username, repo },
                       "issues",
-                      toggleLabel(DEFAULT_THREAD_QUERY.issues, label.name),
+                      withLabel(DEFAULT_THREAD_QUERY.issues, label.name),
                     )}
                     title={`Show issues labelled ${label.name}`}
                   >

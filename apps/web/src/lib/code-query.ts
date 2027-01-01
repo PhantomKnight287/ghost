@@ -1,6 +1,3 @@
-// A quoted part may hold spaces, as in `lang:"Jupyter Notebook"`.
-const TOKEN = /(?:"(?:\\.|[^"\\])*"|\S)+/g;
-
 /** The filter keeping one language's files. */
 export const languageFilter = (name: string) =>
   `lang:${/\s/.test(name) ? `"${name}"` : name}`;
@@ -9,26 +6,48 @@ export const languageFilter = (name: string) =>
 export const pathFilter = (directory: string) =>
   `file:^${directory
     .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    .replace(
-      /[\s"]/g,
-      (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`,
-    )}/`;
+    .replace(/[\s"]/g, (char) => `\\x{${char.charCodeAt(0).toString(16)}}`)}/`;
 
-export const hasFilter = (query: string, filter: string) =>
-  (query.match(TOKEN) ?? []).some(
-    (token) => token.toLowerCase() === filter.toLowerCase(),
-  );
+/** The query's outermost terms: words, filters, `or`, and whole bracketed groups, whose insides are left alone. A space in quotes or brackets, or a bracket after a backslash, ends nothing. */
+function termsOf(query: string) {
+  const terms: string[] = [];
+  let term = "";
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < query.length; i++) {
+    const char = query[i]!;
+    if (!quoted && depth === 0 && /\s/.test(char)) {
+      if (term) terms.push(term);
+      term = "";
+      continue;
+    }
+    term += char;
+    if (char === "\\") term += query[++i] ?? "";
+    else if (char === '"') quoted = !quoted;
+    else if (!quoted && char === "(") depth++;
+    else if (!quoted && char === ")") depth = Math.max(0, depth - 1);
+  }
+  return term ? [...terms, term] : terms;
+}
+
+/** Languages are named in any case; two directories can differ by case alone. */
+const isSame = (term: string, filter: string) =>
+  filter.startsWith("lang:")
+    ? term.toLowerCase() === filter.toLowerCase()
+    : term === filter;
+
+/** Whether `filter` narrows the whole query, and not one side of an `or`. */
+export function hasFilter(query: string, filter: string) {
+  const terms = termsOf(query);
+  return !terms.includes("or") && terms.some((term) => isSame(term, filter));
+}
 
 /** The query narrowed by `filter` in place of its other one of that kind, since no file has two languages; or without it, when it is already on. */
 export function toggleFilter(query: string, filter: string) {
+  const terms = termsOf(query);
+  // Beside an `or`, a filter would narrow only the side it stands on, and one already there belongs to its side.
+  if (terms.includes("or")) return `(${query.trim()}) ${filter}`;
   const kind = filter.startsWith("lang:") ? "lang:" : "file:^";
-  const rest = (query.match(TOKEN) ?? []).filter(
-    (token) => !token.startsWith(kind),
-  );
-  if (hasFilter(query, filter)) return rest.join(" ");
-  const text = rest.join(" ");
-  // Beside an `or`, a filter would narrow only the half it stands next to.
-  return rest.includes("or") && !/^\([^()]*\)( |$)/.test(text)
-    ? `(${text}) ${filter}`
-    : `${text} ${filter}`.trim();
+  const rest = terms.filter((term) => !term.startsWith(kind));
+  return (hasFilter(query, filter) ? rest : [...rest, filter]).join(" ");
 }

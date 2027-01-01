@@ -144,6 +144,16 @@ describe("what parseIssueSearch leaves out", () => {
     expect(search).toMatchObject({ text: "crash", labels: ["bug"] });
   });
 
+  it("keeps a filter it knows beside a value it does not", () => {
+    expect(
+      parseIssueSearch("review:approved review:maybe sort:comments sort:x"),
+    ).toMatchObject({
+      review: "approved",
+      sort: { by: "comments" },
+      ignored: ["review:maybe", "sort:x"],
+    });
+  });
+
   it("takes a question about reviews as one about pull requests, unless told otherwise", () => {
     expect(parseIssueSearch("review:approved").isPullRequest).toBe(true);
     expect(parseIssueSearch("review-requested:bob").isPullRequest).toBe(true);
@@ -170,6 +180,37 @@ describe("qualifier", () => {
   it("quotes only a value with a space", () => {
     expect(qualifier("label", "bug")).toBe("label:bug");
     expect(qualifier("label", "help wanted")).toBe('label:"help wanted"');
+  });
+});
+
+describe("a value with quotes in it", () => {
+  it("comes back from a filter exactly as it was", () => {
+    for (const name of [
+      "bug",
+      "help wanted",
+      'needs "review" now',
+      '"bug"',
+      'say "',
+      "C:\\dir",
+      'C:\\my "dir"\\',
+    ]) {
+      const query = `is:issue ${qualifier("label", name)} crash`;
+      expect(parseIssueSearch(query)).toMatchObject({
+        labels: [name],
+        text: "crash",
+      });
+    }
+  });
+
+  it("leaves a quote that is never closed to its own word", () => {
+    expect(parseIssueSearch('5" screen label:bug')).toMatchObject({
+      labels: ["bug"],
+      text: "5 screen",
+    });
+    expect(parseIssueSearch('label:"help wanted is:open')).toMatchObject({
+      labels: ["help"],
+      state: "open",
+    });
   });
 });
 

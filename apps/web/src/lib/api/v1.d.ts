@@ -14614,7 +14614,7 @@ export interface operations {
                 cursor?: string;
                 limit?: number;
                 state?: components["schemas"]["PullRequestStateFilter"];
-                /** @description With `state=closed`, also the merged ones, as GitHub's `is:closed` reads it. */
+                /** @description Whether `state=closed` and `state=all` list merged pull requests. Left out, `all` does and `closed` does not; GitHub's `is:closed` does. */
                 includeMerged?: boolean;
                 /** @description Only pull requests asking this username, or `@me`, for a review, directly or through a team. */
                 reviewRequested?: string;

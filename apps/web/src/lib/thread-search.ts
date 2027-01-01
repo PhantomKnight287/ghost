@@ -78,35 +78,58 @@ const OWNED = {
 };
 export type SingleFilter = keyof typeof OWNED;
 
-/** The token a filter stands at, as `key:value`, or null when it is off. Of several the last one counts, as the parser reads them. */
+/** The token a filter stands at, as `key:value`, or null when it is off. Of several the one the list applies: `no:assignee` over any assignee, else the last. */
 export function chosen(query: string, filter: SingleFilter) {
-  const token = searchTokens(query).findLast(OWNED[filter]);
+  const tokens = searchTokens(query).filter(OWNED[filter]);
+  const token = tokens.find(({ key }) => key === "no") ?? tokens.at(-1);
   return token?.key ? qualifier(token.key, token.value) : null;
 }
 
-/** The query with `filter` set to `token`; null, or the token it already stands at, turns it off. */
-export function choose(
+/** The query with `filter` at `token`, or off when that is null. */
+export const setFilter = (
   query: string,
   filter: SingleFilter,
   token: string | null,
-) {
-  return replaceTokens(
-    query,
-    OWNED[filter],
-    token === null || token === chosen(query, filter) ? [] : [token],
-  );
-}
+) => replaceTokens(query, OWNED[filter], token === null ? [] : [token]);
 
-/** Adds a label to the query, or takes it out when it is there. Labels are matched in any case, as the API does. */
-export function toggleLabel(query: string, name: string) {
-  const isLabel = ({ key, value }: SearchToken) =>
+/** As `setFilter`, but the token the filter already stands at turns it off. */
+export const toggleChoice = (
+  query: string,
+  filter: SingleFilter,
+  token: string,
+) => setFilter(query, filter, token === chosen(query, filter) ? null : token);
+
+/** Labels are matched in any case, as the API does. */
+const isLabel =
+  (name: string) =>
+  ({ key, value }: SearchToken) =>
     key === "label" && value.toLowerCase() === name.toLowerCase();
-  return replaceTokens(
-    query,
-    isLabel,
-    searchTokens(query).some(isLabel) ? [] : [qualifier("label", name)],
-  );
-}
+
+/** The query asking for a label too, once however often it is added. */
+export const withLabel = (query: string, name: string) =>
+  searchTokens(query).some(isLabel(name))
+    ? query
+    : replaceTokens(query, () => false, [qualifier("label", name)]);
+
+/** Adds a label to the query, or takes it out when it is there. */
+export const toggleLabel = (query: string, name: string) =>
+  searchTokens(query).some(isLabel(name))
+    ? replaceTokens(query, isLabel(name), [])
+    : withLabel(query, name);
+
+/** What was typed, asked of issues or of pull requests, whichever of the two it names itself. */
+export const ofKind = (query: string, kind: ThreadKind) =>
+  [
+    kind === "issues" ? "is:issue" : "is:pr",
+    replaceTokens(
+      query,
+      ({ key, value }) =>
+        (key === "is" || key === "type") && ["issue", "pr"].includes(value),
+      [],
+    ),
+  ]
+    .filter(Boolean)
+    .join(" ");
 
 export type Suggestion = {
   /** What is written into the query. */
@@ -150,11 +173,35 @@ export function wordAt(query: string, caret: number) {
   const token = searchTokens(query).find(
     ({ start, text }) => start < caret && caret <= start + text.length,
   );
-  const start = token?.start ?? caret;
-  const end = token ? start + token.text.length : caret;
+  const before = query.slice(0, caret);
+  // A quote still open takes in the spaces after it, though as a query it would end at the first.
+  const open = /(?:^|\s)([\w-]+:"(?:\\.|[^"\\])*)$/.exec(before)?.[1];
+  const start = open ? caret - open.length : (token?.start ?? caret);
+  const end = token ? token.start + token.text.length : caret;
   const [, key = null, typed = query.slice(start, caret)] =
     /^([\w-]+):"?(.*)$/.exec(query.slice(start, caret)) ?? [];
-  return { start, end, key, typed, wantsPeople: PEOPLE.includes(key ?? "") };
+  return {
+    start,
+    end,
+    key,
+    typed: typed.replace(/\\(["\\])/g, "$1"),
+    wantsPeople: PEOPLE.includes(key ?? ""),
+  };
+}
+
+/** The query with the word at the caret finished as `suggestion`, and where the caret goes. A qualifier's name waits for its value; anything else is done with. */
+export function complete(
+  query: string,
+  { start, end }: Pick<ReturnType<typeof wordAt>, "start" | "end">,
+  { text }: Suggestion,
+) {
+  const isDone = !text.endsWith(":");
+  const before = `${query.slice(0, start)}${text}${isDone ? " " : ""}`;
+  const after = query.slice(end);
+  return {
+    query: before + (isDone ? after.trimStart() : after),
+    caret: before.length,
+  };
 }
 
 /** What could finish the word at the caret: qualifier names, or values of the one begun. A value already written in full suggests nothing. */
@@ -206,10 +253,7 @@ export function suggest(
       ]
     : (values[key] ?? []);
   const valueOf = ({ text }: Suggestion) =>
-    text
-      .slice(key.length + 1)
-      .replaceAll('"', "")
-      .toLowerCase();
+    searchTokens(text)[0]!.value.toLowerCase();
   if (options.some((option) => valueOf(option) === wanted)) return [];
   return options.filter(
     (option) =>

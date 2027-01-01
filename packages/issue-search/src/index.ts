@@ -1,5 +1,3 @@
-const TOKEN = /(-?[\w-]+):("[^"]*"|\S+)|("[^"]*"|\S+)/g;
-
 export type SearchToken = {
   /** As written, quotes included. */
   text: string;
@@ -11,19 +9,56 @@ export type SearchToken = {
   value: string;
 };
 
-/** The qualifiers and words of a query, in order. */
-export function searchTokens(query: string): SearchToken[] {
-  return [...query.matchAll(TOKEN)].map((match) => ({
-    text: match[0],
-    start: match.index,
-    key: match[1] ?? null,
-    value: (match[2] ?? match[3]!).replace(/^"|"$/g, ""),
-  }));
+const isSpace = (char: string | undefined) =>
+  char === undefined || /\s/.test(char);
+
+/** Where the value starting at `from` ends: after its closing quote when it opens with one that is closed, else at the next space. */
+function endOfValue(query: string, from: number) {
+  if (query[from] === '"')
+    for (let at = from + 1; at < query.length; at++) {
+      if (query[at] === "\\") at++;
+      else if (query[at] === '"') return at + 1;
+    }
+  let at = from;
+  while (!isSpace(query[at])) at++;
+  return at;
 }
 
-/** `label:"help wanted"`: a value holding a space has to be quoted to stay one value. */
+/** A value without its quotes, and without the backslashes that kept a quote or a backslash inside them. */
+const unquote = (value: string) =>
+  /^".*"$/s.test(value) && value.length > 1
+    ? value.slice(1, -1).replace(/\\(["\\])/g, "$1")
+    : value.replace(/^"|"$/g, "");
+
+/** The qualifiers and words of a query, in order. */
+export function searchTokens(query: string): SearchToken[] {
+  const tokens: SearchToken[] = [];
+  let at = 0;
+  while (at < query.length) {
+    if (isSpace(query[at])) {
+      at++;
+      continue;
+    }
+    const start = at;
+    while (/[\w-]/.test(query[at] ?? "")) at++;
+    const isQualifier =
+      at > start && query[at] === ":" && !isSpace(query[at + 1]);
+    const from = isQualifier ? at + 1 : start;
+    const end = endOfValue(query, from);
+    tokens.push({
+      text: query.slice(start, end),
+      start,
+      key: isQualifier ? query.slice(start, at) : null,
+      value: unquote(query.slice(from, end)),
+    });
+    at = end;
+  }
+  return tokens;
+}
+
+/** `label:"help wanted"`: a value holding a space or a quote is quoted to stay one value, with a backslash before each quote and backslash in it. */
 export function qualifier(key: string, value: string) {
-  return `${key}:${/\s/.test(value) ? `"${value}"` : value}`;
+  return `${key}:${/[\s"]/.test(value) ? `"${value.replace(/["\\]/g, "\\$&")}"` : value}`;
 }
 
 /** The query with every token `replaces` picks taken out and `added` put where the first of them stood, or at the end when none did. */
@@ -127,10 +162,12 @@ export function parseIssueSearch(query: string) {
         if (value === "assignee") result.unassigned = true;
         else ignore();
         break;
-      case "review":
-        result.review = REVIEWS.find((review) => review === value) ?? null;
-        if (!result.review) ignore();
+      case "review": {
+        const review = REVIEWS.find((review) => review === value);
+        if (review) result.review = review;
+        else ignore();
         break;
+      }
       case "sort": {
         const [name, direction] = value.split("-");
         const by = SORTS.find((sort) => sort === name);

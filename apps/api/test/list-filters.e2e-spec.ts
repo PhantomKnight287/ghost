@@ -170,6 +170,9 @@ describe.skipIf(!hasBackends)('list filters', () => {
       'Fix the parser',
     ]);
     expect(await titles({ label: ['a, b', 'missing'] })).toEqual([]);
+    expect(await titles({ label: ['bug', 'BUG'], labels: 'Bug' })).toEqual([
+      'Fix the parser',
+    ]);
   });
 
   it('gives gh the same filters inside a search', async () => {
@@ -262,6 +265,13 @@ describe.skipIf(!hasBackends)('list filters', () => {
     });
     expect((await pulls({ state: 'closed' })).total).toBe(1);
     expect((await pulls({ state: 'all' })).total).toBe(4);
+    const unmerged = await pulls({ state: 'all', includeMerged: 'false' });
+    expect(unmerged.pullRequests.map(({ title }) => title)).toEqual([
+      'Closed work',
+      'Write docs',
+      'Fix the parser',
+    ]);
+    expect(unmerged.total).toBe(3);
   });
 
   it('counts each state under the other filters', async () => {

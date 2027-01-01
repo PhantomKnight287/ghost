@@ -2,13 +2,17 @@ import { describe, expect, test } from "bun:test";
 import { parseIssueSearch } from "@ghost/issue-search";
 
 import {
-  choose,
+  complete,
   chosen,
   ignoredFilters,
+  ofKind,
+  setFilter,
   suggest,
   threadFilters,
   threadListHref,
+  toggleChoice,
   toggleLabel,
+  withLabel,
   wordAt,
 } from "./thread-search";
 
@@ -76,31 +80,91 @@ describe("ignoredFilters", () => {
   });
 });
 
-describe("choose", () => {
+describe("toggleChoice", () => {
   test("replaces every spelling of the state", () => {
-    expect(choose("is:pr is:open crash", "state", "is:merged")).toBe(
+    expect(toggleChoice("is:pr is:open crash", "state", "is:merged")).toBe(
       "is:pr is:merged crash",
     );
-    expect(choose("is:pr is:merged", "state", "state:open")).toBe(
+    expect(toggleChoice("is:pr is:merged", "state", "state:open")).toBe(
       "is:pr state:open",
     );
   });
 
   test("keeps the kind, which is not a state", () => {
-    expect(choose("is:pr", "state", "state:open")).toBe("is:pr state:open");
+    expect(toggleChoice("is:pr", "state", "state:open")).toBe(
+      "is:pr state:open",
+    );
   });
 
   test("turns off what is chosen again", () => {
-    expect(choose("is:pr author:bob", "author", "author:bob")).toBe("is:pr");
-    expect(choose("is:pr author:bob", "author", null)).toBe("is:pr");
+    expect(toggleChoice("is:pr author:bob", "author", "author:bob")).toBe(
+      "is:pr",
+    );
+    expect(setFilter("is:pr author:bob", "author", null)).toBe("is:pr");
   });
 
   test("lets no:assignee and an assignee replace each other", () => {
-    expect(choose("assignee:bob", "assignee", "no:assignee")).toBe(
+    expect(toggleChoice("assignee:bob", "assignee", "no:assignee")).toBe(
       "no:assignee",
     );
-    expect(choose("no:assignee", "assignee", "assignee:bob")).toBe(
+    expect(toggleChoice("no:assignee", "assignee", "assignee:bob")).toBe(
       "assignee:bob",
+    );
+  });
+});
+
+describe("a query that contradicts itself", () => {
+  test("moves to the state asked for, though a token already names it", () => {
+    expect(
+      setFilter("is:pr is:merged state:closed", "state", "state:closed"),
+    ).toBe("is:pr state:closed");
+  });
+
+  test("has the assignee the list applies", () => {
+    const query = "no:assignee assignee:bob";
+    expect(chosen(query, "assignee")).toBe("no:assignee");
+    expect(toggleChoice(query, "assignee", "assignee:bob")).toBe(
+      "assignee:bob",
+    );
+  });
+});
+
+describe("ofKind", () => {
+  test("asks for the kind picked over the one typed", () => {
+    expect(ofKind("is:pr bug label:x", "issues")).toBe("is:issue bug label:x");
+    expect(ofKind("type:issue bug", "pulls")).toBe("is:pr bug");
+    expect(ofKind("is:open bug", "pulls")).toBe("is:pr is:open bug");
+  });
+});
+
+describe("withLabel", () => {
+  test("keeps a label there in another case", () => {
+    expect(withLabel("label:bug", "Bug")).toBe("label:bug");
+    expect(withLabel("is:pr", "Bug")).toBe("is:pr label:Bug");
+  });
+});
+
+describe("complete", () => {
+  const at = (query: string, caret: number, text: string) =>
+    complete(query, wordAt(query, caret), { text, label: text });
+
+  test("leaves the space after a qualifier's name", () => {
+    expect(at("is:issue lab state:open", 12, "label:")).toEqual({
+      query: "is:issue label: state:open",
+      caret: 15,
+    });
+  });
+
+  test("finishes a value with one space", () => {
+    expect(at("label:bu  state:open", 8, "label:bug")).toEqual({
+      query: "label:bug state:open",
+      caret: 10,
+    });
+  });
+
+  test("takes the whole of a quoted value still being typed", () => {
+    expect(at('is:pr label:"help w', 19, 'label:"help wanted"').query).toBe(
+      'is:pr label:"help wanted" ',
     );
   });
 });
@@ -136,6 +200,18 @@ describe("wordAt", () => {
       key: "author",
       typed: "",
       wantsPeople: true,
+    });
+  });
+
+  test("keeps an open quote's spaces in one word, and lets a closed one end", () => {
+    expect(wordAt('label:"help w', 13)).toMatchObject({
+      start: 0,
+      key: "label",
+      typed: "help w",
+    });
+    expect(wordAt('label:"help wanted" cr', 22)).toMatchObject({
+      key: null,
+      typed: "cr",
     });
   });
 

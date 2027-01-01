@@ -6,33 +6,25 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { Fragment, useId, useRef, useState } from "react";
 
-import { useThreadQuery } from "@/components/threads/use-thread-query";
+import { useThreadQuery } from "@/components/threads/thread-query";
 import { Button } from "@/components/ui/button";
 import { suggestUsers } from "@/lib/suggestions";
 import {
+  complete,
   DEFAULT_THREAD_QUERY,
   suggest,
   type Suggestion,
-  type ThreadKind,
   wordAt,
 } from "@/lib/thread-search";
 import { cn } from "@/lib/utils";
 
 /** The list's whole query as text, its qualifiers coloured, completed as they are typed and run on Enter. */
 export function ThreadSearchBox({
-  username,
-  repo,
-  kind,
-  query,
   labels,
 }: {
-  username: string;
-  repo: string;
-  kind: ThreadKind;
-  query: string;
   labels: { name: string; color: string; description?: string | null }[];
 }) {
-  const { show, isPending } = useThreadQuery({ username, repo, kind, query });
+  const { username, repo, kind, query, isPending, show } = useThreadQuery();
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
@@ -67,13 +59,12 @@ export function ThreadSearchBox({
     show(next);
   };
   const take = (suggestion: Suggestion) => {
-    const whole = !suggestion.text.endsWith(":");
-    const before = `${text.slice(0, word.start)}${suggestion.text}${whole ? " " : ""}`;
-    setText(before + text.slice(word.end).trimStart());
-    setCaret(before.length);
+    const next = complete(text, word, suggestion);
+    setText(next.query);
+    setCaret(next.caret);
     setPicked(undefined);
     requestAnimationFrame(() =>
-      input.current?.setSelectionRange(before.length, before.length),
+      input.current?.setSelectionRange(next.caret, next.caret),
     );
   };
 

@@ -8,19 +8,21 @@ mock.module("next/navigation", () => ({
 }));
 
 const { ThreadFilters } = await import("./thread-filters");
+const { ThreadQueryProvider } = await import("./thread-query");
 
-const render = (props: Partial<Parameters<typeof ThreadFilters>[0]> = {}) =>
+const render = ({
+  kind = "pulls",
+  query = "is:pr state:open",
+  counts = { open: 3, closed: 2, merged: 1 },
+}: {
+  kind?: "issues" | "pulls";
+  query?: string;
+  counts?: Parameters<typeof ThreadFilters>[0]["counts"];
+} = {}) =>
   renderToStaticMarkup(
-    <ThreadFilters
-      username="ada"
-      repo="tools"
-      kind="pulls"
-      query="is:pr state:open"
-      viewer="ada"
-      labels={[]}
-      counts={{ open: 3, closed: 2, merged: 1 }}
-      {...props}
-    />,
+    <ThreadQueryProvider username="ada" repo="tools" kind={kind} query={query}>
+      <ThreadFilters viewer="ada" labels={[]} counts={counts} />
+    </ThreadQueryProvider>,
   );
 
 describe("ThreadFilters", () => {
@@ -30,6 +32,12 @@ describe("ThreadFilters", () => {
     expect(html).toMatch(/aria-current="page"[^>]*>Open</);
     expect(html).toContain(
       'href="/ada/tools/pulls?q=is%3Apr+is%3Amerged+label%3Abug"',
+    );
+  });
+
+  test("links to a state the query names but does not show", () => {
+    expect(render({ query: "is:pr is:merged state:closed" })).toContain(
+      'href="/ada/tools/pulls?q=is%3Apr+state%3Aclosed"',
     );
   });
 

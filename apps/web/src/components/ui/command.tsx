@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 
 function Command({
@@ -32,6 +33,7 @@ function Command({
 function CommandDialog({
   title,
   description,
+  trigger,
   shouldFilter,
   className,
   children,
@@ -39,12 +41,15 @@ function CommandDialog({
 }: React.ComponentProps<typeof Dialog> & {
   title: string;
   description: string;
+  /** The button that opens it, and gets the focus back when it closes. */
+  trigger?: React.ReactNode;
   /** False when the items given already answer what is typed. */
   shouldFilter?: boolean;
   className?: string;
 }) {
   return (
     <Dialog {...props}>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent
         className={cn("overflow-hidden p-0", className)}
         showCloseButton={false}
@@ -125,7 +130,13 @@ function CommandItem({
       {...props}
     >
       {children}
-      {checked && <CheckIcon className="ml-auto size-4" />}
+      {checked && (
+        <>
+          <CheckIcon aria-hidden className="ml-auto size-4" />
+          {/* `aria-selected` follows the keyboard here, so it cannot say what is on. */}
+          <span className="sr-only">, on</span>
+        </>
+      )}
     </CommandPrimitive.Item>
   );
 }

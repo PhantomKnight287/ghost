@@ -7,43 +7,30 @@ import { ChoiceMenu } from "@/components/threads/choice-menu";
 import { FilterMenu } from "@/components/threads/filter-menu";
 import { LabelOptions } from "@/components/threads/label-options";
 import { PersonOptions } from "@/components/threads/person-options";
-import { useThreadQuery } from "@/components/threads/use-thread-query";
+import { useThreadQuery } from "@/components/threads/thread-query";
 import { buttonVariants } from "@/components/ui/button";
 import {
-  choose,
   chosen,
   REVIEW_OPTIONS,
+  setFilter,
   SORT_OPTIONS,
-  type ThreadKind,
   threadListHref,
+  toggleChoice,
   toggleLabel,
 } from "@/lib/thread-search";
 import { cn } from "@/lib/utils";
 
 /** The header of an issue or pull request list: its states with their counts, and a menu for each filter. Every choice is written into the query the search box shows. */
 export function ThreadFilters({
-  username,
-  repo,
-  kind,
-  query: shown,
   viewer,
   labels,
   counts,
 }: {
-  username: string;
-  repo: string;
-  kind: ThreadKind;
-  query: string;
   viewer: string | undefined;
   labels: { name: string; color: string; description?: string | null }[];
   counts: { open: number; closed: number; merged?: number };
 }) {
-  const { query, show, isPending } = useThreadQuery({
-    username,
-    repo,
-    kind,
-    query: shown,
-  });
+  const { username, repo, kind, query, isPending, show } = useThreadQuery();
   const search = parseIssueSearch(query);
   const state = search.merged ? "merged" : search.state;
   const { by, direction } = search.sort ?? { by: "created", direction: "desc" };
@@ -69,7 +56,7 @@ export function ThreadFilters({
                 href={threadListHref(
                   { username, repo },
                   kind,
-                  state === value ? query : choose(query, "state", token),
+                  state === value ? query : setFilter(query, "state", token),
                 )}
                 aria-current={state === value ? "page" : undefined}
                 className={cn(
@@ -100,7 +87,7 @@ export function ThreadFilters({
                 chosen={chosen(query, filter)}
                 onChoose={(token) => {
                   close();
-                  show(choose(query, filter, token));
+                  show(toggleChoice(query, filter, token));
                 }}
               />
             )}
@@ -123,7 +110,7 @@ export function ThreadFilters({
               ({ text }) => viewer || !text.endsWith("@me"),
             )}
             chosen={chosen(query, "review")}
-            onChoose={(token) => show(choose(query, "review", token))}
+            onChoose={(token) => show(toggleChoice(query, "review", token))}
           />
         )}
         <ChoiceMenu
@@ -135,7 +122,7 @@ export function ThreadFilters({
           chosen={sort}
           onChoose={(token) =>
             show(
-              choose(
+              setFilter(
                 query,
                 "sort",
                 token === "sort:created-desc" ? null : token,

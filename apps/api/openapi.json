@@ -6542,9 +6542,8 @@
             "name": "includeMerged",
             "required": false,
             "in": "query",
-            "description": "With `state=closed`, also the merged ones, as GitHub's `is:closed` reads it.",
+            "description": "Whether `state=closed` and `state=all` list merged pull requests. Left out, `all` does and `closed` does not; GitHub's `is:closed` does.",
             "schema": {
-              "default": false,
               "type": "boolean"
             }
           },
