@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { SectionBoundary } from "@/components/section-boundary";
 import { RepositoryContents } from "@/components/repositories/repository-contents";
 import { RepositoryEmptyState } from "./repository-empty-state";
 import {
@@ -79,9 +80,11 @@ export default async function RepositoryPage({
         owner={username}
         slug={repo}
       />
-      <Suspense fallback={<RepositoryReadmeSkeleton />}>
-        <RepositoryReadme owner={username} slug={repo} />
-      </Suspense>
+      <SectionBoundary name="the README">
+        <Suspense fallback={<RepositoryReadmeSkeleton />}>
+          <RepositoryReadme owner={username} slug={repo} />
+        </Suspense>
+      </SectionBoundary>
     </>
   );
 }

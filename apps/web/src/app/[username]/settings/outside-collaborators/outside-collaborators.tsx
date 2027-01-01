@@ -1,9 +1,9 @@
 "use client";
 
+import { Link } from "@/components/link";
 import { UserName } from "@/components/users/user-link";
 import { ProfileAvatar } from "@/components/users/profile-avatar";
 import { UserRound } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";

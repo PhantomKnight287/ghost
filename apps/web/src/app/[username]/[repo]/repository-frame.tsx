@@ -11,13 +11,14 @@ import {
   PanelLeftOpen,
   Settings,
 } from "lucide-react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, use, useState } from "react";
 
+import { Link } from "@/components/link";
 import { AppHeader } from "@/components/app-header";
 import type { RepositoryWatch } from "@/components/notifications/common";
 import { WatchButton } from "@/components/notifications/watch-button";
+import { SectionBoundary } from "@/components/section-boundary";
 import { TabLink } from "@/components/tab-link";
 import { BranchSelect } from "@/components/repositories/branch-select";
 import { ClonePopover } from "@/components/repositories/clone-popover";
@@ -64,6 +65,7 @@ export function RepositoryFrame({
   openIssueCount,
   parent,
   fileTreeCollapsed,
+  about,
   sidebar,
   children,
 }: RepositoryFrameProps) {
@@ -189,13 +191,15 @@ export function RepositoryFrame({
 
             <div className="flex shrink-0 gap-2 sm:ml-auto">
               {viewer && (
-                <Suspense fallback={<Skeleton className="h-7 w-20" />}>
-                  <StreamedWatchButton
-                    username={username}
-                    repo={slug}
-                    watch={watch}
-                  />
-                </Suspense>
+                <SectionBoundary name="whether you watch it">
+                  <Suspense fallback={<Skeleton className="h-7 w-20" />}>
+                    <StreamedWatchButton
+                      username={username}
+                      repo={slug}
+                      watch={watch}
+                    />
+                  </Suspense>
+                </SectionBoundary>
               )}
               <StarButton
                 username={username}
@@ -222,11 +226,9 @@ export function RepositoryFrame({
                 <Icon className="size-4 max-sm:hidden" />
                 {label}
                 {count !== null && (
-                  <Suspense
-                    fallback={<Skeleton className="h-5 w-6 rounded-full" />}
-                  >
-                    <TabCount count={count} />
-                  </Suspense>
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums">
+                    {count}
+                  </span>
                 )}
               </TabLink>
             ))}
@@ -373,24 +375,15 @@ export function RepositoryFrame({
             )}
           </div>
 
-          {sidebar && showSidebar ? (
+          {showSidebar ? (
             <aside className="flex w-full flex-col gap-6 lg:w-72 lg:shrink-0">
+              {about}
               {sidebar}
             </aside>
           ) : null}
         </div>
       </main>
     </div>
-  );
-}
-
-function TabCount({ count }: { count: Promise<number | undefined> }) {
-  const value = use(count);
-  if (value === undefined) return null;
-  return (
-    <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums">
-      {value}
-    </span>
   );
 }
 

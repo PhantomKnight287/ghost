@@ -1,6 +1,6 @@
 import { Layers2 } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import type { components } from "@/lib/api/v1";

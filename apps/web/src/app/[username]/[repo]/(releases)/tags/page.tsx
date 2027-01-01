@@ -1,8 +1,8 @@
 import { atLeast } from "@ghost/permissions";
 import { GitCommitHorizontal, Tag } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { CommitVerificationBadge } from "@/components/repositories/commit-verification";

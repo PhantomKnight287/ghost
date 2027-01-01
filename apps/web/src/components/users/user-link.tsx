@@ -1,6 +1,6 @@
 import { botAppSlug } from "@ghost/permissions";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { BotBadge } from "@/components/users/bot-badge";
 import { ProfileAvatar } from "@/components/users/profile-avatar";
 import { cn } from "@/lib/utils";

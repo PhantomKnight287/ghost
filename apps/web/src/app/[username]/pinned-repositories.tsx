@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import { Link } from "@/components/link";
 import { Badge } from "@/components/ui/badge";
 
 /** Up to six repositories the organization chose to show first. */

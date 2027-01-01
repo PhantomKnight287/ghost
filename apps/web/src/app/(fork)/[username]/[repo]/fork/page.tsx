@@ -1,6 +1,6 @@
 import { GitFork } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { AppHeader } from "@/components/app-header";
 import { ForkRepositoryForm } from "./fork-repository-form";
 import {

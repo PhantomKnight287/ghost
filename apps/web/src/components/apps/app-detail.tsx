@@ -1,6 +1,6 @@
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { CopyField } from "@/components/copy-field";
 import { FormSkeleton } from "@/components/form-skeleton";
 import { Card, CardContent } from "@/components/ui/card";

@@ -7,8 +7,8 @@ import {
   Pencil,
   Tag,
 } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { CommitVerificationBadge } from "@/components/repositories/commit-verification";
 import { Markdown } from "@/components/markdown";

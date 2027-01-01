@@ -1,16 +1,9 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 
-import { LatestRelease, LatestReleaseSkeleton } from "./latest-release";
 import { RepositoryAbout } from "./repository-about";
-import {
-  RepositoryContributors,
-  RepositoryContributorsSkeleton,
-} from "./repository-contributors";
 import { RepositoryFrame } from "./repository-frame";
-import { RepositoryLanguagesSkeleton } from "./repository-languages";
 import {
   createServerClient,
   getServerSession,
@@ -20,7 +13,6 @@ import { canonicalPath, PATH_HEADER } from "@/lib/canonical-path";
 
 import { FILE_TREE_COLLAPSED_COOKIE } from "./file-tree-cookie";
 import { ImportBanner } from "./import-banner";
-import { RepositoryLanguagesSection } from "./repository-languages-section";
 
 export async function generateMetadata({
   params,
@@ -44,6 +36,7 @@ export async function generateMetadata({
 export default async function RepositoryLayout({
   params,
   children,
+  sidebar,
 }: LayoutProps<"/[username]/[repo]">) {
   const { username, repo } = await params;
 
@@ -71,30 +64,16 @@ export default async function RepositoryLayout({
     );
   }
 
-  // Only the branches hold up the frame: the header needs them to read the revision out of the path. Everything else streams in behind its own boundary, so the file listing never waits on a count. The import status, one row, comes alongside them so its banner never pushes the page down.
-  const [branches, importStatus] = await Promise.all([
-    client.GET("/api/repositories/{username}/{slug}/branches", {
-      params: { path: { username, slug: repo } },
-    }),
-    client.GET("/api/repositories/{username}/{repo}/import", {
-      params: { path: { username, repo } },
-    }),
-  ]);
+  // The header needs the branches to read the revision out of the path; the rest of what it shows came with the repository.
+  const branches = await client.GET(
+    "/api/repositories/{username}/{slug}/branches",
+    { params: { path: { username, slug: repo } } },
+  );
   // Most repositories were never imported; a finished import leaves nothing to show either.
   const runningImport =
-    importStatus.data && importStatus.data.status !== "succeeded"
-      ? importStatus.data
+    repository.data.import && repository.data.import.status !== "succeeded"
+      ? repository.data.import
       : null;
-  const openPullRequestCount = client
-    .GET("/api/repositories/{username}/{repo}/pulls", {
-      params: { path: { username, repo }, query: { state: "open", limit: 1 } },
-    })
-    .then(({ data }) => data?.total);
-  const openIssueCount = client
-    .GET("/api/repositories/{username}/{repo}/issues", {
-      params: { path: { username, repo }, query: { state: "open", limit: 1 } },
-    })
-    .then(({ data }) => data?.openCount);
   const watch = session
     ? client
         .GET("/api/repositories/{username}/{repo}/subscription", {
@@ -118,36 +97,22 @@ export default async function RepositoryLayout({
       viewerHasStarred={repository.data.viewerHasStarred}
       watch={watch}
       forkCount={repository.data.forkCount}
-      openPullRequestCount={openPullRequestCount}
-      openIssueCount={openIssueCount}
+      openPullRequestCount={repository.data.openPullRequestCount}
+      openIssueCount={repository.data.openIssueCount}
       parent={repository.data.parent}
       fileTreeCollapsed={
         cookieStore.get(FILE_TREE_COLLAPSED_COOKIE)?.value === "1"
       }
-      sidebar={
-        <>
-          <RepositoryAbout
-            username={username}
-            slug={repository.data.slug}
-            description={repository.data.description}
-            starCount={repository.data.starCount}
-            forkCount={repository.data.forkCount}
-          />
-
-          <Suspense fallback={<LatestReleaseSkeleton />}>
-            <LatestRelease username={username} repo={repository.data.slug} />
-          </Suspense>
-
-          <Suspense fallback={<RepositoryContributorsSkeleton />}>
-            <RepositoryContributors username={username} repo={repo} />
-          </Suspense>
-
-          {/* Its own fetch: a first-ever language count of a big repository must not hold up the file listing. */}
-          <Suspense fallback={<RepositoryLanguagesSkeleton />}>
-            <RepositoryLanguagesSection username={username} repo={repo} />
-          </Suspense>
-        </>
+      about={
+        <RepositoryAbout
+          username={username}
+          slug={repository.data.slug}
+          description={repository.data.description}
+          starCount={repository.data.starCount}
+          forkCount={repository.data.forkCount}
+        />
       }
+      sidebar={sidebar}
     >
       {runningImport && (
         <ImportBanner

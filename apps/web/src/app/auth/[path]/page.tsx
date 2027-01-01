@@ -1,8 +1,8 @@
 import { viewPaths } from "@better-auth-ui/core";
 import { Ghost } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { Link } from "@/components/link";
 import { Auth } from "@/components/auth/auth";
 import { twoFactorPlugin } from "@/lib/auth/two-factor-plugin";
 

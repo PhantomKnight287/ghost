@@ -1,8 +1,8 @@
 "use client";
 
+import { Link } from "@/components/link";
 import { ProfileAvatar } from "@/components/users/profile-avatar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
 

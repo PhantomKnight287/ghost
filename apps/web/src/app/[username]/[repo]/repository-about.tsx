@@ -1,5 +1,6 @@
 import { GitFork, Star, Users } from "lucide-react";
-import Link from "next/link";
+
+import { Link } from "@/components/link";
 
 /** Description and the counts that have a page of their own behind them. */
 export function RepositoryAbout({

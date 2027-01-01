@@ -2,9 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, BadgeCheck, ExternalLink } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { Link } from "@/components/link";
 import { ReauthenticationAction } from "@/components/auth/reauthentication";
 import { OrganizationAccess } from "@/components/oauth-apps/organization-access";
 import { ScopeList } from "@/components/oauth-apps/scope-list";

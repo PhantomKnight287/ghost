@@ -1,9 +1,9 @@
 "use client";
 
 import { useAction } from "next-safe-action/hooks";
-import Link from "next/link";
 import { toast } from "sonner";
 
+import { Link } from "@/components/link";
 import { setNotificationAddress } from "@/components/notifications/actions";
 import { Card } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";

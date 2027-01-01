@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useAction } from "next-safe-action/hooks";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { Link } from "@/components/link";
 import { SettingCard } from "@/components/repositories/setting-card";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";

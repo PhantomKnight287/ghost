@@ -234,7 +234,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RepositoryEntity"
+                  "$ref": "#/components/schemas/RepositoryDetailsDTO"
                 }
               }
             }
@@ -27959,6 +27959,156 @@
           "hasMore"
         ]
       },
+      "RepositoryImportStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "running",
+          "succeeded",
+          "failed"
+        ]
+      },
+      "RepositoryImportDTO": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryImportStatus"
+              }
+            ]
+          },
+          "source": {
+            "type": "string",
+            "example": "octocat/hello-world"
+          },
+          "attempts": {
+            "type": "number",
+            "description": "Attempts made so far; a failed attempt is retried automatically a few times before the import fails."
+          },
+          "lastError": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "source",
+          "attempts",
+          "lastError",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "RepositoryDetailsDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "description": "The owner it lives under now; differs from the requested one after a rename or transfer."
+          },
+          "visibility": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryVisibility"
+              }
+            ]
+          },
+          "lastPushedAt": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "starCount": {
+            "type": "number"
+          },
+          "viewerHasStarred": {
+            "type": "boolean"
+          },
+          "forkCount": {
+            "type": "number"
+          },
+          "viewerForkSlug": {
+            "type": "string",
+            "nullable": true,
+            "description": "Slug of the viewer's own fork of this repository, if any"
+          },
+          "viewerRole": {
+            "nullable": true,
+            "description": "The viewer's role here: `owner`, a collaborator role, or null for anyone else.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ViewerRole"
+              }
+            ]
+          },
+          "parent": {
+            "nullable": true,
+            "description": "The repository this one was forked from",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryParentEntity"
+              }
+            ]
+          },
+          "openIssueCount": {
+            "type": "number"
+          },
+          "openPullRequestCount": {
+            "type": "number"
+          },
+          "import": {
+            "nullable": true,
+            "description": "How the GitHub import that created it is going, or null when it was never imported.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryImportDTO"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "owner",
+          "visibility",
+          "lastPushedAt",
+          "createdAt",
+          "updatedAt",
+          "starCount",
+          "viewerHasStarred",
+          "forkCount",
+          "viewerRole",
+          "openIssueCount",
+          "openPullRequestCount",
+          "import"
+        ]
+      },
       "UpdateRepositoryRequestDTO": {
         "type": "object",
         "properties": {
@@ -35146,53 +35296,6 @@
         "required": [
           "name",
           "source"
-        ]
-      },
-      "RepositoryImportStatus": {
-        "type": "string",
-        "enum": [
-          "pending",
-          "running",
-          "succeeded",
-          "failed"
-        ]
-      },
-      "RepositoryImportDTO": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/RepositoryImportStatus"
-              }
-            ]
-          },
-          "source": {
-            "type": "string",
-            "example": "octocat/hello-world"
-          },
-          "attempts": {
-            "type": "number",
-            "description": "Attempts made so far; a failed attempt is retried automatically a few times before the import fails."
-          },
-          "lastError": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "source",
-          "attempts",
-          "lastError",
-          "createdAt",
-          "updatedAt"
         ]
       },
       "ProtectedRefDTO": {

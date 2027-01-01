@@ -2,9 +2,9 @@
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { GitBranch, Search, Trash2 } from "lucide-react";
-import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 
+import { Link } from "@/components/link";
 import {
   type ProtectedRef,
   ProtectedRefBadge,

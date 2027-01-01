@@ -18,6 +18,16 @@ describe('RepositoryStorageService', () => {
     expect(existsSync(path.join(dir, 'HEAD'))).toBe(true);
   });
 
+  it('initialises once for callers that arrive together, and hands it over finished', async () => {
+    const opened = await Promise.all(
+      Array.from({ length: 8 }, async () => {
+        const at = await service.getRepoPath(id);
+        return existsSync(path.join(at, 'config')) && at;
+      }),
+    );
+    expect(opened).toEqual(Array(8).fill(dir));
+  });
+
   it('initialises a directory an interrupted init left without HEAD', async () => {
     await mkdir(dir, { recursive: true });
     await service.getRepoPath(id);

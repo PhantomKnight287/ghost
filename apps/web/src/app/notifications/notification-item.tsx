@@ -2,10 +2,10 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { Mail, MailOpen, Tag } from "lucide-react";
-import Link from "next/link";
 import { useAction } from "next-safe-action/hooks";
 import { toast } from "sonner";
 
+import { Link } from "@/components/link";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { setNotificationUnread } from "@/components/notifications/actions";
 import {

@@ -1,11 +1,11 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { useAction } from "next-safe-action/hooks";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 
+import { Link } from "@/components/link";
 import { CopyField } from "@/components/copy-field";
 import { createOauthApp } from "@/components/oauth-apps/actions";
 import {

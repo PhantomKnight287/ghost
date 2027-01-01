@@ -24,14 +24,13 @@ export type RepositoryFrameProps = {
   /** How the viewer watches the repository; null for a signed-out visitor. Streamed, so the header renders before it lands. */
   watch: Promise<RepositoryWatch | null>;
   forkCount: number;
-  /** Open requests only, shown on the Pull requests tab once it lands. */
-  openPullRequestCount: Promise<number | undefined>;
-  /** Open issues only, shown on the Issues tab once it lands. */
-  openIssueCount: Promise<number | undefined>;
+  openPullRequestCount: number;
+  openIssueCount: number;
   parent?: RepositoryParent | null;
   /** Whether the file tree beside a file starts collapsed, from the viewer's cookie. */
   fileTreeCollapsed: boolean;
-  /** Second column on the repository root, under the listing on a phone. */
-  sidebar?: ReactNode;
+  /** Second column on the repository root, under the listing on a phone: what it is, then the `@sidebar` slot. */
+  about: ReactNode;
+  sidebar: ReactNode;
   children: ReactNode;
 };

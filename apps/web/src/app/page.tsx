@@ -1,9 +1,9 @@
 import { ArrowRight, Ghost, Info, Layers } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { Link } from "@/components/link";
 import { BugInvasion } from "@/components/bug-invasion";
 import { ThemePicker } from "@/components/theme-picker";
 import { Button } from "@/components/ui/button";

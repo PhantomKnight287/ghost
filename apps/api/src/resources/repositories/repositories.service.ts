@@ -26,6 +26,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import { DATABASE } from '../../database/database.module.js';
+import { importStatusOf } from '../../lib/imports/import-status.js';
 import { autoWatch } from '../../lib/notifications/auto-watch.js';
 import { attachmentKey } from '../../lib/attachments/attachments.js';
 import { ownerToken } from '../../lib/codeowners/codeowners.js';
@@ -642,8 +643,21 @@ export class RepositoriesService {
       repo: slug,
       requesterId,
     });
-    const [stars, forks, parent] = await Promise.all([
+    const [stars, open, importStatus, forks, parent] = await Promise.all([
       this.readStars(repository.id, requesterId),
+
+      this.db
+        .select({ isPullRequest: schema.issue.isPullRequest, total: count() })
+        .from(schema.issue)
+        .where(
+          and(
+            eq(schema.issue.repositoryId, repository.id),
+            eq(schema.issue.state, 'open'),
+          ),
+        )
+        .groupBy(schema.issue.isPullRequest),
+
+      importStatusOf(this.db, repository.id),
 
       this.db
         .select({
@@ -693,6 +707,9 @@ export class RepositoriesService {
       // Where it lives now, which differs from the requested name after a rename or transfer.
       owner: await this.ownerNameOf(repository.id),
       ...stars,
+      openIssueCount: open.find((row) => !row.isPullRequest)?.total ?? 0,
+      openPullRequestCount: open.find((row) => row.isPullRequest)?.total ?? 0,
+      import: importStatus ?? null,
       forkCount: forks[0]?.forkCount ?? 0,
       viewerForkSlug: forks[0]?.viewerForkSlug ?? null,
       parent: parent[0]?.username

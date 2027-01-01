@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useTheme } from "next-themes";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import type { ThemedToken } from "shiki";
 
+import { Link } from "@/components/link";
 import type { components } from "@/lib/api/v1";
 import { highlightLines } from "@/lib/highlight";
 

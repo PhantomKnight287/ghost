@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { Link } from "@/components/link";
 import { AppHeader } from "@/components/app-header";
 import { SettingsNav } from "@/components/repositories/settings-nav";
 import { ProfileAvatar } from "@/components/users/profile-avatar";

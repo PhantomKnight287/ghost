@@ -5993,6 +5993,43 @@ export interface components {
             nextCursor: string | null;
             hasMore: boolean;
         };
+        /** @enum {string} */
+        RepositoryImportStatus: "pending" | "running" | "succeeded" | "failed";
+        RepositoryImportDTO: {
+            status: components["schemas"]["RepositoryImportStatus"];
+            /** @example octocat/hello-world */
+            source: string;
+            /** @description Attempts made so far; a failed attempt is retried automatically a few times before the import fails. */
+            attempts: number;
+            lastError: string | null;
+            createdAt: string;
+            updatedAt: string;
+        };
+        RepositoryDetailsDTO: {
+            id: string;
+            name: string;
+            description?: string;
+            slug: string;
+            /** @description The owner it lives under now; differs from the requested one after a rename or transfer. */
+            owner: string;
+            visibility: components["schemas"]["RepositoryVisibility"];
+            lastPushedAt: string;
+            createdAt: string;
+            updatedAt: string;
+            starCount: number;
+            viewerHasStarred: boolean;
+            forkCount: number;
+            /** @description Slug of the viewer's own fork of this repository, if any */
+            viewerForkSlug?: string | null;
+            /** @description The viewer's role here: `owner`, a collaborator role, or null for anyone else. */
+            viewerRole: components["schemas"]["ViewerRole"] | null;
+            /** @description The repository this one was forked from */
+            parent?: components["schemas"]["RepositoryParentEntity"] | null;
+            openIssueCount: number;
+            openPullRequestCount: number;
+            /** @description How the GitHub import that created it is going, or null when it was never imported. */
+            import: components["schemas"]["RepositoryImportDTO"] | null;
+        };
         UpdateRepositoryRequestDTO: {
             /** @description Renaming also changes the slug, so the old URL stops resolving. */
             name?: string;
@@ -8279,18 +8316,6 @@ export interface components {
              * @example octocat/hello-world
              */
             source: string;
-        };
-        /** @enum {string} */
-        RepositoryImportStatus: "pending" | "running" | "succeeded" | "failed";
-        RepositoryImportDTO: {
-            status: components["schemas"]["RepositoryImportStatus"];
-            /** @example octocat/hello-world */
-            source: string;
-            /** @description Attempts made so far; a failed attempt is retried automatically a few times before the import fails. */
-            attempts: number;
-            lastError: string | null;
-            createdAt: string;
-            updatedAt: string;
         };
         ProtectedRefDTO: {
             /** @description Every rule an active ruleset applies to the ref. */
@@ -11029,7 +11054,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RepositoryEntity"];
+                    "application/json": components["schemas"]["RepositoryDetailsDTO"];
                 };
             };
             404: {

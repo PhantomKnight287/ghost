@@ -1,6 +1,6 @@
 import { Tag } from "lucide-react";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,6 +21,8 @@ export async function LatestRelease({
     "/api/repositories/{username}/{repo}/releases/latest",
     { params: { path: { username, repo } } },
   );
+  // Beside a hidden repository, whose page is already on its way to a 404.
+  if (response.status === 401) return null;
   // a 404 is "nothing published yet"; anything else without data is a failure, not an empty state
   if (!data && response.status !== 404) {
     throw new Error(

@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-
+import { Link } from "@/components/link";
 import { ErrorPage } from "@/components/error-page";
 import { RateLimitedPage } from "@/components/rate-limited-page";
 import { Button } from "@/components/ui/button";

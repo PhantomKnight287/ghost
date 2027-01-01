@@ -1,8 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 
+import { Link } from "@/components/link";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { ThreadStateIcon } from "@/components/thread-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

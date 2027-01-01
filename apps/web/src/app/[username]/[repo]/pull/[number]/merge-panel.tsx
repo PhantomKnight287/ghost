@@ -12,10 +12,10 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
 import { toast } from "sonner";
+import { Link } from "@/components/link";
 import { closePullRequest, setDraft } from "@/components/pull-requests/actions";
 import { CommitChecks } from "@/components/repositories/commit-checks";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";

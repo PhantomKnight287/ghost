@@ -1,7 +1,7 @@
 import { GitFork } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { Link } from "@/components/link";
 import { FromNowHoverCard } from "@/components/from-now-card";
 import { buttonVariants } from "@/components/ui/button";
 import { createServerClient } from "@/lib/api/server";

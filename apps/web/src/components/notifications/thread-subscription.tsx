@@ -1,5 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { createServerClient } from "@/lib/api/server";
+import { createServerClient, getServerSession } from "@/lib/api/server";
 
 import { SubscribeButton } from "./subscribe-button";
 
@@ -13,6 +13,7 @@ export async function ThreadSubscription({
   repo: string;
   number: number;
 }) {
+  if (!(await getServerSession())) return null;
   const client = await createServerClient();
   const { data } = await client.GET(
     "/api/repositories/{username}/{repo}/issues/{number}/subscription",
