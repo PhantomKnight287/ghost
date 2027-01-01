@@ -3,9 +3,8 @@
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { BookMarked, GitBranch, Plus, Search, Users } from "lucide-react";
+import { BookMarked, GitBranch, Search, Users } from "lucide-react";
 
-import { Link } from "@/components/link";
 import { AppHeader } from "@/components/app-header";
 import { CreateOrganizationDialog } from "@/components/auth/organization/create-organization-dialog";
 import { Invitations } from "./invitations";
@@ -26,7 +25,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { apiClient, unwrap } from "@/lib/api/client";
 import { authClient } from "@/lib/auth-client";
 import { StartCard } from "./start-card";
@@ -88,15 +86,7 @@ export default function DashboardPage() {
 
       <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-[minmax(0,1fr)] gap-8 px-4 py-8 md:px-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="flex flex-col gap-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Repositories</h2>
-            <NewRepositoryDialog owners={owners} defaultOwner={username}>
-              <Button size="sm" variant="outline">
-                <Plus data-icon="inline-start" />
-                New
-              </Button>
-            </NewRepositoryDialog>
-          </div>
+          <h2 className="text-sm font-semibold">Repositories</h2>
 
           {organizations.length > 0 && (
             <Select value={context} onValueChange={setContext}>
@@ -158,15 +148,6 @@ export default function DashboardPage() {
                 : "Repositories you create or are invited to show up here."}
             </p>
           )}
-
-          <Separator />
-
-          <Link
-            href={`/${username}`}
-            className="text-sm text-primary hover:underline"
-          >
-            View your profile
-          </Link>
         </aside>
 
         <section className="flex min-w-0 flex-col gap-6">

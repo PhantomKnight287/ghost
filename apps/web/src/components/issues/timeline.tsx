@@ -36,6 +36,9 @@ export function Timeline({
 }) {
   const outdated = new Set(outdatedThreads);
   return items.map((item, index) => {
+    // The page's header already says who opened it, and when.
+    if (item.kind === "event" && item.event.type === "opened") return null;
+
     if (item.kind === "review") {
       return (
         <ReviewItem
