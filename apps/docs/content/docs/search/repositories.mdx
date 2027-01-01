@@ -1,0 +1,28 @@
+---
+title: Finding repositories
+description: Narrow a list of repositories by language, type or visibility, and sort it.
+---
+
+There are two places to look: the **Repositories** tab of a person or organization, and the search page, which covers every repository you can see. Both search names and descriptions.
+
+On the search page, words can sit next to these:
+
+| Type | To keep |
+| --- | --- |
+| `org:acme` or `user:alice` | One owner's repositories |
+| `repo:acme/tools` | That repository |
+
+## Filters
+
+| Menu | Keeps |
+| --- | --- |
+| **Type**, on a profile | **Sources**, which are not forks, or **Forks** |
+| **Language** | Repositories written mostly in that language |
+| **Visibility** | Public or private ones. Shown when you are signed in |
+
+Sort by **Last updated**, which is the last push, by **Name** or by **Most stars**. Everything you choose is in the page's address, so you can bookmark the list or send it to someone. They only ever see the repositories they have access to.
+
+## When a repository is missing
+
+- **It has no language yet.** Languages are counted on a push, or when someone opens the repository. One that had neither since your server was updated shows up once it is opened.
+- **The language is not the main one.** A TypeScript repository with some CSS is only under TypeScript.

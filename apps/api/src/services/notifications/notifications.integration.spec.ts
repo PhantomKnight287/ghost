@@ -1121,6 +1121,20 @@ describe.skipIf(!CONNECTION)('notifications', () => {
       expect(await heldRows()).toEqual([]);
     });
 
+    it('drops only the email held for what a filter marks read', async () => {
+      await inbox.setWatch(app(ALICE), { level: 'all', email: true });
+      await settings.update(ALICE, { digest: 'hourly' });
+      await open(null);
+      await outbox.drain();
+      expect(await heldRows()).toHaveLength(1);
+
+      await inbox.markAllRead(ALICE, { reason: 'assigned' });
+      expect(await heldRows()).toHaveLength(1);
+      const { username, repo } = app(ALICE);
+      await inbox.markAllRead(ALICE, { repository: `${username}/${repo}` });
+      expect(await heldRows()).toEqual([]);
+    });
+
     it('leaves out what was read between claiming and loading it, though more came', async () => {
       await inbox.setWatch(app(ALICE), { level: 'all', email: true });
       await settings.update(ALICE, { digest: 'hourly' });

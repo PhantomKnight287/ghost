@@ -4,6 +4,7 @@ import {
   hasFilter,
   languageFilter,
   pathFilter,
+  repositoryFilter,
   toggleFilter,
 } from "./code-query";
 
@@ -83,5 +84,17 @@ describe("hasFilter", () => {
   test("matches a whole filter, in any case", () => {
     expect(hasFilter("cursor lang:css", "lang:CSS")).toBe(true);
     expect(hasFilter("cursor -lang:css", "lang:css")).toBe(false);
+  });
+});
+
+describe("the repository filter", () => {
+  test("takes the place of another, and comes off again", () => {
+    const tools = repositoryFilter("ada/tools");
+    expect(toggleFilter("cursor repo:ada/web lang:go", tools)).toBe(
+      "cursor lang:go repo:ada/tools",
+    );
+    expect(hasFilter("cursor repo:Ada/Tools", tools)).toBe(true);
+    expect(toggleFilter("cursor repo:ada/tools", tools)).toBe("cursor");
+    expect(toggleFilter("cursor REPO:Ada/Tools", tools)).toBe("cursor");
   });
 });

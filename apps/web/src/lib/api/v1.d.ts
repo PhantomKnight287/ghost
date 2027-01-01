@@ -505,7 +505,7 @@ export interface paths {
         };
         /**
          * Search repositories
-         * @description Public repositories whose name or description matches, most recently pushed first. Pages are cursor-based: pass a response `nextCursor` back as `cursor`.
+         * @description Repositories the viewer can see whose name or description matches: public ones, and with a session the private ones they have access to. Pages are cursor-based: pass a response `nextCursor` back as `cursor`.
          */
         get: operations["SearchController_searchRepositories"];
         put?: never;
@@ -2962,7 +2962,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark every notification as read */
+        /** Mark every notification as read, or those a filter keeps */
         post: operations["NotificationsController_markAllRead"];
         delete?: never;
         options?: never;
@@ -5952,46 +5952,60 @@ export interface components {
             description: string | null;
             /** Format: date-time */
             lastPushedAt: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
             visibility: components["schemas"]["RepositoryVisibility"];
+            starCount: number;
+            /**
+             * @description What most of the default branch is written in. Null when it holds no code, or has not been counted yet.
+             * @example TypeScript
+             */
+            language: string | null;
             viewerRole: components["schemas"]["ViewerRole"];
         };
         GetViewerRepositoriesResponseDTO: {
-            repositories: components["schemas"]["ViewerRepositoryDTO"][];
             /** @description Pass back as `cursor` for the next page. `null` on the last page. */
             nextCursor: string | null;
             hasMore: boolean;
+            repositories: components["schemas"]["ViewerRepositoryDTO"][];
+        };
+        RepositorySearchResultDTO: {
+            id: string;
+            /** @example octocat */
+            owner: string;
+            /** @example ghost */
+            name: string;
+            /** @example ghost */
+            slug: string;
+            description: string | null;
+            /** Format: date-time */
+            lastPushedAt: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            visibility: components["schemas"]["RepositoryVisibility"];
+            starCount: number;
+            /**
+             * @description What most of the default branch is written in. Null when it holds no code, or has not been counted yet.
+             * @example TypeScript
+             */
+            language: string | null;
+        };
+        SearchRepositoriesResponseDTO: {
+            repositories: components["schemas"]["RepositorySearchResultDTO"][];
+            /** @description Pass back as `cursor` for the next page. `null` on the last page. */
+            nextCursor: string | null;
+            hasMore: boolean;
+            /** @description The languages `language` can narrow this listing to, by name. */
+            languages: string[];
         };
         RepositoryParentEntity: {
             username: string;
             slug: string;
             name: string;
-        };
-        RepositoryEntity: {
-            id: string;
-            name: string;
-            description?: string;
-            slug: string;
-            /** @description The owner it lives under now; differs from the requested one after a rename or transfer. */
-            owner: string;
-            visibility: components["schemas"]["RepositoryVisibility"];
-            lastPushedAt: string;
-            createdAt: string;
-            updatedAt: string;
-            starCount: number;
-            viewerHasStarred: boolean;
-            forkCount: number;
-            /** @description Slug of the viewer's own fork of this repository, if any */
-            viewerForkSlug?: string | null;
-            /** @description The viewer's role here: `owner`, a collaborator role, or null for anyone else. */
-            viewerRole: components["schemas"]["ViewerRole"] | null;
-            /** @description The repository this one was forked from */
-            parent?: components["schemas"]["RepositoryParentEntity"] | null;
-        };
-        GetRepositoriesResponseDTO: {
-            repositories: components["schemas"]["RepositoryEntity"][];
-            /** @description Pass back as `cursor` for the next page. `null` on the last page. */
-            nextCursor: string | null;
-            hasMore: boolean;
         };
         /** @enum {string} */
         RepositoryImportStatus: "pending" | "running" | "succeeded" | "failed";
@@ -6584,24 +6598,6 @@ export interface components {
             /** @description Distinct indexed authors in total. */
             totalContributors: number;
         };
-        RepositorySearchResultDTO: {
-            id: string;
-            /** @example octocat */
-            owner: string;
-            /** @example ghost */
-            name: string;
-            /** @example ghost */
-            slug: string;
-            description: string | null;
-            /** Format: date-time */
-            lastPushedAt: string;
-        };
-        SearchRepositoriesResponseDTO: {
-            repositories: components["schemas"]["RepositorySearchResultDTO"][];
-            /** @description Pass back as `cursor` for the next page. `null` on the last page. */
-            nextCursor: string | null;
-            hasMore: boolean;
-        };
         SearchCodeRepositoryDTO: {
             /** @example octocat */
             owner: string;
@@ -6629,12 +6625,19 @@ export interface components {
             lines: components["schemas"]["CodeSearchLineDTO"][];
             repository: components["schemas"]["SearchCodeRepositoryDTO"];
         };
+        PublicCodeSearchFacetsDTO: {
+            languages: components["schemas"]["CodeSearchFacetDTO"][];
+            /** @description The directories where the matching files part ways. Narrowing to one answers with those below it. */
+            paths: components["schemas"]["CodeSearchFacetDTO"][];
+            /** @description By `owner/name`, as `repo:` takes them. */
+            repositories: components["schemas"]["CodeSearchFacetDTO"][];
+        };
         SearchCodeResponseDTO: {
             /** @description Files in public repositories that match, best first. Only repositories opened since code search was switched on are indexed. */
             files: components["schemas"]["SearchCodeFileDTO"][];
             nextCursor: string | null;
             /** @description What the matching files can be narrowed to, most files first. */
-            facets: components["schemas"]["CodeSearchFacetsDTO"];
+            facets: components["schemas"]["PublicCodeSearchFacetsDTO"];
         };
         IncomingTransferRepositoryDTO: {
             owner: string;
@@ -8577,6 +8580,11 @@ export interface components {
             /** @description A verified extra address, or null for the account’s. */
             emailId: string | null;
         };
+        NotificationRepositoryCountDTO: {
+            /** @example octocat/ghost */
+            name: string;
+            count: number;
+        };
         NotificationRepositoryDTO: {
             /** @example alice */
             owner: string;
@@ -8621,6 +8629,8 @@ export interface components {
             release: components["schemas"]["NotificationReleaseDTO"] | null;
         };
         GetNotificationsResponseDTO: {
+            /** @description The repositories `repository` can narrow this list to, most notifications first. At most 100. */
+            repositories: components["schemas"]["NotificationRepositoryCountDTO"][];
             /** @description Most recently active first. */
             notifications: components["schemas"]["NotificationDTO"][];
             nextCursor: string | null;
@@ -10939,8 +10949,18 @@ export interface operations {
     RepositoriesController_getViewerRepositories: {
         parameters: {
             query?: {
-                /** @description Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners. */
+                /** @description Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners, and `repo:<owner>/<name>` a single one. */
                 q?: string;
+                /** @description Only repositories that are not forks, or only forks. Omit for both. */
+                type?: "source" | "fork";
+                /** @description Only public or only private repositories. Omit for every one the viewer can see. */
+                visibility?: components["schemas"]["RepositoryVisibility"];
+                /** @description Keep repositories written mostly in this language, ignoring case. */
+                language?: string;
+                /** @description `updated` is the last push. A `cursor` only continues the sort it came from. */
+                sort?: "updated" | "name" | "stars";
+                /** @description `asc` by default when sorting by name, `desc` otherwise. */
+                direction?: "asc" | "desc";
                 /** @description Opaque cursor returned as `nextCursor` by the previous page. Omit for the first page. */
                 cursor?: string;
                 /** @description Page size. */
@@ -11004,8 +11024,18 @@ export interface operations {
     RepositoriesController_getRepositories: {
         parameters: {
             query?: {
-                /** @description Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners. */
+                /** @description Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners, and `repo:<owner>/<name>` a single one. */
                 q?: string;
+                /** @description Only repositories that are not forks, or only forks. Omit for both. */
+                type?: "source" | "fork";
+                /** @description Only public or only private repositories. Omit for every one the viewer can see. */
+                visibility?: components["schemas"]["RepositoryVisibility"];
+                /** @description Keep repositories written mostly in this language, ignoring case. */
+                language?: string;
+                /** @description `updated` is the last push. A `cursor` only continues the sort it came from. */
+                sort?: "updated" | "name" | "stars";
+                /** @description `asc` by default when sorting by name, `desc` otherwise. */
+                direction?: "asc" | "desc";
                 /** @description Opaque cursor returned as `nextCursor` by the previous page. Omit for the first page. */
                 cursor?: string;
                 /** @description Page size. */
@@ -11024,7 +11054,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GetRepositoriesResponseDTO"];
+                    "application/json": components["schemas"]["SearchRepositoriesResponseDTO"];
                 };
             };
             404: {
@@ -12027,8 +12057,18 @@ export interface operations {
     SearchController_searchRepositories: {
         parameters: {
             query?: {
-                /** @description Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners. */
+                /** @description Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners, and `repo:<owner>/<name>` a single one. */
                 q?: string;
+                /** @description Only repositories that are not forks, or only forks. Omit for both. */
+                type?: "source" | "fork";
+                /** @description Only public or only private repositories. Omit for every one the viewer can see. */
+                visibility?: components["schemas"]["RepositoryVisibility"];
+                /** @description Keep repositories written mostly in this language, ignoring case. */
+                language?: string;
+                /** @description `updated` is the last push. A `cursor` only continues the sort it came from. */
+                sort?: "updated" | "name" | "stars";
+                /** @description `asc` by default when sorting by name, `desc` otherwise. */
+                direction?: "asc" | "desc";
                 /** @description Opaque cursor returned as `nextCursor` by the previous page. Omit for the first page. */
                 cursor?: string;
                 /** @description Page size. */
@@ -18115,6 +18155,10 @@ export interface operations {
     NotificationsController_list: {
         parameters: {
             query?: {
+                /** @description Only one repository's notifications, as `owner/name`. */
+                repository?: string;
+                /** @description Why the viewer was notified. `mentioned` includes mentions of their teams; `participating` covers every thread they took part in. */
+                reason?: "review_requested" | "mentioned" | "assigned" | "participating";
                 /** @description Only unread notifications. */
                 unread?: boolean;
                 /** @description Opaque cursor returned as `nextCursor` by the previous page. Omit for the first page. */
@@ -18183,7 +18227,12 @@ export interface operations {
     };
     NotificationsController_markAllRead: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only one repository's notifications, as `owner/name`. */
+                repository?: string;
+                /** @description Why the viewer was notified. `mentioned` includes mentions of their teams; `participating` covers every thread they took part in. */
+                reason?: "review_requested" | "mentioned" | "assigned" | "participating";
+            };
             header?: never;
             path?: never;
             cookie?: never;

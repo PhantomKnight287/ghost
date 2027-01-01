@@ -29,7 +29,7 @@ Every ancestor directory of a changed file is recorded too, so a directory row c
 
 ## Languages
 
-<Source path="apps/api/src/services/git/languages/repository-language.service.ts" /> computes the language bar, using `packages/languages` (Linguist's path rules and colors). Languages under half a percent are dropped.
+<Source path="apps/api/src/services/git/languages/repository-language.service.ts" /> computes the language bar, using `packages/languages` (Linguist's path rules and colors). Languages under half a percent are dropped. They are counted when a repository is opened and after each push. The largest on the default branch is the one lists of repositories show and filter by: <Source path="apps/api/src/lib/repositories/repository-list.ts" symbol="mainLanguage" />.
 
 ## Revisions in URLs
 

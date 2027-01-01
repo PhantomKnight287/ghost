@@ -19,7 +19,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
     const { data } = await client.GET("/api/search/repositories", {
-      params: { query: { limit: 100, cursor } },
+      params: { query: { visibility: "public", limit: 100, cursor } },
     });
     // A sitemap without repositories still lists the static pages; a failed one would list nothing.
     if (!data) break;

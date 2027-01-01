@@ -31,6 +31,7 @@ import { InstallationTokensService } from '../services/apps/installation-tokens.
 import { UserTokensService } from '../services/apps/user-tokens.service.js';
 import { GitService } from './git.service.js';
 import { PullRequestHintsService } from '../services/pull-requests/pull-request-hints.service.js';
+import { RepositoryLanguageService } from '../services/git/languages/repository-language.service.js';
 import { CodeSearchService } from '../services/git/code-search/code-search.service.js';
 import { GitBasicAuthMiddleware } from './middleware/git-basic-auth/git-basic-auth.middleware.js';
 import { ChecksModule } from '../resources/checks/checks.module.js';
@@ -57,6 +58,7 @@ import { UsersService } from '../services/users/users.service.js';
     RefAdvertisementService,
     RepositoryContributionService,
     CodeSearchService,
+    RepositoryLanguageService,
     PushTransactionService,
     RuleSuitesService,
     RulesetVerdictsService,

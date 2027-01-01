@@ -1,4 +1,4 @@
 {
   "title": "Search",
-  "pages": ["issues-and-pull-requests", "code"]
+  "pages": ["issues-and-pull-requests", "repositories", "code"]
 }

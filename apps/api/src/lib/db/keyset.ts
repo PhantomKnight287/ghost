@@ -6,12 +6,13 @@ import {
   eq,
   gt,
   gte,
+  is,
   lt,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, PgColumn } from 'drizzle-orm/pg-core';
 
 import { DomainError } from '../../domain/errors.js';
 
@@ -24,9 +25,13 @@ export class InvalidCursorError extends DomainError {
 }
 
 type KeyValue = Date | number | string;
+/** A column, or a number worked out for each row. */
+type Key = AnyPgColumn | SQL<number>;
+
+const typeOf = (key: Key) => (is(key, PgColumn) ? key.dataType : 'number');
 
 /** Keyset pagination over `keys`, compared left to right; each key is named for the row field its value is read from. The cursor is base64url so callers treat it as a token, not something to hand-build. */
-export function keyset<Keys extends Record<string, AnyPgColumn>>({
+export function keyset<Keys extends Record<string, Key>>({
   cursor,
   limit,
   keys,
@@ -41,7 +46,8 @@ export function keyset<Keys extends Record<string, AnyPgColumn>>({
   cursorDirection?: 'asc' | 'desc';
 }) {
   const names = Object.keys(keys);
-  const columns = Object.values(keys);
+  // The comparisons take either kind; only their types want one at a time.
+  const columns = Object.values(keys) as AnyPgColumn[];
   const order = direction === 'asc' ? asc : desc;
   const ascending = cursorDirection === 'asc';
   const values = cursor ? decode(cursor, columns) : undefined;
@@ -70,7 +76,7 @@ export function keyset<Keys extends Record<string, AnyPgColumn>>({
     // Ordered by the same millisecond the cursor compares by, so rows sharing one follow their tie key both ways.
     orderBy: columns.map((column) =>
       order(
-        column.dataType === 'date'
+        typeOf(column) === 'date'
           ? sql`date_trunc('milliseconds', ${column})`
           : column,
       ),
@@ -106,11 +112,11 @@ function encode(values: unknown[]) {
   ).toString('base64url');
 }
 
-function decode(cursor: string, columns: AnyPgColumn[]): KeyValue[] {
+function decode(cursor: string, columns: Key[]): KeyValue[] {
   const parts = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
   if (parts.length !== columns.length) throw new InvalidCursorError();
   return parts.map((part, i) => {
-    const type = columns[i]!.dataType;
+    const type = typeOf(columns[i]!);
     const value =
       type === 'date'
         ? new Date(part)

@@ -9,6 +9,11 @@ export const CHANGELOG: {
   body: string;
 }[] = [
   {
+    date: "2027-01-01",
+    title: "Filters on every list",
+    body: `Narrow a list of repositories by type, language and visibility, and sort it by name, stars or last push. Repository search now includes the private ones you have access to. Narrow your inbox to a repository or a reason, and mark just that as read. Narrow a search of all code to one repository. On a phone the filters wait behind one button. See [Finding repositories](${DOCS_URL}/search/repositories).`,
+  },
+  {
     date: "2026-12-30",
     title: "Notifications on your terms",
     body: `New watches reach only your inbox until you ask for email; what you already watched keeps emailing you. In your notification settings, choose which reasons and events email you, gather what you watch into an hourly or daily digest, set quiet hours, watch new repositories automatically and send an organization's email to another of your addresses. A repository's Watch menu can narrow it to issues, pull requests, releases or labels, and a thread can be muted until you are mentioned, it closes, or for a while. Watching a repository now covers its releases. Every notification email says why it was sent and can be unsubscribed from in one click. See [Notifications](${DOCS_URL}/notifications).`,

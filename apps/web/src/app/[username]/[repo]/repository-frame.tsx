@@ -38,15 +38,6 @@ import { FileFinder } from "./file-finder";
 import { FileTree } from "./file-tree";
 import { FILE_TREE_COLLAPSED_COOKIE } from "./file-tree-cookie";
 
-// pages under the code tab that are not a view of the tree, and so have no branch to pick
-const OWN_HEADER_VIEWS = new Set([
-  "search",
-  "releases",
-  "tags",
-  "branches",
-  "commit",
-]);
-
 export function RepositoryFrame({
   viewer,
   viewerRole,
@@ -119,9 +110,11 @@ export function RepositoryFrame({
   const activeTab =
     view === "pull"
       ? "pulls"
-      : view === "pulls" || view === "issues" || view === "settings"
-        ? view
-        : "code";
+      : view === "labels"
+        ? "issues"
+        : view === "pulls" || view === "issues" || view === "settings"
+          ? view
+          : "code";
   const tabsNav = useScrollToCurrent(activeTab);
   // the root of the repository only: a file or a subdirectory has nothing to say about the repository as a whole
   const showSidebar = activeTab === "code" && view === undefined;
@@ -239,7 +232,8 @@ export function RepositoryFrame({
       <main className="mx-auto w-full max-w-(--page-width) flex-1 px-4 py-6 md:px-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
           <div className="flex min-w-0 flex-1 flex-col gap-4">
-            {activeTab === "code" && !OWN_HEADER_VIEWS.has(view) && rev && (
+            {/* only the views of the tree have a branch to pick */}
+            {(view === undefined || hasRev) && rev && (
               // one row on a phone too: the select gives way first, and the count drops its word
               <div className="flex items-center gap-3">
                 <BranchSelect

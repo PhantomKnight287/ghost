@@ -68,10 +68,70 @@
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners.",
+            "description": "Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners, and `repo:<owner>/<name>` a single one.",
             "schema": {
               "example": "ghost",
               "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "description": "Only repositories that are not forks, or only forks. Omit for both.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "source",
+                "fork"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "required": false,
+            "in": "query",
+            "description": "Only public or only private repositories. Omit for every one the viewer can see.",
+            "schema": {
+              "$ref": "#/components/schemas/RepositoryVisibility"
+            }
+          },
+          {
+            "name": "language",
+            "required": false,
+            "in": "query",
+            "description": "Keep repositories written mostly in this language, ignoring case.",
+            "schema": {
+              "example": "TypeScript",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "`updated` is the last push. A `cursor` only continues the sort it came from.",
+            "schema": {
+              "default": "updated",
+              "type": "string",
+              "enum": [
+                "updated",
+                "name",
+                "stars"
+              ]
+            }
+          },
+          {
+            "name": "direction",
+            "required": false,
+            "in": "query",
+            "description": "`asc` by default when sorting by name, `desc` otherwise.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
             }
           },
           {
@@ -141,10 +201,70 @@
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners.",
+            "description": "Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners, and `repo:<owner>/<name>` a single one.",
             "schema": {
               "example": "ghost",
               "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "description": "Only repositories that are not forks, or only forks. Omit for both.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "source",
+                "fork"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "required": false,
+            "in": "query",
+            "description": "Only public or only private repositories. Omit for every one the viewer can see.",
+            "schema": {
+              "$ref": "#/components/schemas/RepositoryVisibility"
+            }
+          },
+          {
+            "name": "language",
+            "required": false,
+            "in": "query",
+            "description": "Keep repositories written mostly in this language, ignoring case.",
+            "schema": {
+              "example": "TypeScript",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "`updated` is the last push. A `cursor` only continues the sort it came from.",
+            "schema": {
+              "default": "updated",
+              "type": "string",
+              "enum": [
+                "updated",
+                "name",
+                "stars"
+              ]
+            }
+          },
+          {
+            "name": "direction",
+            "required": false,
+            "in": "query",
+            "description": "`asc` by default when sorting by name, `desc` otherwise.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
             }
           },
           {
@@ -175,7 +295,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GetRepositoriesResponseDTO"
+                  "$ref": "#/components/schemas/SearchRepositoriesResponseDTO"
                 }
               }
             }
@@ -2136,17 +2256,77 @@
     },
     "/api/search/repositories": {
       "get": {
-        "description": "Public repositories whose name or description matches, most recently pushed first. Pages are cursor-based: pass a response `nextCursor` back as `cursor`.",
+        "description": "Repositories the viewer can see whose name or description matches: public ones, and with a session the private ones they have access to. Pages are cursor-based: pass a response `nextCursor` back as `cursor`.",
         "operationId": "SearchController_searchRepositories",
         "parameters": [
           {
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners.",
+            "description": "Keep repositories whose name or description contains this text, ignoring case. `org:<name>` or `user:<name>` keeps one owner's repositories, where the listing spans several owners, and `repo:<owner>/<name>` a single one.",
             "schema": {
               "example": "ghost",
               "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "description": "Only repositories that are not forks, or only forks. Omit for both.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "source",
+                "fork"
+              ]
+            }
+          },
+          {
+            "name": "visibility",
+            "required": false,
+            "in": "query",
+            "description": "Only public or only private repositories. Omit for every one the viewer can see.",
+            "schema": {
+              "$ref": "#/components/schemas/RepositoryVisibility"
+            }
+          },
+          {
+            "name": "language",
+            "required": false,
+            "in": "query",
+            "description": "Keep repositories written mostly in this language, ignoring case.",
+            "schema": {
+              "example": "TypeScript",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "`updated` is the last push. A `cursor` only continues the sort it came from.",
+            "schema": {
+              "default": "updated",
+              "type": "string",
+              "enum": [
+                "updated",
+                "name",
+                "stars"
+              ]
+            }
+          },
+          {
+            "name": "direction",
+            "required": false,
+            "in": "query",
+            "description": "`asc` by default when sorting by name, `desc` otherwise.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
             }
           },
           {
@@ -12865,6 +13045,31 @@
         "operationId": "NotificationsController_list",
         "parameters": [
           {
+            "name": "repository",
+            "required": false,
+            "in": "query",
+            "description": "Only one repository's notifications, as `owner/name`.",
+            "schema": {
+              "example": "octocat/ghost",
+              "type": "string"
+            }
+          },
+          {
+            "name": "reason",
+            "required": false,
+            "in": "query",
+            "description": "Why the viewer was notified. `mentioned` includes mentions of their teams; `participating` covers every thread they took part in.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "review_requested",
+                "mentioned",
+                "assigned",
+                "participating"
+              ]
+            }
+          },
+          {
             "name": "unread",
             "required": false,
             "in": "query",
@@ -12969,7 +13174,33 @@
     "/api/notifications/read": {
       "post": {
         "operationId": "NotificationsController_markAllRead",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "repository",
+            "required": false,
+            "in": "query",
+            "description": "Only one repository's notifications, as `owner/name`.",
+            "schema": {
+              "example": "octocat/ghost",
+              "type": "string"
+            }
+          },
+          {
+            "name": "reason",
+            "required": false,
+            "in": "query",
+            "description": "Why the viewer was notified. `mentioned` includes mentions of their teams; `participating` covers every thread they took part in.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "review_requested",
+                "mentioned",
+                "assigned",
+                "participating"
+              ]
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": ""
@@ -12985,7 +13216,7 @@
             }
           }
         },
-        "summary": "Mark every notification as read",
+        "summary": "Mark every notification as read, or those a filter keeps",
         "tags": [
           "Notifications"
         ]
@@ -27782,12 +28013,29 @@
             "type": "string",
             "format": "date-time"
           },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "visibility": {
             "allOf": [
               {
                 "$ref": "#/components/schemas/RepositoryVisibility"
               }
             ]
+          },
+          "starCount": {
+            "type": "number"
+          },
+          "language": {
+            "type": "string",
+            "nullable": true,
+            "example": "TypeScript",
+            "description": "What most of the default branch is written in. Null when it holds no code, or has not been counted yet."
           },
           "viewerRole": {
             "allOf": [
@@ -27804,17 +28052,110 @@
           "slug",
           "description",
           "lastPushedAt",
+          "createdAt",
+          "updatedAt",
           "visibility",
+          "starCount",
+          "language",
           "viewerRole"
         ]
       },
       "GetViewerRepositoriesResponseDTO": {
         "type": "object",
         "properties": {
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass back as `cursor` for the next page. `null` on the last page."
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
           "repositories": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ViewerRepositoryDTO"
+            }
+          }
+        },
+        "required": [
+          "nextCursor",
+          "hasMore",
+          "repositories"
+        ]
+      },
+      "RepositorySearchResultDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "example": "octocat"
+          },
+          "name": {
+            "type": "string",
+            "example": "ghost"
+          },
+          "slug": {
+            "type": "string",
+            "example": "ghost"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastPushedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "visibility": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryVisibility"
+              }
+            ]
+          },
+          "starCount": {
+            "type": "number"
+          },
+          "language": {
+            "type": "string",
+            "nullable": true,
+            "example": "TypeScript",
+            "description": "What most of the default branch is written in. Null when it holds no code, or has not been counted yet."
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "name",
+          "slug",
+          "description",
+          "lastPushedAt",
+          "createdAt",
+          "updatedAt",
+          "visibility",
+          "starCount",
+          "language"
+        ]
+      },
+      "SearchRepositoriesResponseDTO": {
+        "type": "object",
+        "properties": {
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepositorySearchResultDTO"
             }
           },
           "nextCursor": {
@@ -27824,12 +28165,20 @@
           },
           "hasMore": {
             "type": "boolean"
+          },
+          "languages": {
+            "description": "The languages `language` can narrow this listing to, by name.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "repositories",
           "nextCursor",
-          "hasMore"
+          "hasMore",
+          "languages"
         ]
       },
       "RepositoryParentEntity": {
@@ -27849,114 +28198,6 @@
           "username",
           "slug",
           "name"
-        ]
-      },
-      "RepositoryEntity": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "owner": {
-            "type": "string",
-            "description": "The owner it lives under now; differs from the requested one after a rename or transfer."
-          },
-          "visibility": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/RepositoryVisibility"
-              }
-            ]
-          },
-          "lastPushedAt": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string"
-          },
-          "starCount": {
-            "type": "number"
-          },
-          "viewerHasStarred": {
-            "type": "boolean"
-          },
-          "forkCount": {
-            "type": "number"
-          },
-          "viewerForkSlug": {
-            "type": "string",
-            "nullable": true,
-            "description": "Slug of the viewer's own fork of this repository, if any"
-          },
-          "viewerRole": {
-            "nullable": true,
-            "description": "The viewer's role here: `owner`, a collaborator role, or null for anyone else.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ViewerRole"
-              }
-            ]
-          },
-          "parent": {
-            "nullable": true,
-            "description": "The repository this one was forked from",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/RepositoryParentEntity"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "slug",
-          "owner",
-          "visibility",
-          "lastPushedAt",
-          "createdAt",
-          "updatedAt",
-          "starCount",
-          "viewerHasStarred",
-          "forkCount",
-          "viewerRole"
-        ]
-      },
-      "GetRepositoriesResponseDTO": {
-        "type": "object",
-        "properties": {
-          "repositories": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RepositoryEntity"
-            }
-          },
-          "nextCursor": {
-            "type": "string",
-            "nullable": true,
-            "description": "Pass back as `cursor` for the next page. `null` on the last page."
-          },
-          "hasMore": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "repositories",
-          "nextCursor",
-          "hasMore"
         ]
       },
       "RepositoryImportStatus": {
@@ -29703,66 +29944,6 @@
           "totalContributors"
         ]
       },
-      "RepositorySearchResultDTO": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "owner": {
-            "type": "string",
-            "example": "octocat"
-          },
-          "name": {
-            "type": "string",
-            "example": "ghost"
-          },
-          "slug": {
-            "type": "string",
-            "example": "ghost"
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "lastPushedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "owner",
-          "name",
-          "slug",
-          "description",
-          "lastPushedAt"
-        ]
-      },
-      "SearchRepositoriesResponseDTO": {
-        "type": "object",
-        "properties": {
-          "repositories": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RepositorySearchResultDTO"
-            }
-          },
-          "nextCursor": {
-            "type": "string",
-            "nullable": true,
-            "description": "Pass back as `cursor` for the next page. `null` on the last page."
-          },
-          "hasMore": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "repositories",
-          "nextCursor",
-          "hasMore"
-        ]
-      },
       "SearchCodeRepositoryDTO": {
         "type": "object",
         "properties": {
@@ -29826,6 +30007,36 @@
           "repository"
         ]
       },
+      "PublicCodeSearchFacetsDTO": {
+        "type": "object",
+        "properties": {
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeSearchFacetDTO"
+            }
+          },
+          "paths": {
+            "description": "The directories where the matching files part ways. Narrowing to one answers with those below it.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeSearchFacetDTO"
+            }
+          },
+          "repositories": {
+            "description": "By `owner/name`, as `repo:` takes them.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeSearchFacetDTO"
+            }
+          }
+        },
+        "required": [
+          "languages",
+          "paths",
+          "repositories"
+        ]
+      },
       "SearchCodeResponseDTO": {
         "type": "object",
         "properties": {
@@ -29844,7 +30055,7 @@
             "description": "What the matching files can be narrowed to, most files first.",
             "allOf": [
               {
-                "$ref": "#/components/schemas/CodeSearchFacetsDTO"
+                "$ref": "#/components/schemas/PublicCodeSearchFacetsDTO"
               }
             ]
           }
@@ -36121,6 +36332,22 @@
           "emailId"
         ]
       },
+      "NotificationRepositoryCountDTO": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "octocat/ghost"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ]
+      },
       "NotificationRepositoryDTO": {
         "type": "object",
         "properties": {
@@ -36263,6 +36490,13 @@
       "GetNotificationsResponseDTO": {
         "type": "object",
         "properties": {
+          "repositories": {
+            "description": "The repositories `repository` can narrow this list to, most notifications first. At most 100.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationRepositoryCountDTO"
+            }
+          },
           "notifications": {
             "description": "Most recently active first.",
             "type": "array",
@@ -36276,6 +36510,7 @@
           }
         },
         "required": [
+          "repositories",
           "notifications",
           "nextCursor"
         ]

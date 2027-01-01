@@ -39,10 +39,8 @@ import {
   CreateRepositoryRequestDTO,
   CreateRepositoryResponseDTO,
 } from './dto/create-repository.dto.js';
-import {
-  GetRepositoriesQueryDTO,
-  GetRepositoriesResponseDTO,
-} from './dto/get-repositories.dto.js';
+import { GetRepositoriesQueryDTO } from './dto/get-repositories.dto.js';
+import { SearchRepositoriesResponseDTO } from './dto/search-repositories.dto.js';
 import { GetRepositoryArchiveQueryDTO } from './dto/get-repository-archive.dto.js';
 import { GetRepositoryBlameResponseDTO } from './dto/get-repository-blame.dto.js';
 import {
@@ -100,7 +98,6 @@ import { UpdateRepositoryRequestDTO } from './dto/update-repository.dto.js';
 import { GetViewerRepositoriesResponseDTO } from './dto/get-viewer-repositories.dto.js';
 import { ExpensiveRead } from '../../rate-limit/rate-limit.guard.js';
 import { RepositoryDetailsDTO } from './dto/repository-details.dto.js';
-import { RepositoryEntity } from './entities/repository.entity.js';
 import { RepositoriesService } from './repositories.service.js';
 import { TransformToLowercasePipe } from '../../pipes/transform-to-lowercase/transform-to-lowercase.pipe.js';
 
@@ -157,7 +154,7 @@ export class RepositoriesController {
     description: 'Get repositories for username',
   })
   @ApiOkResponse({
-    type: GetRepositoriesResponseDTO,
+    type: SearchRepositoriesResponseDTO,
   })
   @ApiNotFoundResponse({
     type: ErrorResponseDTO,

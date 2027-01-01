@@ -14,14 +14,13 @@ import {
   asc,
   count,
   eq,
-  getTableColumns,
-  ilike,
   inArray,
   isNotNull,
   isNull,
   ne,
   or,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
@@ -31,7 +30,7 @@ import { autoWatch } from '../../lib/notifications/auto-watch.js';
 import { attachmentKey } from '../../lib/attachments/attachments.js';
 import { ownerToken } from '../../lib/codeowners/codeowners.js';
 import { InvalidCursorError, keyset } from '../../lib/db/keyset.js';
-import { escapeLike, isoTimestamp, sameName } from '../../lib/db/sql.js';
+import { isoTimestamp, sameName } from '../../lib/db/sql.js';
 import { errorMessage } from '../../lib/error-message.js';
 import { recordEdit } from '../../lib/edits/record-edit.js';
 import { publishEvent } from '../../lib/events/events.js';
@@ -121,7 +120,12 @@ import {
   TransferTargetError,
 } from '../../lib/repositories/repositories.errors.js';
 import { titleToSlug } from '../../lib/repositories/slug.js';
-import { ownerQualifier } from '../../lib/search/qualifiers.js';
+import {
+  listedRepository,
+  repositoryFilter,
+  repositoryPage,
+} from '../../lib/repositories/repository-list.js';
+import { repositoryQualifiers } from '../../lib/search/qualifiers.js';
 import { withTempDir } from '../../lib/temp-dir.js';
 import { CodeownersService } from '../../services/codeowners/codeowners.service.js';
 import { BlameService } from '../../services/git/blame/blame.service.js';
@@ -357,76 +361,84 @@ export class RepositoriesService {
     return row!.name;
   }
 
+  /** One owner's repositories, those the requester can see. */
   async getRepositories(
     username: string,
     requesterId?: string,
     query: GetRepositoriesQueryDTO = {},
   ) {
-    const namespace = await this.namespaceNamed(username);
-
-    const list = keyset({
-      cursor: query.cursor,
-      limit: query.limit ?? DEFAULT_PAGE_SIZE,
-      keys: {
-        lastPushedAt: schema.repository.lastPushedAt,
-        id: schema.repository.id,
-      },
-    });
-
-    const rows = await this.db
-      .select(getTableColumns(schema.repository))
-      .from(schema.repository)
-      .leftJoin(
-        schema.repositoryCollaborator,
-        acceptedCollaboration(schema.repository.id, actorOf(requesterId)),
-      )
-      .leftJoin(
-        schema.member,
-        organizationMembership(
-          schema.repository.organizationId,
-          actorOf(requesterId),
-        ),
-      )
-      .where(
-        and(
-          inNamespace(namespace),
-          readableBy(actorOf(requesterId)),
-          matching(query.q),
-          list.where,
-        ),
-      )
-      .orderBy(...list.orderBy)
-      .limit(list.limit);
-
-    const { page, nextCursor, hasMore } = list.page(rows);
-
-    return { repositories: page, nextCursor, hasMore };
+    return this.listRepositories(
+      query,
+      requesterId,
+      inNamespace(await this.namespaceNamed(username)),
+    );
   }
 
-  /** Repositories the requester owns, collaborates on, or can reach through an organization, most recently pushed first. */
+  /** Repositories the requester can see, across every owner. */
+  searchRepositories(query: GetRepositoriesQueryDTO, requesterId?: string) {
+    return this.listRepositories(query, requesterId);
+  }
+
+  private async listRepositories(
+    query: GetRepositoriesQueryDTO,
+    requesterId: string | undefined,
+    within?: SQL,
+  ): Promise<SearchRepositoriesResponseDTO> {
+    const actor = actorOf(requesterId);
+    const list = repositoryPage(query);
+    const visible = (filter: SQL | undefined) =>
+      this.db
+        .select(listedRepository)
+        .from(schema.repository)
+        .innerJoin(schema.user, eq(schema.user.id, schema.repository.ownerId))
+        .leftJoin(
+          schema.organization,
+          eq(schema.organization.id, schema.repository.organizationId),
+        )
+        .leftJoin(
+          schema.repositoryCollaborator,
+          acceptedCollaboration(schema.repository.id, actor),
+        )
+        .leftJoin(
+          schema.member,
+          organizationMembership(schema.repository.organizationId, actor),
+        )
+        .where(and(within, readableBy(actor), filter));
+    // Without the language itself, so that the one chosen can be swapped for another.
+    const anyLanguage = visible(
+      repositoryFilter({ ...query, language: undefined }),
+    ).as('listed');
+
+    const [rows, languages] = await Promise.all([
+      visible(and(repositoryFilter(query), list.where))
+        .orderBy(...list.orderBy)
+        .limit(list.limit),
+      this.db
+        .selectDistinct({ language: anyLanguage.language })
+        .from(anyLanguage)
+        .where(isNotNull(anyLanguage.language))
+        .orderBy(anyLanguage.language),
+    ]);
+    const { page, nextCursor, hasMore } = list.page(rows);
+
+    return {
+      repositories: page,
+      nextCursor,
+      hasMore,
+      languages: languages.map(({ language }) => language!),
+    };
+  }
+
+  /** Repositories the requester owns, collaborates on, or can reach through an organization. */
   async getViewerRepositories(
     requesterId: string,
     query: GetRepositoriesQueryDTO,
   ): Promise<GetViewerRepositoriesResponseDTO> {
-    const search = ownerQualifier(query.q ?? '');
-    const list = keyset({
-      cursor: query.cursor,
-      limit: query.limit ?? DEFAULT_PAGE_SIZE,
-      keys: {
-        lastPushedAt: schema.repository.lastPushedAt,
-        id: schema.repository.id,
-      },
-    });
+    const list = repositoryPage(query);
 
     const rows = await this.db
       .select({
-        id: schema.repository.id,
-        owner: ownerNameOf(schema.user, schema.organization),
-        name: schema.repository.name,
-        slug: schema.repository.slug,
-        description: schema.repository.description,
-        visibility: schema.repository.visibility,
-        lastPushedAt: schema.repository.lastPushedAt,
+        ...listedRepository,
         ownerId: schema.repository.ownerId,
         organizationId: schema.repository.organizationId,
         collaboratorRole: schema.repositoryCollaborator.role,
@@ -454,14 +466,7 @@ export class RepositoriesService {
       .where(
         and(
           grantedTo(actorOf(requesterId)),
-          isNotNull(ownerNameOf(schema.user, schema.organization)),
-          matching(search.rest),
-          search.owner
-            ? sameName(
-                ownerNameOf(schema.user, schema.organization),
-                search.owner,
-              )
-            : undefined,
+          repositoryFilter(query),
           list.where,
         ),
       )
@@ -495,58 +500,6 @@ export class RepositoriesService {
     };
   }
 
-  /** Public repositories across every owner, most recently pushed first. */
-  async searchRepositories(
-    query: GetRepositoriesQueryDTO,
-  ): Promise<SearchRepositoriesResponseDTO> {
-    const search = ownerQualifier(query.q ?? '');
-    const list = keyset({
-      cursor: query.cursor,
-      limit: query.limit ?? DEFAULT_PAGE_SIZE,
-      keys: {
-        lastPushedAt: schema.repository.lastPushedAt,
-        id: schema.repository.id,
-      },
-    });
-
-    const rows = await this.db
-      .select({
-        id: schema.repository.id,
-        owner: ownerNameOf(schema.user, schema.organization),
-        name: schema.repository.name,
-        slug: schema.repository.slug,
-        description: schema.repository.description,
-        lastPushedAt: schema.repository.lastPushedAt,
-      })
-      .from(schema.repository)
-      .innerJoin(schema.user, eq(schema.user.id, schema.repository.ownerId))
-      .leftJoin(
-        schema.organization,
-        eq(schema.organization.id, schema.repository.organizationId),
-      )
-      .where(
-        and(
-          eq(schema.repository.visibility, 'public'),
-          // an owner without a username has no page to link the repository under
-          isNotNull(ownerNameOf(schema.user, schema.organization)),
-          matching(search.rest),
-          search.owner
-            ? sameName(
-                ownerNameOf(schema.user, schema.organization),
-                search.owner,
-              )
-            : undefined,
-          list.where,
-        ),
-      )
-      .orderBy(...list.orderBy)
-      .limit(list.limit);
-
-    const { page, nextCursor, hasMore } = list.page(rows);
-
-    return { repositories: page, nextCursor, hasMore };
-  }
-
   /** Code in public repositories, limited to those opened or pushed to since code search was switched on. */
   async searchCode({
     query,
@@ -557,14 +510,14 @@ export class RepositoriesService {
     cursor?: string;
     limit?: number;
   }): Promise<SearchCodeResponseDTO> {
-    const { owner, rest } = ownerQualifier(query);
+    const { owner, name, rest } = repositoryQualifiers(query);
     const nothing = {
       files: [],
       nextCursor: null,
-      facets: { languages: [], paths: [] },
+      facets: { languages: [], paths: [], repositories: [] },
     };
     if (!rest) return nothing;
-    // `org:` names public repositories to scan; one that owns none matches nothing.
+    // `org:` and `repo:` name public repositories to scan; naming none matches nothing.
     const scoped = owner
       ? await this.db
           .select({ id: schema.repository.id })
@@ -577,6 +530,7 @@ export class RepositoriesService {
           .where(
             and(
               sameName(ownerNameOf(schema.user, schema.organization), owner),
+              name ? sameName(schema.repository.slug, name) : undefined,
               eq(schema.repository.visibility, 'public'),
             ),
           )
@@ -585,12 +539,16 @@ export class RepositoriesService {
 
     // The index only narrows to shards flagged public; the database is what decides.
     const repositories = new Map<string, SearchCodeRepositoryDTO>();
-    const { files, nextCursor, facets } = await this.codeSearch.searchPublic({
+    const found = await this.codeSearch.searchPublic({
       query: rest,
       cursor,
       limit,
       repositoryIds: scoped?.map((row) => row.id),
-      visible: async (ids) => {
+      visible: async (matched) => {
+        // A query can `or` its way out of the scope it was given.
+        const ids = scoped
+          ? matched.filter((id) => scoped.some((row) => row.id === id))
+          : matched;
         if (ids.length === 0) return new Set();
         const rows = await this.db
           .select({
@@ -620,12 +578,18 @@ export class RepositoriesService {
     });
 
     return {
-      files: files.map((hit) => ({
+      files: found.files.map((hit) => ({
         ...hit,
         repository: repositories.get(hit.repositoryId)!,
       })),
-      nextCursor,
-      facets,
+      nextCursor: found.nextCursor,
+      facets: {
+        ...found.facets,
+        repositories: found.repositories.map(({ name: id, count }) => {
+          const { owner, slug } = repositories.get(id)!;
+          return { name: `${owner}/${slug}`, count };
+        }),
+      },
     };
   }
 
@@ -2535,15 +2499,4 @@ function namespaceOf(
 }
 
 /** Name or description contains `q`, ignoring case. A blank query filters nothing. */
-function matching(q: string | undefined) {
-  const needle = q?.trim();
-  if (!needle) return undefined;
-
-  const pattern = `%${escapeLike(needle)}%`;
-  return or(
-    ilike(schema.repository.name, pattern),
-    ilike(schema.repository.description, pattern),
-  );
-}
-
 /** One extra row was fetched: it only tells us whether another page exists. */

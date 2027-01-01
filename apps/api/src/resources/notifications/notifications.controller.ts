@@ -25,6 +25,7 @@ import { ErrorResponseDTO } from '../../domain/http.js';
 import {
   GetNotificationsQueryDTO,
   GetNotificationsResponseDTO,
+  NotificationFilterDTO,
   UnreadCountResponseDTO,
   UpdateNotificationRequestDTO,
 } from './dto/notification.dto.js';
@@ -62,10 +63,15 @@ export class NotificationsController {
 
   @Post('read')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Mark every notification as read' })
+  @ApiOperation({
+    summary: 'Mark every notification as read, or those a filter keeps',
+  })
   @ApiNoContentResponse()
-  markAllRead(@Session() session: UserSession): Promise<void> {
-    return this.notifications.markAllRead(session.user.id);
+  markAllRead(
+    @Query() filter: NotificationFilterDTO,
+    @Session() session: UserSession,
+  ): Promise<void> {
+    return this.notifications.markAllRead(session.user.id, filter);
   }
 
   @Patch(':id')

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type Database, schema } from '@ghost/db';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 import { DATABASE } from '../../../database/database.module.js';
 import { runGit, runGitStream } from '../../../lib/git/exec/run-git.js';
@@ -88,8 +88,14 @@ export class RepositoryLanguageService {
       : null;
     const totals = delta ?? (await this.countTree(repoDirectory, tip));
 
-    await this.forget(repositoryId, ref);
-    await this.write(repositoryId, ref, tip, totals);
+    // Two counts of different tips would otherwise mix their rows, here or on another instance.
+    await this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`languages:${repositoryId}:${ref}`}))`,
+      );
+      await this.forget(repositoryId, ref, tx);
+      await this.write(tx, { repositoryId, ref, tip, totals });
+    });
 
     this.logger.log(
       `Counted ${totals.size} languages for ${repositoryId} ${ref} (${
@@ -239,17 +245,25 @@ export class RepositoryLanguageService {
   }
 
   private async write(
-    repositoryId: string,
-    ref: string,
-    tip: string,
-    totals: Map<string, number>,
+    db: Pick<Database, 'insert'>,
+    {
+      repositoryId,
+      ref,
+      tip,
+      totals,
+    }: {
+      repositoryId: string;
+      ref: string;
+      tip: string;
+      totals: Map<string, number>;
+    },
   ) {
     const rows = [...totals]
       .filter(([, bytes]) => bytes > 0)
       .map(([language, bytes]) => ({ repositoryId, ref, language, bytes }));
 
     for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
-      await this.db
+      await db
         .insert(schema.repositoryLanguageStat)
         .values(rows.slice(i, i + INSERT_CHUNK))
         .onConflictDoUpdate({
@@ -262,7 +276,7 @@ export class RepositoryLanguageService {
         });
     }
 
-    await this.db
+    await db
       .insert(schema.repositoryLanguageIndex)
       .values({ repositoryId, ref, indexedCommitSha: tip })
       .onConflictDoUpdate({
@@ -274,8 +288,12 @@ export class RepositoryLanguageService {
       });
   }
 
-  private async forget(repositoryId: string, ref: string) {
-    await this.db
+  private async forget(
+    repositoryId: string,
+    ref: string,
+    db: Pick<Database, 'delete'> = this.db,
+  ) {
+    await db
       .delete(schema.repositoryLanguageStat)
       .where(
         and(
@@ -283,7 +301,7 @@ export class RepositoryLanguageService {
           eq(schema.repositoryLanguageStat.ref, ref),
         ),
       );
-    await this.db
+    await db
       .delete(schema.repositoryLanguageIndex)
       .where(
         and(

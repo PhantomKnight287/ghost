@@ -3,8 +3,9 @@
 import { parseIssueSearch } from "@ghost/issue-search";
 
 import { Link } from "@/components/link";
-import { ChoiceMenu } from "@/components/threads/choice-menu";
-import { FilterMenu } from "@/components/threads/filter-menu";
+import { ChoiceMenu } from "@/components/filters/choice-menu";
+import { FilterFold } from "@/components/filters/filter-fold";
+import { FilterMenu } from "@/components/filters/filter-menu";
 import { LabelOptions } from "@/components/threads/label-options";
 import { PersonOptions } from "@/components/threads/person-options";
 import { useThreadQuery } from "@/components/threads/thread-query";
@@ -71,7 +72,13 @@ export function ThreadFilters({
         )}
       </nav>
 
-      <div className="flex flex-wrap gap-1 sm:ml-auto">
+      <FilterFold
+        active={
+          (["author", "assignee", "review"] as const).filter(
+            (filter) => chosen(query, filter) !== null,
+          ).length + search.labels.length
+        }
+      >
         {(["author", "assignee"] as const).map((filter) => (
           <FilterMenu
             key={filter}
@@ -130,7 +137,7 @@ export function ThreadFilters({
             )
           }
         />
-      </div>
+      </FilterFold>
     </div>
   );
 }

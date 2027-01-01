@@ -146,6 +146,16 @@ export class CodeSearchFacetsDTO {
   paths: CodeSearchFacetDTO[];
 }
 
+export class PublicCodeSearchFacetsDTO extends CodeSearchFacetsDTO {
+  @ApiProperty({
+    type: [CodeSearchFacetDTO],
+    description: 'By `owner/name`, as `repo:` takes them.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => CodeSearchFacetDTO)
+  repositories: CodeSearchFacetDTO[];
+}
+
 export class SearchRepositoryCodeResponseDTO {
   @ApiProperty({
     description:
@@ -217,11 +227,11 @@ export class SearchCodeResponseDTO {
   nextCursor: string | null;
 
   @ApiProperty({
-    type: CodeSearchFacetsDTO,
+    type: PublicCodeSearchFacetsDTO,
     description:
       'What the matching files can be narrowed to, most files first.',
   })
   @ValidateNested()
-  @Type(() => CodeSearchFacetsDTO)
-  facets: CodeSearchFacetsDTO;
+  @Type(() => PublicCodeSearchFacetsDTO)
+  facets: PublicCodeSearchFacetsDTO;
 }

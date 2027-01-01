@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/app-header";
 import { TabLink } from "@/components/tab-link";
 import { SearchForm } from "@/components/search/search-form";
 import { getServerSession } from "@/lib/api/server";
+import { repositoryFilters } from "@/lib/url-filters";
 import { RepositoryResults } from "./repository-results";
 import { CodeResults } from "./code-results";
 import { Suspense } from "react";
@@ -33,13 +34,15 @@ export async function generateMetadata({
 export default async function SearchPage({
   searchParams,
 }: PageProps<"/search">) {
-  const { q, type, cursor } = await searchParams;
+  const params = await searchParams;
+  const { q, type, cursor } = params;
   const query = typeof q === "string" ? q.trim() : "";
   const kind: Kind = type === "code" ? "code" : "repositories";
   const pageCursor = typeof cursor === "string" ? cursor : undefined;
 
   const session = await getServerSession();
   const viewer = session?.user.username ?? "";
+  const filters = repositoryFilters(params, Boolean(viewer));
 
   const tabs = [
     { value: "repositories", label: "Repositories", icon: BookMarked },
@@ -55,7 +58,7 @@ export default async function SearchPage({
           action="/search"
           placeholder="Search Ghost"
           query={query}
-          hidden={{ type: kind }}
+          hidden={{ type: kind, ...(kind === "repositories" && filters) }}
           autoSubmit
           autoFocus={!query}
         />
@@ -74,13 +77,18 @@ export default async function SearchPage({
         </nav>
 
         <Suspense
-          key={`${kind}:${query}:${pageCursor}`}
+          key={JSON.stringify([kind, query, pageCursor, filters])}
           fallback={<ListSkeleton title={false} detail />}
         >
           {kind === "code" ? (
             <CodeResults query={query} />
           ) : (
-            <RepositoryResults query={query} cursor={pageCursor} />
+            <RepositoryResults
+              query={query}
+              cursor={pageCursor}
+              filters={filters}
+              signedIn={Boolean(viewer)}
+            />
           )}
         </Suspense>
       </main>

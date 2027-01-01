@@ -6,6 +6,7 @@ import Form from "next/form";
 import { Plus, Search } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 
+import { UrlFilters } from "@/components/filters/url-filters";
 import { NewRepositoryDialog } from "@/components/repositories/new-repository-dialog";
 import { RepositoryCard } from "@/components/repository-card";
 import { Button } from "@/components/ui/button";
@@ -18,20 +19,35 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import type { components } from "@/lib/api/v1";
 import {
+  languageMenu,
+  REPOSITORY_SORT,
+  type REPOSITORY_TYPES,
+  type repositoryFilters,
+  TYPE_FILTER,
+  VISIBILITY_FILTER,
+} from "@/lib/url-filters";
+import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
 
-type RepositoryEntity = components["schemas"]["RepositoryEntity"];
+type ListedRepository = components["schemas"]["RepositorySearchResultDTO"];
+
+export type RepositoryListFilters = ReturnType<typeof repositoryFilters> & {
+  type?: (typeof REPOSITORY_TYPES)[number];
+};
 
 export function ProfileTabs({
   username,
   isViewer,
   owners,
   repositories,
+  languages,
+  signedIn,
   query,
+  filters,
   pagination,
   overview,
   extraTabs = [],
@@ -39,8 +55,13 @@ export function ProfileTabs({
   username: string;
   isViewer: boolean;
   owners: string[];
-  repositories: RepositoryEntity[];
+  repositories: ListedRepository[];
+  /** What the list can be narrowed to. */
+  languages: string[];
+  /** A private repository here may be shared with anyone who is. */
+  signedIn: boolean;
   query: string;
+  filters: RepositoryListFilters;
   /** Rendered on the server from the page's cursor. */
   pagination: ReactNode;
   /** Rendered on the server: the profile README, or its empty state. */
@@ -52,6 +73,10 @@ export function ProfileTabs({
   const submitFilter = useDebouncer(() => filter.current?.requestSubmit(), {
     wait: 300,
   });
+
+  const isNarrowed = Boolean(
+    query || filters.type || filters.language || filters.visibility,
+  );
 
   // The tab lives in the URL, so a reload or a shared link opens the same tab.
   const [tab, setTab] = useQueryState(
@@ -102,7 +127,12 @@ export function ProfileTabs({
             scroll={false}
             className="flex-1"
           >
-            <input type="hidden" name="tab" value="repositories" />
+            {Object.entries({ tab: "repositories", ...filters }).map(
+              ([name, value]) =>
+                value && (
+                  <input key={name} type="hidden" name={name} value={value} />
+                ),
+            )}
             <InputGroup>
               <InputGroupAddon>
                 <Search />
@@ -128,24 +158,32 @@ export function ProfileTabs({
           )}
         </div>
 
+        <UrlFilters
+          filters={[
+            TYPE_FILTER,
+            languageMenu(languages),
+            ...(signedIn ? [VISIBILITY_FILTER] : []),
+          ]}
+          sort={REPOSITORY_SORT}
+        />
+
         {repositories.length > 0 ? (
           <div className="flex flex-col border-t">
             {repositories.map((repository) => (
-              <RepositoryCard
-                key={repository.id}
-                repository={{ ...repository, owner: username }}
-              />
+              <RepositoryCard key={repository.id} repository={repository} />
             ))}
           </div>
         ) : (
           <Empty className="border border-dashed">
             <EmptyHeader>
               <EmptyTitle>
-                {query ? "No matching repositories" : "No repositories yet"}
+                {isNarrowed
+                  ? "No matching repositories"
+                  : "No repositories yet"}
               </EmptyTitle>
               <EmptyDescription>
-                {query
-                  ? "Try a different search term."
+                {isNarrowed
+                  ? "Try a different search term, or clear the filters."
                   : isViewer
                     ? "Create your first repository to start tracking a project."
                     : `${username} hasn't published any repositories.`}

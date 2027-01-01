@@ -13,6 +13,7 @@ import { RefAdvertisementService } from '../services/git/ref-advertisement/ref-a
 import { RepositoryMaterializerService } from '../services/git/materializer/repository-materializer.service.js';
 import { PushTransactionService } from '../services/git/wal/push-transaction.service.js';
 import { RepositoryContributionService } from '../services/git/contributions/repository-contribution.service.js';
+import { RepositoryLanguageService } from '../services/git/languages/repository-language.service.js';
 import { CodeSearchService } from '../services/git/code-search/code-search.service.js';
 import { IssueReferencesService } from '../services/issues/issue-references.service.js';
 import { PullRefsService } from '../services/git/pull-refs/pull-refs.service.js';
@@ -51,6 +52,7 @@ describe('GitService', () => {
       .fn()
       .mockResolvedValue({ seq: 1, ulid: '01ARZ3NDEKTSV4RRFFQ69G5FAV' }),
   };
+  const languages = { getLanguages: vi.fn().mockResolvedValue([]) };
   const contributions = {
     sync: vi.fn().mockResolvedValue('55ff3318cbb1ad74a1e1a1e6f4bd91f4b5a9c0d2'),
   };
@@ -116,6 +118,7 @@ describe('GitService', () => {
         { provide: RepositoryMaterializerService, useValue: materializer },
         { provide: RepositoryContributionService, useValue: contributions },
         { provide: CodeSearchService, useValue: codeSearch },
+        { provide: RepositoryLanguageService, useValue: languages },
         { provide: IssueReferencesService, useValue: references },
         { provide: PullRefsService, useValue: pullRefs },
         { provide: PullRequestPushesService, useValue: pullRequestPushes },
@@ -378,6 +381,13 @@ describe('GitService', () => {
       repositoryId: 'repo_ghost',
       repoDirectory: '/repos/ghost.git',
     });
+    await vi.waitFor(() =>
+      expect(languages.getLanguages).toHaveBeenCalledWith({
+        repositoryId: 'repo_ghost',
+        repoDirectory: '/repos/ghost.git',
+        ref: 'refs/heads/main',
+      }),
+    );
     expect(codeSearch.indexInBackground).toHaveBeenCalledWith({
       repositoryId: 'repo_ghost',
       isPublic: true,

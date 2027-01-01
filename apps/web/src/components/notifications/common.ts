@@ -33,6 +33,14 @@ export const emailReasons = [
   "watching",
 ] as const satisfies readonly EmailReason[];
 
+/** What the inbox can be narrowed to. */
+export const notificationReasons = [
+  "review_requested",
+  "mentioned",
+  "assigned",
+  "participating",
+] as const;
+
 export const emailEvents = [
   "opened",
   "commented",

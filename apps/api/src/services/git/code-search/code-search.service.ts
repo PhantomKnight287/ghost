@@ -8,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { Coalescer } from '../../../lib/coalescer.js';
 import { errorMessage } from '../../../lib/error-message.js';
 import { CodeSearchUnavailableError } from '../../../lib/git/code-search/code-search.errors.js';
-import { facetsOf } from '../../../lib/git/code-search/facets.js';
+import { facetsOf, tally } from '../../../lib/git/code-search/facets.js';
 import type { IndexTarget } from '../../../lib/git/code-search/code-search.types.js';
 import {
   indexRepository,
@@ -79,13 +79,13 @@ export class CodeSearchService {
     const indexing = (await this.unpublishedStamp(target)) !== null;
     if (indexing) this.indexInBackground(target);
 
-    const page = await this.searchPage({
+    const { files, nextCursor, facets } = await this.searchPage({
       query: `r:^${target.repositoryId}$ (${query})`,
       cursor,
       limit,
       visible: () => new Set([target.repositoryId]),
     });
-    return { indexing, ...page };
+    return { indexing, files, nextCursor, facets };
   }
 
   /** Narrowed to shards flagged public and, given `repositoryIds`, to those repositories; a query can OR its way out of both, so `visible` must keep only repositories the caller knows to be public and in scope. */
@@ -134,6 +134,8 @@ export class CodeSearchService {
       files: await searchFiles({ url, query, files: files.slice(offset, end) }),
       nextCursor: end < files.length ? String(end) : null,
       facets: facetsOf(files),
+      // By id.
+      repositories: tally(files.map((file) => file.repositoryId)),
     };
   }
 

@@ -722,6 +722,13 @@
       "when": 1798782249363,
       "tag": "0102_issue_text_search",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1798787368242,
+      "tag": "0103_star_repository",
+      "breakpoints": true
     }
   ]
 }

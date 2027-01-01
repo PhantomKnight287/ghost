@@ -36,7 +36,9 @@ export async function GET(request: Request) {
   }
 
   const { data } = await client.GET("/api/search/repositories", {
-    params: { query: { q: query, limit: REPOSITORY_PAGE } },
+    params: {
+      query: { q: query, visibility: "public", limit: REPOSITORY_PAGE },
+    },
   });
   const found = data?.repositories.length ?? 0;
 
