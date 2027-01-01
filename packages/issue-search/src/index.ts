@@ -15,7 +15,7 @@ const isSpace = (char: string | undefined) =>
 /** Where the value starting at `from` ends: after its closing quote when it opens with one that is closed, else at the next space. */
 function endOfValue(query: string, from: number) {
   if (query[from] === '"')
-    for (let at = from + 1; at < query.length; at++) {
+    for (let at = from + 1; query[at] !== undefined; at++) {
       if (query[at] === "\\") at++;
       else if (query[at] === '"') return at + 1;
     }
@@ -34,7 +34,7 @@ const unquote = (value: string) =>
 export function searchTokens(query: string): SearchToken[] {
   const tokens: SearchToken[] = [];
   let at = 0;
-  while (at < query.length) {
+  while (query[at] !== undefined) {
     if (isSpace(query[at])) {
       at++;
       continue;
