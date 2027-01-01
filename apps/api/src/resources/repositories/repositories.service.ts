@@ -544,7 +544,11 @@ export class RepositoriesService {
       cursor,
       limit,
       repositoryIds: scoped?.map((row) => row.id),
-      visible: async (ids) => {
+      visible: async (matched) => {
+        // A query can `or` its way out of the scope it was given.
+        const ids = scoped
+          ? matched.filter((id) => scoped.some((row) => row.id === id))
+          : matched;
         if (ids.length === 0) return new Set();
         const rows = await this.db
           .select({

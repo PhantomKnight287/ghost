@@ -36,13 +36,13 @@ export default async function SearchPage({
 }: PageProps<"/search">) {
   const params = await searchParams;
   const { q, type, cursor } = params;
-  const filters = repositoryFilters(params);
   const query = typeof q === "string" ? q.trim() : "";
   const kind: Kind = type === "code" ? "code" : "repositories";
   const pageCursor = typeof cursor === "string" ? cursor : undefined;
 
   const session = await getServerSession();
   const viewer = session?.user.username ?? "";
+  const filters = repositoryFilters(params, Boolean(viewer));
 
   const tabs = [
     { value: "repositories", label: "Repositories", icon: BookMarked },

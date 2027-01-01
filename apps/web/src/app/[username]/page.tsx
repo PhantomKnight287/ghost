@@ -88,7 +88,7 @@ export default async function ProfilePage({
           username={username}
           viewer={viewer}
           filters={{
-            ...repositoryFilters(query),
+            ...repositoryFilters(query, Boolean(viewer)),
             type: oneOf(query.type, REPOSITORY_TYPES),
           }}
           query={typeof q === "string" ? q.trim() : ""}

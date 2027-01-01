@@ -45,7 +45,7 @@ export function ProfileTabs({
   owners,
   repositories,
   languages,
-  seesPrivate,
+  signedIn,
   query,
   filters,
   pagination,
@@ -58,7 +58,8 @@ export function ProfileTabs({
   repositories: ListedRepository[];
   /** What the list can be narrowed to. */
   languages: string[];
-  seesPrivate: boolean;
+  /** A private repository here may be shared with anyone who is. */
+  signedIn: boolean;
   query: string;
   filters: RepositoryListFilters;
   /** Rendered on the server from the page's cursor. */
@@ -161,7 +162,7 @@ export function ProfileTabs({
           filters={[
             TYPE_FILTER,
             languageMenu(languages),
-            ...(seesPrivate ? [VISIBILITY_FILTER] : []),
+            ...(signedIn ? [VISIBILITY_FILTER] : []),
           ]}
           sort={REPOSITORY_SORT}
         />

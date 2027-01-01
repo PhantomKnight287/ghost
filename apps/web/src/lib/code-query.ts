@@ -52,6 +52,8 @@ export function toggleFilter(query: string, filter: string) {
   if (terms.includes("or")) return `(${query.trim()}) ${filter}`;
   const kind =
     ["lang:", "repo:"].find((name) => filter.startsWith(name)) ?? "file:^";
-  const rest = terms.filter((term) => !term.startsWith(kind));
+  const isKind = (term: string) =>
+    (kind === "file:^" ? term : term.toLowerCase()).startsWith(kind);
+  const rest = terms.filter((term) => !isKind(term));
   return (hasFilter(query, filter) ? rest : [...rest, filter]).join(" ");
 }

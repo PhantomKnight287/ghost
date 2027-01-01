@@ -24,23 +24,27 @@ export function filterHref(
 
 type Query = Record<string, string | string[] | undefined>;
 
+/** The first of a repeated parameter, which is the one the menus read. */
+export const firstOf = (value: Query[string]) =>
+  Array.isArray(value) ? value[0] : value;
+
 /** A parameter's value when it is one the API takes, so that a mistyped link shows the whole list instead of an error. */
 export function oneOf<Value extends string>(
   value: Query[string],
   allowed: readonly Value[],
 ) {
-  return allowed.find((option) => option === value);
+  return allowed.find((option) => option === firstOf(value));
 }
 
 const text = (value: Query[string], max: number) =>
-  typeof value === "string"
-    ? value.trim().slice(0, max) || undefined
-    : undefined;
+  firstOf(value)?.trim().slice(0, max) || undefined;
 
-/** The filters every listing of repositories reads from its URL, by the names the API gives them. */
-export const repositoryFilters = (query: Query) => ({
+/** The filters every listing of repositories reads from its URL, by the names the API gives them. Signed out there is no visibility to choose, so a link that carries one still lists what is public. */
+export const repositoryFilters = (query: Query, signedIn: boolean) => ({
   language: text(query.language, 100),
-  visibility: oneOf(query.visibility, ["public", "private"]),
+  visibility: signedIn
+    ? oneOf(query.visibility, ["public", "private"])
+    : undefined,
   sort: oneOf(query.sort, ["updated", "name", "stars"]),
   direction: oneOf(query.direction, ["asc", "desc"]),
 });

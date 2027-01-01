@@ -1,13 +1,12 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useTransition } from "react";
+import { useOptimistic, useTransition } from "react";
 
 import { ChoiceMenu } from "@/components/filters/choice-menu";
 import { FilterFold } from "@/components/filters/filter-fold";
 import { FilterMenu } from "@/components/filters/filter-menu";
-import { Link } from "@/components/link";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandEmpty,
@@ -28,14 +27,26 @@ export function UrlFilters({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const params = useSearchParams();
+  const current = useSearchParams().toString();
+  // What was asked for last, so that a second choice made before the first has loaded adds to it.
+  const [query, setQuery] = useOptimistic(current);
   const [isPending, startTransition] = useTransition();
+  const params = new URLSearchParams(query);
 
   const show = (changes: Record<string, string | null>) =>
-    startTransition(() =>
-      router.push(filterHref(pathname, params, changes), { scroll: false }),
-    );
-  const on = filters.filter(({ name }) => params.get(name));
+    startTransition(() => {
+      const href = filterHref(pathname, params, changes);
+      setQuery(href.split("?")[1] ?? "");
+      router.push(href, { scroll: false });
+    });
+  /** A menu of fixed choices passes over any other value, as the page does. */
+  const valueOf = ({ name, options, searchable }: UrlFilter) => {
+    const value = params.get(name) || null;
+    return searchable || options.some(({ text }) => text === value)
+      ? value
+      : null;
+  };
+  const on = filters.filter((filter) => valueOf(filter) !== null);
   const order = sort && (params.get(sort.name) ?? sort.options[0]!.text);
 
   return (
@@ -45,24 +56,23 @@ export function UrlFilters({
     >
       <FilterFold active={on.length}>
         {on.length > 0 && (
-          <Link
-            href={filterHref(
-              pathname,
-              params,
-              Object.fromEntries(on.map(({ name }) => [name, null])),
-            )}
-            scroll={false}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              show(Object.fromEntries(on.map(({ name }) => [name, null])))
+            }
           >
             Clear filters
-          </Link>
+          </Button>
         )}
-        {filters.map(({ name, label, options, searchable }) => {
-          const value = params.get(name);
+        {filters.map((filter) => {
+          const { name, label, options, searchable } = filter;
+          const value = valueOf(filter);
           const isSame = (text: string) =>
             text.toLowerCase() === value?.toLowerCase();
-          const current = options.find(({ text }) => isSame(text));
-          const shown = value ? `${label}: ${current?.label ?? value}` : label;
+          const option = options.find(({ text }) => isSame(text));
+          const shown = value ? `${label}: ${option?.label ?? value}` : label;
           const choose = (text: string) =>
             show({ [name]: isSame(text) ? null : text });
 
@@ -73,7 +83,7 @@ export function UrlFilters({
                 label={shown}
                 isOn={value !== null}
                 options={options}
-                chosen={current?.text ?? null}
+                chosen={option?.text ?? null}
                 onChoose={choose}
               />
             );
@@ -119,6 +129,8 @@ export function UrlFilters({
             chosen={order ?? null}
             onChoose={(text) =>
               show({
+                // The other way round meant the order it was chosen with.
+                direction: null,
                 [sort.name]: text === sort.options[0]!.text ? null : text,
               })
             }

@@ -5,7 +5,7 @@ import { UrlFilters } from "@/components/filters/url-filters";
 import { notificationReasons } from "@/components/notifications/common";
 import { TabLink } from "@/components/tab-link";
 import { createServerClient } from "@/lib/api/server";
-import { filterHref, oneOf } from "@/lib/url-filters";
+import { filterHref, firstOf, oneOf } from "@/lib/url-filters";
 
 import { MarkAllReadButton } from "./mark-all-read-button";
 import { NotificationItem } from "./notification-item";
@@ -26,12 +26,14 @@ export default async function NotificationsPage({
   const all = filter === "all";
   const pageCursor = typeof cursor === "string" ? cursor : undefined;
 
+  const repository = firstOf(params.repository);
   const narrowed = {
     // Anything else would be refused.
     repository:
-      typeof params.repository === "string" &&
-      /^[^\s/]+\/[^\s/]+$/.test(params.repository)
-        ? params.repository.slice(0, 200)
+      repository &&
+      repository.length <= 200 &&
+      /^[^\s/]+\/[^\s/]+$/.test(repository)
+        ? repository
         : undefined,
     reason: oneOf(params.reason, notificationReasons),
   };

@@ -24,7 +24,7 @@ const { repository, repositoryLanguageIndex, repositoryLanguageStat, stars } =
 const starCount = sql<number>`(select count(*)::int from ${stars} where ${stars.repositoryId} = ${repository.id})`;
 
 /** The branch whose languages count. Only default branches are ever counted; without a chosen one the repository does not say which that is, so it is the last counted. */
-const countedRef = sql`(select ${repositoryLanguageIndex.ref} from ${repositoryLanguageIndex} where ${repositoryLanguageIndex.repositoryId} = ${repository.id} order by ${repositoryLanguageIndex.ref} = 'refs/heads/' || ${repository.defaultBranch} desc, ${repositoryLanguageIndex.updatedAt} desc limit 1)`;
+const countedRef = sql`(select ${repositoryLanguageIndex.ref} from ${repositoryLanguageIndex} where ${repositoryLanguageIndex.repositoryId} = ${repository.id} and ${repositoryLanguageIndex.ref} = coalesce('refs/heads/' || ${repository.defaultBranch}, ${repositoryLanguageIndex.ref}) order by ${repositoryLanguageIndex.updatedAt} desc limit 1)`;
 
 /** The language most of the default branch is written in, or null until it has been counted. */
 export const mainLanguage = sql<

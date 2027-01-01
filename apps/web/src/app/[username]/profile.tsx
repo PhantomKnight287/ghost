@@ -256,8 +256,7 @@ export async function Profile({
           }
           repositories={data.repositories}
           languages={data.languages}
-          // Those who can see its private repositories, if it has any.
-          seesPrivate={org ? Boolean(org.viewerRole) : isViewer}
+          signedIn={Boolean(viewer)}
           query={query}
           filters={filters}
           pagination={

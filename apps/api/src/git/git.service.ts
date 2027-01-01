@@ -240,9 +240,12 @@ export class GitService {
         repoDirectory,
       });
       resolveDefaultRef({ gitDir: repoDirectory })
-        .then((ref) =>
-          this.languages.getLanguages({ repositoryId, repoDirectory, ref }),
-        )
+        .then((ref) => {
+          const count = () =>
+            this.languages.getLanguages({ repositoryId, repoDirectory, ref });
+          // The first may join a count that began before this push; the second costs one query when it did not.
+          return count().then(count, count);
+        })
         .catch((error: unknown) =>
           this.logger.warn(
             `Counting languages failed for ${repositoryId}: ${errorMessage(error)}`,

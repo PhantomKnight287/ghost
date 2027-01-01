@@ -51,6 +51,17 @@ describe('repositoryQualifiers', () => {
     });
   });
 
+  it('leaves a quoted phrase whole', () => {
+    expect(
+      repositoryQualifiers('"see  repo:acme/tools here" org:ghost'),
+    ).toEqual({
+      owner: 'ghost',
+      name: null,
+      rest: '"see  repo:acme/tools here"',
+    });
+    expect(repositoryQualifiers('"open repo:acme/tools').rest).toBe('"open');
+  });
+
   it('leaves what names no repository in the text', () => {
     expect(repositoryQualifiers('repo:tools -repo:a/b').rest).toBe(
       'repo:tools -repo:a/b',

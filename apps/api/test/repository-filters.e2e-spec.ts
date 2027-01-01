@@ -31,7 +31,11 @@ describe.skipIf(!hasBackends)('repository and notification filters', () => {
         Result: {
           MatchCount: 1,
           Files: indexed
-            .filter((id) => !scope || scope.split('|').includes(id))
+            .filter(
+              (id) =>
+                // As zoekt does for a query that closes the scope's bracket.
+                Q.includes(') or (') || !scope || scope.split('|').includes(id),
+            )
             .map((Repository) => ({
               Repository,
               FileName: 'a.ts',
@@ -318,6 +322,10 @@ describe.skipIf(!hasBackends)('repository and notification filters', () => {
       expect.arrayContaining(named('cli', 'lens', 'web')),
     );
     expect(await find(`x repo:${ada.username}/cli`)).toEqual({
+      found: ['cli'],
+      repositories: named('cli'),
+    });
+    expect(await find(`x) or (y repo:${ada.username}/cli`)).toEqual({
       found: ['cli'],
       repositories: named('cli'),
     });

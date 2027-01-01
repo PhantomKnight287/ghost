@@ -34,13 +34,19 @@ describe("UrlFilters", () => {
     expect(html).not.toContain("Clear filters");
   });
 
-  test("shows what is on, and links to the list without it", () => {
+  test("shows what is on, and offers to clear it", () => {
     const html = render("q=x&type=fork&language=go&sort=name&cursor=c");
     expect(html).toContain("Type: Forks<");
     expect(html).toContain("Language: Go<");
     expect(html).toContain("Name<");
-    expect(html).toContain('href="/ada?q=x&amp;sort=name"');
+    expect(html).toContain("Clear filters");
     expect(html).toMatch(/Filter<span[^>]*>2</);
+  });
+
+  test("passes over a fixed choice that is not one, as the page does", () => {
+    const html = render("type=archived");
+    expect(html).toContain("Type<");
+    expect(html).not.toContain("Clear filters");
   });
 
   test("names a choice the list no longer offers, so it can be cleared", () => {

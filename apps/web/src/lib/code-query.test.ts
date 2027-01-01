@@ -95,5 +95,6 @@ describe("the repository filter", () => {
     );
     expect(hasFilter("cursor repo:Ada/Tools", tools)).toBe(true);
     expect(toggleFilter("cursor repo:ada/tools", tools)).toBe("cursor");
+    expect(toggleFilter("cursor REPO:Ada/Tools", tools)).toBe("cursor");
   });
 });
