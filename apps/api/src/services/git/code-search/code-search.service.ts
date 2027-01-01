@@ -75,9 +75,8 @@ export class CodeSearchService {
     limit,
     ...target
   }: IndexTarget & { query: string; cursor?: string; limit: number }) {
-    const indexing =
-      this.indexing.isRunning(target.repositoryId) ||
-      (await this.unpublishedStamp(target)) !== null;
+    // Asked of the published marker, which moves last, and not of the runs in flight: opening a repository starts one to check, most often with nothing to index.
+    const indexing = (await this.unpublishedStamp(target)) !== null;
     if (indexing) this.indexInBackground(target);
 
     const page = await this.searchPage({

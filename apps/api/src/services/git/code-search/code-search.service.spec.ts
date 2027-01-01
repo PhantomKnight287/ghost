@@ -306,6 +306,17 @@ describe('CodeSearchService', () => {
       });
     });
 
+    it('does not take the check that opening a repository starts for an index run', async () => {
+      s3.objects.set(MARKER, stamp(commit('one')));
+      const on = service();
+
+      on.indexInBackground(target());
+      const { indexing } = await search(on);
+
+      expect(indexing).toBe(false);
+      expect(indexRepository).not.toHaveBeenCalled();
+    });
+
     it('drops files from other repositories before cutting the page', async () => {
       s3.objects.set(MARKER, stamp(commit('one')));
       vi.mocked(listMatchingFiles).mockResolvedValue([
