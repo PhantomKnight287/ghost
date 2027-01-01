@@ -23,7 +23,11 @@ export class RepositoryStorageService {
       if (!existsSync(path.join(dir, 'HEAD'))) {
         // git init makes the repository's own directory but not the cache root above it.
         await mkdir(dir, { recursive: true });
-        await runGit({ args: ['init', '--quiet', '--bare'], gitDir: dir });
+        // Named here, since git's own default is `master` on most servers and a first push to `main` would leave HEAD on nothing.
+        await runGit({
+          args: ['init', '--quiet', '--bare', '--initial-branch=main'],
+          gitDir: dir,
+        });
       }
       return dir;
     });

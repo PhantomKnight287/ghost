@@ -141,7 +141,8 @@ describe.skipIf(!hasBackends)('repository and notification filters', () => {
           'push',
           '-q',
           `${started.origin.replace('://', `://${ada.username}:${ada.key}@`)}/${ada.username}/${repo}.git`,
-          `${repo}:main`,
+          // One whose default branch has another name.
+          `${repo}:${repo === 'notes' ? 'trunk' : 'main'}`,
         ],
         { cwd: work, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
       );
@@ -193,6 +194,11 @@ describe.skipIf(!hasBackends)('repository and notification filters', () => {
   });
 
   it('counts languages on a push, and keeps one by its main language', async () => {
+    // HEAD moves to a branch not called main once the repository is opened, which is when its languages are counted.
+    await api()
+      .get(`/api/repositories/${ada.username}/notes/languages`)
+      .set('cookie', ada.cookie)
+      .expect(200);
     await vi.waitFor(
       async () =>
         expect(

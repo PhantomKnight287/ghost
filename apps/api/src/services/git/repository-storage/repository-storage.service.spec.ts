@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -15,7 +15,10 @@ describe('RepositoryStorageService', () => {
 
   it('initialises a bare repository for a new id', async () => {
     expect(await service.getRepoPath(id)).toBe(dir);
-    expect(existsSync(path.join(dir, 'HEAD'))).toBe(true);
+    // Whatever git on this machine would have called it.
+    expect(await readFile(path.join(dir, 'HEAD'), 'utf8')).toBe(
+      'ref: refs/heads/main\n',
+    );
   });
 
   it('initialises once for callers that arrive together, and hands it over finished', async () => {

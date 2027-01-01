@@ -13,20 +13,23 @@ import {
 import type { GetRepositoriesQueryDTO } from '../../resources/repositories/dto/get-repositories.dto.js';
 import { keyset } from '../db/keyset.js';
 import { escapeLike, sameName } from '../db/sql.js';
-import { FALLBACK_REF } from '../git/tree/resolve-ref.js';
 import { repositoryQualifiers } from '../search/qualifiers.js';
 import { ownerNameOf } from './access/repository-access.js';
 
 const DEFAULT_PAGE_SIZE = 20;
 
-const { repository, repositoryLanguageStat, stars } = schema;
+const { repository, repositoryLanguageIndex, repositoryLanguageStat, stars } =
+  schema;
 
 const starCount = sql<number>`(select count(*)::int from ${stars} where ${stars.repositoryId} = ${repository.id})`;
+
+/** The branch whose languages count. Only default branches are ever counted; without a chosen one the repository does not say which that is, so it is the last counted. */
+const countedRef = sql`(select ${repositoryLanguageIndex.ref} from ${repositoryLanguageIndex} where ${repositoryLanguageIndex.repositoryId} = ${repository.id} order by ${repositoryLanguageIndex.ref} = 'refs/heads/' || ${repository.defaultBranch} desc, ${repositoryLanguageIndex.updatedAt} desc limit 1)`;
 
 /** The language most of the default branch is written in, or null until it has been counted. */
 export const mainLanguage = sql<
   string | null
->`(select ${repositoryLanguageStat.language} from ${repositoryLanguageStat} where ${repositoryLanguageStat.repositoryId} = ${repository.id} and ${repositoryLanguageStat.ref} = coalesce('refs/heads/' || ${repository.defaultBranch}, ${FALLBACK_REF}) order by ${repositoryLanguageStat.bytes} desc, ${repositoryLanguageStat.language} limit 1)`;
+>`(select ${repositoryLanguageStat.language} from ${repositoryLanguageStat} where ${repositoryLanguageStat.repositoryId} = ${repository.id} and ${repositoryLanguageStat.ref} = ${countedRef} order by ${repositoryLanguageStat.bytes} desc, ${repositoryLanguageStat.language} limit 1)`;
 
 /** What every listing of repositories shows of one. The query joins its owner as `user` and `organization`. */
 export const listedRepository = {
