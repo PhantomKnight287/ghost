@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
 import { useState } from "react";
 import { toast } from "sonner";
-
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -26,6 +25,11 @@ import {
 } from "@/components/issues/actions";
 import { LabelBadge } from "@/components/issues/label-badge";
 import { LabelForm } from "@/components/issues/label-form";
+import {
+  DEFAULT_THREAD_QUERY,
+  threadListHref,
+  toggleLabel,
+} from "@/lib/thread-search";
 
 export function LabelManager({
   username,
@@ -143,7 +147,11 @@ export function LabelManager({
                   className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm"
                 >
                   <Link
-                    href={`/${username}/${repo}/issues?labels=${encodeURIComponent(label.name)}`}
+                    href={threadListHref(
+                      { username, repo },
+                      "issues",
+                      toggleLabel(DEFAULT_THREAD_QUERY.issues, label.name),
+                    )}
                     title={`Show issues labelled ${label.name}`}
                   >
                     <LabelBadge label={label} />

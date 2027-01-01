@@ -13,6 +13,7 @@ import {
   type CodeSearchMatch,
   type CodeSearchRepository,
 } from "./code-search-file";
+import { CodeSearchHint } from "./code-search-hint";
 import { CodeSearchMore } from "./code-search-more";
 
 export function CodeSearchResults({
@@ -39,8 +40,8 @@ export function CodeSearchResults({
           </EmptyMedia>
           <EmptyTitle>{error ? "Search failed" : "No code found"}</EmptyTitle>
           <EmptyDescription>
-            {error ??
-              "Try different words, a /regex/, or a file: or lang: filter."}
+            {error && <>{error} </>}
+            <CodeSearchHint />
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

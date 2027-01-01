@@ -3,13 +3,8 @@ import { z } from "zod";
 import type { IssueTimelineItem } from "@/types/issue";
 
 export const issueStates = ["open", "closed"] as const;
-export const issueFilters = [...issueStates, "all"] as const;
 
 export type IssueState = (typeof issueStates)[number];
-export type IssueFilter = (typeof issueFilters)[number];
-
-export const issueSorts = ["created", "updated", "comments"] as const;
-export type IssueSort = (typeof issueSorts)[number];
 
 /** Everything people wrote in a thread: its comments, reviews and line comments. */
 export function timelineTexts(items: IssueTimelineItem[]) {

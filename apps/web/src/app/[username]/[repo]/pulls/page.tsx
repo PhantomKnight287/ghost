@@ -1,25 +1,34 @@
-import { Eye, GitPullRequest } from "lucide-react";
+import { parseIssueSearch } from "@ghost/issue-search";
 import { atLeast } from "@ghost/permissions";
+import { GitPullRequest, MessageSquare } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { UserLink } from "@/components/users/user-link";
+import { CursorPagination } from "@/components/cursor-pagination";
 import { FromNowHoverCard } from "@/components/from-now-card";
-import {
-  branchLabel,
-  pullRequestFilters,
-} from "@/components/pull-requests/common";
+import { LabelBadge } from "@/components/issues/label-badge";
+import { PinnedThreads } from "@/components/issues/pinned-threads";
+import { branchLabel } from "@/components/pull-requests/common";
+import { StackBadge } from "@/components/pull-requests/stack-badge";
+import { ThreadStateIcon } from "@/components/thread-state";
+import { SearchNotice } from "@/components/threads/search-notice";
+import { ThreadFilters } from "@/components/threads/thread-filters";
+import { ThreadSearchBox } from "@/components/threads/thread-search-box";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { UserLink } from "@/components/users/user-link";
 import {
   createServerClient,
+  getServerSession,
   getViewerRole,
   notFoundIfHidden,
 } from "@/lib/api/server";
-import { PinnedThreads } from "@/components/issues/pinned-threads";
-import { cn } from "@/lib/utils";
-import { CursorPagination } from "@/components/cursor-pagination";
-import { StackBadge } from "@/components/pull-requests/stack-badge";
-import { ThreadStateIcon } from "@/components/thread-state";
+import {
+  DEFAULT_THREAD_QUERY,
+  threadFilters,
+  threadListHref,
+  toggleLabel,
+} from "@/lib/thread-search";
 
 const PAGE_SIZE = 20;
 
@@ -28,36 +37,46 @@ export default async function PullRequestsPage({
   searchParams,
 }: PageProps<"/[username]/[repo]/pulls">) {
   const { username, repo } = await params;
-  const { state, cursor, reviewRequested } = await searchParams;
+  const { q, cursor } = await searchParams;
+  const query =
+    (typeof q === "string" && q.trim()) || DEFAULT_THREAD_QUERY.pulls;
   const pageCursor = typeof cursor === "string" ? cursor : undefined;
-  // A username or `@me`: pull requests asking them for a review, directly or through a team.
-  const reviewer =
-    typeof reviewRequested === "string" && reviewRequested
-      ? reviewRequested
-      : undefined;
-
-  const filter = pullRequestFilters.find((value) => value === state) ?? "open";
+  const search = parseIssueSearch(query);
+  if (search.isPullRequest === false)
+    redirect(threadListHref({ username, repo }, "issues", query));
+  const wanted = search.reviewRequested;
 
   const client = await createServerClient();
-  const [pulls, pinned, role] = await Promise.all([
+  const [pulls, allLabels, pinned, role, session] = await Promise.all([
     client.GET("/api/repositories/{username}/{repo}/pulls", {
       params: {
         path: { username, repo },
         query: {
-          state: filter,
+          ...threadFilters(search),
+          state: search.merged ? "merged" : search.state,
+          // GitHub counts a merged request as closed unless `is:unmerged` says otherwise.
+          includeMerged: search.merged === null,
           limit: PAGE_SIZE,
           cursor: pageCursor,
-          reviewRequested: reviewer,
+          review: search.review ?? undefined,
+          reviewRequested:
+            wanted && "login" in wanted && !wanted.direct
+              ? wanted.login
+              : undefined,
         },
       },
     }),
+    client.GET("/api/repositories/{username}/{repo}/labels", {
+      params: { path: { username, repo } },
+    }),
     // Pins head the list as it opens, not a filtered one or a later page.
-    filter === "open" && !reviewer && !pageCursor
+    query === DEFAULT_THREAD_QUERY.pulls && !pageCursor
       ? client.GET("/api/repositories/{username}/{repo}/issues/pinned", {
           params: { path: { username, repo }, query: { pullRequests: true } },
         })
       : null,
     getViewerRole(username, repo),
+    getServerSession(),
   ]);
 
   notFoundIfHidden(pulls.response);
@@ -66,58 +85,33 @@ export default async function PullRequestsPage({
   }
 
   const base = `/${username}/${repo}/pulls`;
+  const labels = allLabels.data?.labels ?? [];
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1">
-          {pullRequestFilters.map((option) => (
-            <Link
-              key={option}
-              href={{
-                pathname: base,
-                query: {
-                  ...(option !== "open" && { state: option }),
-                  ...(reviewer && { reviewRequested: reviewer }),
-                },
-              }}
-              className={cn(
-                buttonVariants({
-                  variant: option === filter ? "secondary" : "ghost",
-                  size: "sm",
-                }),
-                "capitalize",
-              )}
-            >
-              {option}
-            </Link>
-          ))}
-        </div>
-
-        <Link
-          href={{
-            pathname: base,
-            query: {
-              ...(filter !== "open" && { state: filter }),
-              ...(!reviewer && { reviewRequested: "@me" }),
-            },
-          }}
-          className={buttonVariants({
-            variant: reviewer ? "secondary" : "ghost",
-            size: "sm",
-          })}
-        >
-          <Eye data-icon="inline-start" />
-          Review requested
-        </Link>
-
-        <Button size="sm" className="ml-auto" asChild>
+        <ThreadSearchBox
+          username={username}
+          repo={repo}
+          kind="pulls"
+          query={query}
+          labels={labels}
+        />
+        <Button asChild>
           <Link href={`${base}/new`}>
             <GitPullRequest data-icon="inline-start" />
             New pull request
           </Link>
         </Button>
       </div>
+
+      <SearchNotice
+        query={query}
+        search={search}
+        kind="pulls"
+        username={username}
+        repo={repo}
+      />
 
       <PinnedThreads
         username={username}
@@ -128,13 +122,24 @@ export default async function PullRequestsPage({
       />
 
       <div className="overflow-hidden rounded-lg border">
+        <ThreadFilters
+          username={username}
+          repo={repo}
+          kind="pulls"
+          query={query}
+          viewer={session?.user.username ?? undefined}
+          labels={labels}
+          counts={{
+            open: pulls.data.openCount,
+            closed: pulls.data.closedCount,
+            merged: pulls.data.mergedCount,
+          }}
+        />
         {pulls.data.pullRequests.length === 0 ? (
           <p className="py-16 text-center text-sm text-muted-foreground">
-            {reviewer
-              ? "No pull requests match this filter."
-              : filter === "all"
-                ? "This repository has no pull requests yet."
-                : `There are no ${filter} pull requests.`}
+            {query === DEFAULT_THREAD_QUERY.pulls
+              ? "There are no open pull requests."
+              : "No pull requests match this search."}
           </p>
         ) : (
           <ul className="divide-y">
@@ -163,6 +168,21 @@ export default async function PullRequestsPage({
                         Draft
                       </Badge>
                     )}
+                    {pull.labels.map((label) => (
+                      <Link
+                        key={label.id}
+                        href={threadListHref(
+                          { username, repo },
+                          "pulls",
+                          search.labels.includes(label.name)
+                            ? query
+                            : toggleLabel(query, label.name),
+                        )}
+                        className="ml-2"
+                      >
+                        <LabelBadge label={label} />
+                      </Link>
+                    ))}
                     <p className="truncate text-xs text-muted-foreground">
                       #{pull.number} opened{" "}
                       <FromNowHoverCard date={pull.createdAt} /> by{" "}
@@ -179,6 +199,13 @@ export default async function PullRequestsPage({
                     {" → "}
                     {pull.base.ref}
                   </code>
+
+                  {pull.commentCount > 0 && (
+                    <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                      <MessageSquare className="size-3.5" />
+                      <span className="tabular-nums">{pull.commentCount}</span>
+                    </span>
+                  )}
                 </li>
               );
             })}
@@ -188,7 +215,7 @@ export default async function PullRequestsPage({
 
       <CursorPagination
         pathname={base}
-        params={{ state: filter, reviewRequested: reviewer }}
+        params={{ q: typeof q === "string" ? q : undefined }}
         cursor={pageCursor}
         nextCursor={pulls.data.nextCursor}
       />

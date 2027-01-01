@@ -4,7 +4,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   and,
   count,
-  desc,
   eq,
   exists,
   type GetColumnData,
@@ -115,6 +114,11 @@ import { StacksService } from './stacks.service.js';
 import { StackedBaseChangeError } from '../../lib/pull-requests/stacks.errors.js';
 import { CommitChecksService } from '../checks/commit-checks.service.js';
 import type { AuthorizedRepository } from '../../lib/repositories/access/repository-access.js';
+import {
+  latestVerdicts,
+  reviewStandsAt,
+} from '../../lib/pull-requests/review-verdicts.js';
+import { threadSortKeys } from '../../lib/issues/thread-sort.js';
 import { canEditThread } from '../../lib/issues/can-edit-thread.js';
 import { sameName } from '../../lib/db/sql.js';
 
@@ -140,6 +144,7 @@ const pullRequestColumns = {
   pullRefsBlocked: schema.pullRequest.pullRefsBlocked,
   createdAt: schema.issue.createdAt,
   updatedAt: schema.issue.updatedAt,
+  commentCount: schema.issue.commentCount,
 };
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -321,15 +326,30 @@ export class PullRequestsService {
         ? (requesterId ?? null)
         : await this.users.findUserId(query.reviewRequested)
       : undefined;
+    const filter = await this.issues.threadFilter(
+      (column) => eq(column, base.id),
+      query,
+      requesterId,
+    );
     // A reviewer who does not exist, or `@me` signed out, has no review requests.
-    if (reviewer === null) {
-      return { pullRequests: [], total: 0, nextCursor: null, hasMore: false };
+    if (reviewer === null || !filter) {
+      return {
+        pullRequests: [],
+        total: 0,
+        openCount: 0,
+        closedCount: 0,
+        mergedCount: 0,
+        nextCursor: null,
+        hasMore: false,
+      };
     }
     return this.listPullRequests(
       query,
       and(
         eq(schema.pullRequest.baseRepositoryId, base.id),
         reviewer ? exists(this.pendingReviewRequests(reviewer)) : undefined,
+        query.review ? reviewStandsAt(this.db, query.review) : undefined,
+        filter.where,
       ),
     );
   }
@@ -372,38 +392,63 @@ export class PullRequestsService {
   }
 
   private async listPullRequests(
-    query: Pick<GetPullRequestsQueryDTO, 'state' | 'cursor' | 'limit'>,
+    query: Pick<
+      GetPullRequestsQueryDTO,
+      'state' | 'includeMerged' | 'sort' | 'direction' | 'cursor' | 'limit'
+    >,
     where: SQL | undefined,
   ) {
     const list = keyset({
       cursor: query.cursor,
       limit: query.limit ?? DEFAULT_PAGE_SIZE,
-      keys: { createdAt: schema.issue.createdAt, id: schema.pullRequest.id },
+      direction: query.direction,
+      keys: threadSortKeys(query.sort ?? 'created', schema.pullRequest.id),
     });
 
     const state = query.state ?? 'open';
-    const matching = and(
-      where,
-      state === 'all' ? undefined : eq(schema.pullRequest.state, state),
-    );
+    const withMerged = state === 'closed' && query.includeMerged;
     const rows = await this.db
       .select(pullRequestColumns)
       .from(schema.pullRequest)
       .innerJoin(schema.issue, eq(schema.issue.id, schema.pullRequest.issueId))
-      .where(and(matching, list.where))
+      .where(
+        and(
+          where,
+          state === 'all'
+            ? undefined
+            : inArray(
+                schema.pullRequest.state,
+                withMerged ? ['closed', 'merged'] : [state],
+              ),
+          list.where,
+        ),
+      )
       .orderBy(...list.orderBy)
       .limit(list.limit);
 
     const { page, hasMore, nextCursor } = list.page(rows);
 
-    const [totals] = await this.db
-      .select({ total: count() })
+    const counted = await this.db
+      .select({ state: schema.pullRequest.state, total: count() })
       .from(schema.pullRequest)
-      .where(matching);
+      .innerJoin(schema.issue, eq(schema.issue.id, schema.pullRequest.issueId))
+      .where(where)
+      .groupBy(schema.pullRequest.state);
+    const counts = { open: 0, closed: 0, merged: 0 };
+    for (const row of counted) counts[row.state] = row.total;
+    const closedCount = counts.closed + counts.merged;
 
     return {
       pullRequests: await this.expandPullRequests(page),
-      total: totals?.total ?? 0,
+      total:
+        state === 'all'
+          ? counts.open + closedCount
+          : withMerged
+            ? closedCount
+            : counts[state],
+      openCount: counts.open,
+      closedCount,
+      mergedCount: counts.merged,
       nextCursor,
       hasMore,
     };
@@ -473,47 +518,20 @@ export class PullRequestsService {
     };
   }
 
-  /** Each reviewer's latest verdict. A dismissed one leaves that reviewer with none, rather than falling back to an older verdict. */
+  /** The reviewers whose verdict stands. */
   private reviewers(pullRequestId: string) {
-    const latest = this.db
-      .selectDistinctOn([schema.pullRequestReview.authorId], {
-        username: sql<string>`coalesce(${schema.user.username}, '')`.as(
-          'username',
-        ),
-        name: schema.user.name,
-        image: schema.user.image,
-        state: schema.pullRequestReview.state,
-        dismissalMessage: schema.pullRequestReview.dismissalMessage,
-      })
-      .from(schema.pullRequestReview)
-      .innerJoin(
-        schema.user,
-        eq(schema.user.id, schema.pullRequestReview.authorId),
-      )
-      .where(
-        and(
-          eq(schema.pullRequestReview.pullRequestId, pullRequestId),
-          inArray(schema.pullRequestReview.state, [
-            'approved',
-            'changes_requested',
-          ]),
-        ),
-      )
-      .orderBy(
-        schema.pullRequestReview.authorId,
-        desc(schema.pullRequestReview.createdAt),
-      )
-      .as('latest');
-
+    const latest = latestVerdicts(this.db, pullRequestId);
     return this.db
       .select({
-        username: latest.username,
-        name: latest.name,
-        image: latest.image,
+        username: sql<string>`coalesce(${schema.user.username}, '')`,
+        name: schema.user.name,
+        image: schema.user.image,
         state: latest.state,
       })
       .from(latest)
-      .where(isNull(latest.dismissalMessage));
+      .innerJoin(schema.user, eq(schema.user.id, latest.authorId))
+      .where(isNull(latest.dismissalMessage))
+      .orderBy(latest.authorId);
   }
 
   /** Newest first, paged by `cursor`; with `oldestFirst`, the oldest `limit` commits, oldest first, as GitHub lists a pull request's. */
@@ -1493,7 +1511,7 @@ export class PullRequestsService {
         ? [pullRequest.baseRepositoryId, pullRequest.headRepositoryId]
         : [pullRequest.baseRepositoryId],
     );
-    const [sides, authors] = await Promise.all([
+    const [sides, authors, labels] = await Promise.all([
       this.db
         .select({
           repositoryId: schema.repository.id,
@@ -1520,6 +1538,7 @@ export class PullRequestsService {
             ...new Set(pullRequests.map((pullRequest) => pullRequest.authorId)),
           ]),
         ),
+      this.issues.labelsOf(pullRequests.map(({ issueId }) => issueId)),
     ]);
 
     // One query for the page, not one per request.
@@ -1552,6 +1571,8 @@ export class PullRequestsService {
         authorImage: author?.image ?? null,
         createdAt: pullRequest.createdAt.toISOString(),
         updatedAt: pullRequest.updatedAt.toISOString(),
+        labels: labels.get(pullRequest.issueId) ?? [],
+        commentCount: pullRequest.commentCount,
         stack: stackById.has(pullRequest.id)
           ? {
               number: stackById.get(pullRequest.id)!.number,

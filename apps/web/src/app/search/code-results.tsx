@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import { CodeSearchHint } from "@/components/search/code-search-hint";
 import { CodeSearchResults } from "@/components/search/code-search-results";
 import {
   Empty,
@@ -20,7 +21,7 @@ export async function CodeResults({ query }: { query: string }) {
           <EmptyTitle>Search code</EmptyTitle>
           <EmptyDescription>
             Type in the search bar above to search the code of public
-            repositories.
+            repositories. <CodeSearchHint />
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

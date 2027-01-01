@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LoaderCircle, Search } from "lucide-react";
 
+import { CodeSearchHint } from "@/components/search/code-search-hint";
 import { CodeSearchResults } from "@/components/search/code-search-results";
 import { SearchForm } from "@/components/search/search-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -59,7 +60,7 @@ export default async function RepositorySearchPage({
             <EmptyTitle>Search this repository</EmptyTitle>
             <EmptyDescription>
               Type in the search bar above to search the code on the default
-              branch.
+              branch. <CodeSearchHint />
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

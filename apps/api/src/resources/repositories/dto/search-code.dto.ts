@@ -18,7 +18,7 @@ import { Transform, Type } from 'class-transformer';
 export class SearchCodeQueryDTO {
   @ApiProperty({
     description:
-      'A zoekt query: plain text, `/regex/`, `file:` and `lang:` filters, `case:yes`.',
+      'A zoekt query: words, each read as a regular expression, `file:` and `lang:` filters, `-` to exclude, `or`, and `case:yes`.',
     example: 'readReceivePackHeader lang:typescript',
   })
   @IsString()

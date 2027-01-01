@@ -10,7 +10,10 @@ export function LabelBadge({
 }) {
   return (
     <Badge
-      className={cn("rounded-full border font-normal text-white!", className)}
+      className={cn(
+        "rounded-full border font-normal text-foreground!",
+        className,
+      )}
       style={{
         backgroundColor: `#${label.color}22`,
         borderColor: `#${label.color}66`,

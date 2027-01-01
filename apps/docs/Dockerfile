@@ -13,6 +13,7 @@ COPY apps/landing/package.json apps/landing/package.json
 COPY apps/delivery/package.json apps/delivery/package.json
 COPY apps/importer/package.json apps/importer/package.json
 COPY packages/db/package.json packages/db/package.json
+COPY packages/issue-search/package.json packages/issue-search/package.json
 COPY packages/languages/package.json packages/languages/package.json
 COPY packages/permissions/package.json packages/permissions/package.json
 COPY packages/references/package.json packages/references/package.json

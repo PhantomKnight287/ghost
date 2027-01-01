@@ -1788,7 +1788,7 @@
             "name": "q",
             "required": true,
             "in": "query",
-            "description": "A zoekt query: plain text, `/regex/`, `file:` and `lang:` filters, `case:yes`.",
+            "description": "A zoekt query: words, each read as a regular expression, `file:` and `lang:` filters, `-` to exclude, `or`, and `case:yes`.",
             "schema": {
               "example": "readReceivePackHeader lang:typescript",
               "type": "string"
@@ -2217,7 +2217,7 @@
             "name": "q",
             "required": true,
             "in": "query",
-            "description": "A zoekt query: plain text, `/regex/`, `file:` and `lang:` filters, `case:yes`.",
+            "description": "A zoekt query: words, each read as a regular expression, `file:` and `lang:` filters, `-` to exclude, `or`, and `case:yes`.",
             "schema": {
               "example": "readReceivePackHeader lang:typescript",
               "type": "string"
@@ -6427,15 +6427,82 @@
             }
           },
           {
-            "name": "state",
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Full-text search over title and body.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author",
+            "required": false,
+            "in": "query",
+            "description": "Filter by author username, or `@me`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee",
+            "required": false,
+            "in": "query",
+            "description": "Filter by assignee username, or `@me`. `none` keeps what nobody is assigned to.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "labels",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated label names. An issue must carry all of them.",
+            "schema": {
+              "example": "bug,help wanted",
+              "type": "string"
+            }
+          },
+          {
+            "name": "label",
+            "required": false,
+            "in": "query",
+            "description": "A label the issue must carry, repeated for more. Unlike `labels`, a name may hold a comma.",
+            "schema": {
+              "example": [
+                "bug",
+                "help wanted"
+              ],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "sort",
             "required": false,
             "in": "query",
             "schema": {
-              "default": "open",
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/PullRequestStateFilter"
-                }
+              "default": "created",
+              "type": "string",
+              "enum": [
+                "created",
+                "updated",
+                "comments"
+              ]
+            }
+          },
+          {
+            "name": "direction",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
               ]
             }
           },
@@ -6459,12 +6526,44 @@
             }
           },
           {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "open",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PullRequestStateFilter"
+                }
+              ]
+            }
+          },
+          {
+            "name": "includeMerged",
+            "required": false,
+            "in": "query",
+            "description": "With `state=closed`, also the merged ones, as GitHub's `is:closed` reads it.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
             "name": "reviewRequested",
             "required": false,
             "in": "query",
             "description": "Only pull requests asking this username, or `@me`, for a review, directly or through a team.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "review",
+            "required": false,
+            "in": "query",
+            "description": "Where the reviewers' latest verdicts leave the pull request. One standing change request outweighs any approval; `none` has no standing verdict.",
+            "schema": {
+              "$ref": "#/components/schemas/ReviewFilter"
             }
           }
         ],
@@ -9361,7 +9460,7 @@
             "name": "author",
             "required": false,
             "in": "query",
-            "description": "Filter by author username.",
+            "description": "Filter by author username, or `@me`.",
             "schema": {
               "type": "string"
             }
@@ -9370,7 +9469,7 @@
             "name": "assignee",
             "required": false,
             "in": "query",
-            "description": "Filter by assignee username.",
+            "description": "Filter by assignee username, or `@me`. `none` keeps what nobody is assigned to.",
             "schema": {
               "type": "string"
             }
@@ -9383,6 +9482,22 @@
             "schema": {
               "example": "bug,help wanted",
               "type": "string"
+            }
+          },
+          {
+            "name": "label",
+            "required": false,
+            "in": "query",
+            "description": "A label the issue must carry, repeated for more. Unlike `labels`, a name may hold a comma.",
+            "schema": {
+              "example": [
+                "bug",
+                "help wanted"
+              ],
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
@@ -31327,6 +31442,41 @@
           "ref"
         ]
       },
+      "LabelDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "bug"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "color": {
+            "type": "string",
+            "description": "6 hex chars, no `#`. The client adds `#` when rendering.",
+            "example": "d73a4a"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "color",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
       "PullRequestStackDTO": {
         "type": "object",
         "properties": {
@@ -31410,6 +31560,15 @@
           "updatedAt": {
             "type": "string"
           },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabelDTO"
+            }
+          },
+          "commentCount": {
+            "type": "number"
+          },
           "stack": {
             "nullable": true,
             "description": "The stack this request is in, or null.",
@@ -31437,6 +31596,8 @@
           "authorImage",
           "createdAt",
           "updatedAt",
+          "labels",
+          "commentCount",
           "stack"
         ]
       },
@@ -31447,6 +31608,14 @@
           "closed",
           "merged",
           "all"
+        ]
+      },
+      "ReviewFilter": {
+        "type": "string",
+        "enum": [
+          "none",
+          "approved",
+          "changes_requested"
         ]
       },
       "GetPullRequestsResponseDTO": {
@@ -31462,6 +31631,18 @@
             "type": "number",
             "description": "Matching the state filter, ignoring the page."
           },
+          "openCount": {
+            "type": "number",
+            "description": "Open, matching every filter except `state`."
+          },
+          "closedCount": {
+            "type": "number",
+            "description": "Closed or merged, matching every filter except `state`."
+          },
+          "mergedCount": {
+            "type": "number",
+            "description": "Merged, matching every filter except `state`."
+          },
           "nextCursor": {
             "type": "string",
             "nullable": true
@@ -31473,6 +31654,9 @@
         "required": [
           "pullRequests",
           "total",
+          "openCount",
+          "closedCount",
+          "mergedCount",
           "nextCursor",
           "hasMore"
         ]
@@ -31635,6 +31819,15 @@
           "updatedAt": {
             "type": "string"
           },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabelDTO"
+            }
+          },
+          "commentCount": {
+            "type": "number"
+          },
           "stack": {
             "nullable": true,
             "description": "The stack this request is in, or null.",
@@ -31740,6 +31933,8 @@
           "authorImage",
           "createdAt",
           "updatedAt",
+          "labels",
+          "commentCount",
           "stack",
           "issueId",
           "lastEdit",
@@ -33052,41 +33247,6 @@
         "enum": [
           "open",
           "closed"
-        ]
-      },
-      "LabelDTO": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string",
-            "example": "bug"
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "color": {
-            "type": "string",
-            "description": "6 hex chars, no `#`. The client adds `#` when rendering.",
-            "example": "d73a4a"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "color",
-          "createdAt",
-          "updatedAt"
         ]
       },
       "AssigneeDTO": {

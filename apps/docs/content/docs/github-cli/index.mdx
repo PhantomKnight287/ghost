@@ -55,7 +55,7 @@ Each of these is run against a real Ghost server by the API's end-to-end suite.
 | `gh repo edit` | `--description`, `--visibility` and `--default-branch`. Settings Ghost has no switch for, such as `--homepage` and `--enable-issues`, are accepted and ignored. `--add-topic` and `--remove-topic` fail: Ghost has no topics |
 | `gh repo rename` | The old URL stops resolving |
 | `gh issue list` | `--state`, `--label`, `--author`, `--assignee`, `--search` |
-| `gh search issues`, `gh search prs` | Across every repository the token can read. `--repo`, `--owner`, `--visibility`, `--state`, `--label`, `--author`, `--assignee`, `--sort created`, `--sort updated` and `--sort comments` apply; other qualifiers and sorts are ignored |
+| `gh search issues`, `gh search prs` | Across every repository the token can read. `--repo`, `--owner`, `--visibility`, `--state`, `--label`, `--author`, `--assignee`, `--sort created`, `--sort updated` and `--sort comments` apply, and so do [the filters](/search/issues-and-pull-requests) the web lists take, typed into the search; other qualifiers and sorts are ignored |
 | `gh issue view`, `gh issue view --comments` | |
 | `gh issue create` | `--label`, `--assignee` |
 | `gh issue comment`, `gh issue edit` | |

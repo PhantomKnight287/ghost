@@ -4,7 +4,6 @@ import type { components } from "@/lib/api/v1";
 import type { IssueTimelineItem } from "@/types/issue";
 
 export const pullRequestStates = ["open", "closed", "merged"] as const;
-export const pullRequestFilters = [...pullRequestStates, "all"] as const;
 
 type PullRequestSide = { username: string | null; ref: string };
 
@@ -27,7 +26,6 @@ export const mergeMethods = ["merge", "squash", "rebase"] as const;
 export type MergeMethod = (typeof mergeMethods)[number];
 
 export type PullRequestState = (typeof pullRequestStates)[number];
-export type PullRequestFilter = (typeof pullRequestFilters)[number];
 
 // git forbids these in a ref name, and `:` separates the owner in `owner:branch`
 const REF = /^[^\s~^:?*[\\]+$/;

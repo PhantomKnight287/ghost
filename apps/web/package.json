@@ -20,6 +20,7 @@
     "@better-auth/passkey": "^1.7.16",
     "@databuddy/sdk": "^3.4.7",
     "@ghost/db": "workspace:*",
+    "@ghost/issue-search": "workspace:*",
     "@ghost/languages": "workspace:*",
     "@ghost/permissions": "workspace:*",
     "@ghost/references": "workspace:*",
@@ -85,7 +86,9 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
     "@tailwindcss/postcss": "^4.3.4",
+    "@testing-library/react": "^16.3.3",
     "@types/bun": "^1.4.4",
     "@types/hast": "^3.0.4",
     "@types/mdast": "^4.0.4",
