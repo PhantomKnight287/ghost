@@ -32,20 +32,28 @@ function Command({
 function CommandDialog({
   title,
   description,
+  shouldFilter,
+  className,
   children,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title: string;
   description: string;
+  /** False when the items given already answer what is typed. */
+  shouldFilter?: boolean;
+  className?: string;
 }) {
   return (
     <Dialog {...props}>
-      <DialogContent className="overflow-hidden p-0" showCloseButton={false}>
+      <DialogContent
+        className={cn("overflow-hidden p-0", className)}
+        showCloseButton={false}
+      >
         <DialogHeader className="sr-only">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <Command>{children}</Command>
+        <Command shouldFilter={shouldFilter}>{children}</Command>
       </DialogContent>
     </Dialog>
   );
@@ -122,10 +130,27 @@ function CommandItem({
   );
 }
 
+function CommandGroup({
+  className,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive.Group>) {
+  return (
+    <CommandPrimitive.Group
+      data-slot="command-group"
+      className={cn(
+        "not-first:mt-1 not-first:border-t not-first:pt-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:text-muted-foreground",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export {
   Command,
   CommandDialog,
   CommandEmpty,
+  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,

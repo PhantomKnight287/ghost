@@ -29317,6 +29317,45 @@
           "lines"
         ]
       },
+      "CodeSearchFacetDTO": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "TypeScript"
+          },
+          "count": {
+            "type": "number",
+            "description": "Matching files, of the first 2,000."
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ]
+      },
+      "CodeSearchFacetsDTO": {
+        "type": "object",
+        "properties": {
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeSearchFacetDTO"
+            }
+          },
+          "paths": {
+            "description": "The directories where the matching files part ways. Narrowing to one answers with those below it.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeSearchFacetDTO"
+            }
+          }
+        },
+        "required": [
+          "languages",
+          "paths"
+        ]
+      },
       "SearchRepositoryCodeResponseDTO": {
         "type": "object",
         "properties": {
@@ -29335,12 +29374,21 @@
           "nextCursor": {
             "type": "string",
             "nullable": true
+          },
+          "facets": {
+            "description": "What the matching files can be narrowed to, most files first.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CodeSearchFacetsDTO"
+              }
+            ]
           }
         },
         "required": [
           "indexing",
           "files",
-          "nextCursor"
+          "nextCursor",
+          "facets"
         ]
       },
       "StargazerDTO": {
@@ -29642,11 +29690,20 @@
           "nextCursor": {
             "type": "string",
             "nullable": true
+          },
+          "facets": {
+            "description": "What the matching files can be narrowed to, most files first.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CodeSearchFacetsDTO"
+              }
+            ]
           }
         },
         "required": [
           "files",
-          "nextCursor"
+          "nextCursor",
+          "facets"
         ]
       },
       "IncomingTransferRepositoryDTO": {

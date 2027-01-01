@@ -40,7 +40,7 @@ export function CodeSearchResults({
           </EmptyMedia>
           <EmptyTitle>{error ? "Search failed" : "No code found"}</EmptyTitle>
           <EmptyDescription>
-            {error && <>{error} </>}
+            {error && <span className="block">{error}</span>}
             <CodeSearchHint />
           </EmptyDescription>
         </EmptyHeader>

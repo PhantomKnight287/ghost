@@ -557,7 +557,12 @@ export class RepositoriesService {
     limit?: number;
   }): Promise<SearchCodeResponseDTO> {
     const { owner, rest } = ownerQualifier(query);
-    if (!rest) return { files: [], nextCursor: null };
+    const nothing = {
+      files: [],
+      nextCursor: null,
+      facets: { languages: [], paths: [] },
+    };
+    if (!rest) return nothing;
     // `org:` names public repositories to scan; one that owns none matches nothing.
     const scoped = owner
       ? await this.db
@@ -575,11 +580,11 @@ export class RepositoriesService {
             ),
           )
       : null;
-    if (scoped?.length === 0) return { files: [], nextCursor: null };
+    if (scoped?.length === 0) return nothing;
 
     // The index only narrows to shards flagged public; the database is what decides.
     const repositories = new Map<string, SearchCodeRepositoryDTO>();
-    const { files, nextCursor } = await this.codeSearch.searchPublic({
+    const { files, nextCursor, facets } = await this.codeSearch.searchPublic({
       query: rest,
       cursor,
       limit,
@@ -619,6 +624,7 @@ export class RepositoriesService {
         repository: repositories.get(hit.repositoryId)!,
       })),
       nextCursor,
+      facets,
     };
   }
 

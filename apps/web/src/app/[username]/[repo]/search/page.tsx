@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LoaderCircle, Search } from "lucide-react";
 
+import { CodeSearchFacets } from "@/components/search/code-search-facets";
 import { CodeSearchHint } from "@/components/search/code-search-hint";
 import { CodeSearchResults } from "@/components/search/code-search-results";
 import { SearchForm } from "@/components/search/search-form";
@@ -59,8 +60,8 @@ export default async function RepositorySearchPage({
             </EmptyMedia>
             <EmptyTitle>Search this repository</EmptyTitle>
             <EmptyDescription>
-              Type in the search bar above to search the code on the default
-              branch. <CodeSearchHint />
+              Type above to search the code on the default branch.{" "}
+              <CodeSearchHint />
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -84,13 +85,24 @@ export default async function RepositorySearchPage({
           </AlertDescription>
         </Alert>
       )}
-      <CodeSearchResults
-        query={query}
-        files={data?.files ?? []}
-        nextCursor={data?.nextCursor ?? null}
-        repository={repository}
-        error={error?.message}
-      />
+      <div className="flex flex-col gap-4 md:flex-row md:gap-8">
+        {data && (
+          <CodeSearchFacets
+            query={query}
+            facets={data.facets}
+            pathname={`/${username}/${repo}/search`}
+          />
+        )}
+        <div className="min-w-0 flex-1">
+          <CodeSearchResults
+            query={query}
+            files={data?.files ?? []}
+            nextCursor={data?.nextCursor ?? null}
+            repository={repository}
+            error={error?.message}
+          />
+        </div>
+      </div>
     </div>
   );
 }

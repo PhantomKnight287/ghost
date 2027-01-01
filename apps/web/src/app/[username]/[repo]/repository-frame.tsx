@@ -131,7 +131,10 @@ export function RepositoryFrame({
   return (
     // a diff widens the headers along with the page, so their edges always line up
     <div className="flex min-h-full flex-col [--page-width:72rem] has-[[data-full-width]]:[--page-width:90rem]">
-      <AppHeader username={viewer} repository={{ owner: username, slug }} />
+      <AppHeader
+        username={viewer}
+        repository={{ owner: username, slug, defaultBranch }}
+      />
 
       <div className="border-b bg-muted/30">
         <div className="mx-auto flex w-full max-w-(--page-width) flex-col gap-4 px-4 pt-6 md:px-6">

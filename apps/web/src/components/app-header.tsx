@@ -1,32 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { CircleUser, Ghost, Plus, Search, Store } from "lucide-react";
+import { CircleUser, Ghost, Plus, Store } from "lucide-react";
 
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { NewRepositoryDialog } from "@/components/repositories/new-repository-dialog";
 import { ResumedImport } from "@/components/repositories/resumed-import";
-import { SearchForm } from "@/components/search/search-form";
+import { HeaderSearch } from "@/components/search/header-search";
 import { CustomThemeDialog, ThemeSubmenu } from "@/components/theme-picker";
 import { UserButton } from "@/components/auth/user/user-button";
 import { Button } from "@/components/ui/button";
-
-const HEADER_SEARCH_CLASS = "hidden w-56 sm:block";
 
 export function AppHeader({
   username,
   repository,
 }: {
   username: string;
-  /** Set on a repository's pages, where the search bar searches that repository's code. */
-  repository?: { owner: string; slug: string };
+  /** Set on a repository's pages, where the search looks there first. */
+  repository?: { owner: string; slug: string; defaultBranch: string | null };
 }) {
-  const action = repository
-    ? `/${repository.owner}/${repository.slug}/search`
-    : "/search";
-  const placeholder = repository ? "Search this repository" : "Search Ghost";
   const [customThemeOpen, setCustomThemeOpen] = useState(false);
 
   return (
@@ -41,25 +34,7 @@ export function AppHeader({
         </Link>
 
         <div className="ml-auto flex items-center gap-2">
-          {/* reading the URL opts a prerendered page out of static rendering up to the nearest boundary, so the bar gets its own */}
-          <Suspense
-            fallback={
-              <SearchForm
-                action={action}
-                placeholder={placeholder}
-                className={HEADER_SEARCH_CLASS}
-              />
-            }
-          >
-            <CurrentSearchForm action={action} placeholder={placeholder} />
-          </Suspense>
-
-          {/* no room for the bar on a phone: the icon opens the search page, which has its own */}
-          <Button asChild variant="ghost" size="icon" className="sm:hidden">
-            <Link href={action} aria-label={placeholder}>
-              <Search />
-            </Link>
-          </Button>
+          <HeaderSearch repository={repository} />
 
           <NewRepositoryDialog
             owners={username ? [username] : []}
@@ -108,28 +83,5 @@ export function AppHeader({
         onOpenChange={setCustomThemeOpen}
       />
     </header>
-  );
-}
-
-/** On the results page the bar holds the search being shown, and resubmitting keeps the tab. Anywhere else a `q` means something else, like the profile's repository filter. */
-function CurrentSearchForm({
-  action,
-  placeholder,
-}: {
-  action: string;
-  placeholder: string;
-}) {
-  const pathname = usePathname();
-  const params = useSearchParams();
-  const onResults = pathname === action;
-
-  return (
-    <SearchForm
-      action={action}
-      placeholder={placeholder}
-      query={onResults ? (params.get("q") ?? "") : ""}
-      hidden={{ type: onResults ? params.get("type") : null }}
-      className={HEADER_SEARCH_CLASS}
-    />
   );
 }

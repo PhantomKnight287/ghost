@@ -375,7 +375,12 @@ describe('CodeSearchService', () => {
           repositoryIds: ['repo_a'],
           visible: sees,
         }),
-      ).resolves.toEqual({ files: [hit('repo_a')], nextCursor: null });
+      ).resolves.toEqual({
+        files: [hit('repo_a')],
+        nextCursor: null,
+        // The hidden file is not counted either.
+        facets: { languages: [{ name: 'TypeScript', count: 1 }], paths: [] },
+      });
       expect(listMatchingFiles).toHaveBeenCalledWith({
         url: URL,
         query: 'public:yes r:^(repo_a)$ (x)',

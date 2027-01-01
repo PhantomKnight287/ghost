@@ -6478,6 +6478,17 @@ export interface components {
             /** @description Up to ten matching lines, each cut at 500 characters with at most twenty ranges. Empty when only the path matched. */
             lines: components["schemas"]["CodeSearchLineDTO"][];
         };
+        CodeSearchFacetDTO: {
+            /** @example TypeScript */
+            name: string;
+            /** @description Matching files, of the first 2,000. */
+            count: number;
+        };
+        CodeSearchFacetsDTO: {
+            languages: components["schemas"]["CodeSearchFacetDTO"][];
+            /** @description The directories where the matching files part ways. Narrowing to one answers with those below it. */
+            paths: components["schemas"]["CodeSearchFacetDTO"][];
+        };
         SearchRepositoryCodeResponseDTO: {
             /**
              * @description The default branch has commits the index does not cover yet. They are being indexed and show up in results within seconds.
@@ -6487,6 +6498,8 @@ export interface components {
             /** @description Files on the default branch that match, best first. */
             files: components["schemas"]["CodeSearchFileDTO"][];
             nextCursor: string | null;
+            /** @description What the matching files can be narrowed to, most files first. */
+            facets: components["schemas"]["CodeSearchFacetsDTO"];
         };
         StargazerDTO: {
             username: string;
@@ -6583,6 +6596,8 @@ export interface components {
             /** @description Files in public repositories that match, best first. Only repositories opened since code search was switched on are indexed. */
             files: components["schemas"]["SearchCodeFileDTO"][];
             nextCursor: string | null;
+            /** @description What the matching files can be narrowed to, most files first. */
+            facets: components["schemas"]["CodeSearchFacetsDTO"];
         };
         IncomingTransferRepositoryDTO: {
             owner: string;
